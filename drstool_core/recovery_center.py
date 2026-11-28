@@ -88,6 +88,17 @@ def inventory(*, home: Path | None = None, env: dict | None = None, game_key: st
     data = Path(env.get('XDG_DATA_HOME') or home / '.local/share')
     records = []
     if not game_key:
+        state = Path(env.get('XDG_STATE_HOME') or home / '.local/state')
+        for backup in _direct_children(state / 'drstool' / 'steam-transactions', '*'):
+            journal = backup / 'transaction.json'
+            if not _directory(backup) or not _file(journal):
+                continue
+            try:
+                status = str(_manifest(journal).get('state') or 'unknown')[:40]
+            except (OSError, ValueError):
+                status = 'unreadable'
+            _add(records, 'steam-transaction', backup, state=status, target='Steam')
+    if not game_key:
         for p in _direct_children(conf / 'drstool' / 'history', 'profiles-*.json'):
             if _file(p):
                 _add(records, 'profile-snapshot', p, target='Profile History')

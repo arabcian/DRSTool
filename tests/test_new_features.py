@@ -90,8 +90,10 @@ class SessionsTests(unittest.TestCase):
         sup.wait()
         for _ in range(60):
             try:
-                os.kill(game, 0)
-            except ProcessLookupError:
+                stat_line = Path(f"/proc/{game}/stat").read_text()
+                if stat_line.rsplit(")", 1)[1].split()[0] in ("Z", "X"):
+                    break
+            except FileNotFoundError:
                 break
             time.sleep(0.05)
         else:

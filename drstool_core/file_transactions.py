@@ -185,6 +185,8 @@ class Change:
     source: Path
     backup_name: str
     label: str = ''
+    expected_old_sha256: str | None = None
+    expected_new_sha256: str | None = None
 
 
 def apply(changes: Iterable[Change], backup: Path, *, log: Callable[[str], None] = lambda _m: None,
@@ -219,12 +221,17 @@ def apply(changes: Iterable[Change], backup: Path, *, log: Callable[[str], None]
         if not target.parent.is_dir():
             raise FileNotFoundError(f'missing destination directory: {target.parent}')
         old = sha256(target) if target.is_file() else ''
+        new = sha256(src)
+        if c.expected_old_sha256 is not None and old != c.expected_old_sha256:
+            raise RuntimeError(f'target modified before transaction: {target}')
+        if c.expected_new_sha256 is not None and new != c.expected_new_sha256:
+            raise RuntimeError(f'source modified before transaction: {src}')
         bn = c.backup_name
         bpath = backup / 'files' / bn
         if not bpath.resolve().is_relative_to((backup / 'files').resolve()):
             raise ValueError('invalid backup name')
         new_entries.append({'target': str(target), 'backup': bn if old else '',
-                            'old_sha256': old, 'new_sha256': sha256(src),
+                            'old_sha256': old, 'new_sha256': new,
                             'label': c.label, 'state': 'prepared'})
     (backup / 'files').mkdir(exist_ok=True)
     for e in new_entries:

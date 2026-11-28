@@ -214,8 +214,13 @@ class LinkStore:
         def fn(g):
             e = g.setdefault(key, {})
             hist = e.setdefault("perf", [])
-            if any(r.get("path") == run.get("path") and r.get("mtime") == run.get("mtime") for r in hist):
-                return False
+            for i, record in enumerate(hist):
+                if (record.get("path"), record.get("mtime")) != (run.get("path"), run.get("mtime")):
+                    continue
+                if not run.get("session_id") or record.get("session_id"):
+                    return False
+                del hist[i]
+                break
             newer = (run.get("mtime") or 0) >= (e.get("applied_at") or 0)
             # A supervised session pins the profile at launch time; a GUI
             # assignment made while the game ran must not relabel the capture.

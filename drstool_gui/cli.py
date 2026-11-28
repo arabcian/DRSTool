@@ -243,7 +243,7 @@ def _advisor_cli(argv) -> int:
         parser.error('command after -- is only valid for --preflight')
     if command and not command[0]:
         parser.error('empty launch command')
-    profiles = SettingsManager().get_profiles()
+    profiles = SettingsManager(read_only=True).get_profiles()
     name = _resolve_profile(profiles, opts.profile,
                             lambda msg: print(f'drstool: {msg}', file=sys.stderr))
     if not name:
@@ -503,7 +503,7 @@ def _cli_dispatch(a) -> int:
         entry = ls._games[hit[0]]
         system_keys, env_vars, warnings = ls._split_gamescope(ls._collect_all_env())
         original = entry.path.read_text(encoding="utf-8")
-        new_text = ls._merge_yaml(original, system_keys, env_vars)[0]
+        new_text = ls._merge_yaml(original, system_keys, env_vars, ls._owned(entry.path))[0]
         for wmsg in warnings:
             err(f"warning: {wmsg}")
         if new_text == original:
@@ -521,7 +521,7 @@ def _cli_dispatch(a) -> int:
             sys.stdout.write(diff)
             if input("Write these changes? [y/N] ").strip().lower() not in ("y", "yes"):
                 return 1
-        ok = ls._apply_to_game(confirm=False)
+        ok = ls._apply_to_game(confirm=False, expected_text=original)
         print(ls._status_label.text())
         return 0 if ok else 1
 

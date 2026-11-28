@@ -475,8 +475,10 @@ static void poll_config_mtime() {
                                                     std::memory_order_relaxed))
         return;
     struct stat sb;
-    if (stat(g_config.config_path.c_str(), &sb) != 0) return;
-    const int64_t mt = (int64_t)sb.st_mtim.tv_sec * 1'000'000'000LL + sb.st_mtim.tv_nsec;
+    const int status = stat(g_config.config_path.c_str(), &sb);
+    if (status != 0 && errno != ENOENT && errno != ENOTDIR) return;
+    const int64_t mt = status == 0
+        ? (int64_t)sb.st_mtim.tv_sec * 1'000'000'000LL + sb.st_mtim.tv_nsec : -2;
     const int64_t prev = g_cfg_mtime_ns.exchange(mt, std::memory_order_relaxed);
     if (prev != -1 && prev != mt) g_reload_flag.store(true, std::memory_order_relaxed);
 }
@@ -515,6 +517,8 @@ static void init_config() {
         }
 
         snapshot_env();
+        poll_config_mtime();
+        g_cfg_next_poll_ns.store(0, std::memory_order_relaxed);
         reload_dynamic_config();
 
         struct sigaction old{};

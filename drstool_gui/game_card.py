@@ -246,11 +246,12 @@ class _CardWorker(QThread):
 
     def _ft(self, info):
         files = info.get("files") or {}
-        dirs = game_info.mangohud_output_dirs(self._env) + [Path.home()]
-        cands = game_info.find_frametime_logs(self._g, dirs, files.get("exes", []))
         pinned = self._link.get("frametime")
         if pinned and Path(pinned).is_file():
-            cands = [Path(pinned)] + cands
+            cands = [Path(pinned)]
+        else:
+            dirs = game_info.mangohud_output_dirs(self._env) + [Path.home()]
+            cands = game_info.find_frametime_logs(self._g, dirs, files.get("exes", []))
         if not cands:
             return {}
         p = max(cands, key=lambda c: c.stat().st_mtime)

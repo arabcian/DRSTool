@@ -47,7 +47,7 @@ class SettingsManager(QObject):
     # "unsaved changes" indicator back to clean).
     profile_saved = Signal(str)
 
-    def __init__(self):
+    def __init__(self, *, read_only: bool = False):
         super().__init__()
         self._settings: Dict[str, str] = {}
         self._arch: Optional[GPUArch] = None
@@ -61,7 +61,7 @@ class SettingsManager(QObject):
         # profile_save_error fires from the constructor before MainWindow has
         # connected it, so the message would be lost; MainWindow re-emits this.
         self.startup_notice: str = ""
-        self._load_profiles()
+        self._load_profiles(read_only=read_only)
 
     def get_setting(self, setting_id: str) -> Optional[str]:
         return self._settings.get(setting_id)
@@ -319,12 +319,11 @@ class SettingsManager(QObject):
         except FileNotFoundError:
             return None
 
-    def _load_profiles(self):
+    def _load_profiles(self, *, read_only: bool = False):
         data_file = self._profiles_path()
         try:
             if not data_file.exists() and self._OLD_PROFILES_PATH.exists():
                 # One-time migration from the old ~/.drs_configurator_profiles.json
-                data_file.parent.mkdir(parents=True, exist_ok=True)
                 with open(self._OLD_PROFILES_PATH, "r", encoding="utf-8") as f:
                     legacy = json.load(f)
                 # A top-level non-dict (e.g. a list from a truncated/edited
@@ -333,15 +332,16 @@ class SettingsManager(QObject):
                 if not isinstance(legacy, dict):
                     raise ValueError("legacy profiles file is not a JSON object")
                 self._profiles = legacy
-                self._save_profiles()
+                if not read_only:
+                    self._save_profiles()
                 return
             if data_file.exists():
-                with open(data_file, "r", encoding="utf-8") as f:
-                    loaded = json.load(f)
+                raw = data_file.read_bytes()
+                loaded = json.loads(raw.decode("utf-8"))
                 if not isinstance(loaded, dict):
                     raise ValueError("profiles file is not a JSON object")
                 self._profiles = loaded
-                self._last_disk_sha = self._file_sha(data_file)
+                self._last_disk_sha = hashlib.sha256(raw).hexdigest()
         except Exception:
             _log.debug("ignored error", exc_info=True)
             # Corrupt or unreadable file. Starting with an empty in-memory set
@@ -350,7 +350,7 @@ class SettingsManager(QObject):
             # first instead of merely leaving it "untouched".
             moved = ""
             try:
-                if data_file.exists():
+                if not read_only and data_file.exists():
                     bad = data_file.with_name(
                         f"profiles.json.corrupt-{datetime.now().strftime('%Y%m%d-%H%M%S')}")
                     os.replace(data_file, bad)
@@ -414,8 +414,9 @@ class SettingsManager(QObject):
         name conflicts and only adds the ones that exist solely on disk."""
         data_file = self._profiles_path()
         try:
-            with open(data_file, "r", encoding="utf-8") as f:
-                disk = json.load(f)
+            raw = data_file.read_bytes()
+            disk = json.loads(raw.decode("utf-8"))
+            disk_sha = hashlib.sha256(raw).hexdigest()
             if not isinstance(disk, dict):
                 raise ValueError("not a JSON object")
         except Exception as ex:
@@ -428,14 +429,14 @@ class SettingsManager(QObject):
             clash = [n for n in disk if n in self._profiles and disk[n] != self._profiles[n]]
             for n in added:
                 self._profiles[n] = disk[n]
-            self._last_disk_sha = self._file_sha(data_file)  # explicit user-approved merge
+            self._last_disk_sha = disk_sha  # explicit user-approved merge
             ok = self._commit_profiles(snapshot)
             if not ok:
                 self._last_disk_sha = previous_sha
             return (f"Merged: {len(added)} profile(s) added from disk, "
                     f"{len(clash)} differing one(s) kept as in DRSTool." + ("" if ok else " (save failed)"))
         self._profiles = disk
-        self._last_disk_sha = self._file_sha(data_file)
+        self._last_disk_sha = disk_sha
         if self._current_profile not in self._profiles:
             self._current_profile = None
         self.disk_written.emit()

@@ -827,7 +827,7 @@ class LutrisSyncWidget(QWidget):
             nice = self._lgtune_nice.value()
             polkit = " --polkit" if lgtune_mode() == "polkit" else ""
             prefix = f"{self._LGTUNE_SESSION_PATH}{polkit} --nice {nice} --"
-            if not Path(self._LGTUNE_SESSION_PATH).is_file():
+            if not self._lgtune_available():
                 warnings.append("Update Lutris Game Tune before launching: session supervisor not installed")
             if mangohud_on:
                 prefix += f" {GamescopeFlagsWidget.MANGOHUD_PREFIX}"
@@ -985,19 +985,29 @@ class LutrisSyncWidget(QWidget):
         except OSError:
             pass
 
-    def _apply_to_game(self, *_, confirm: bool = True) -> bool:
+    def _lgtune_available(self) -> bool:
+        path = Path(self._LGTUNE_SESSION_PATH)
+        return path.is_file() and os.access(path, os.X_OK)
+
+    def _apply_to_game(self, *_, confirm: bool = True, expected_text: str | None = None) -> bool:
         """True when the file was written or already matched; False on any failure/abort
         (the CLI reports its exit status from this, not from the status label)."""
         index = self._game_combo.currentIndex()
         if not (0 <= index < len(self._games)):
             return False
         entry = self._games[index]
+        if self._chk_lgtune.isChecked() and not self._lgtune_available():
+            self._status_label.setText("Game Tune session supervisor is missing or not executable.")
+            return False
         all_env = self._collect_all_env()
         system_keys, env_vars, warnings = self._split_gamescope(all_env)
 
         try:
             with open(entry.path, "r", encoding="utf-8") as f:
                 original_text = f.read()
+            if expected_text is not None and original_text != expected_text:
+                self._status_label.setText("Lutris config changed after preview. Preview it again.")
+                return False
             ownership = self._owned(entry.path)
             new_text, sys_changed, env_changed, sys_removed, env_removed = self._merge_yaml(
                 original_text, system_keys, env_vars, ownership

@@ -110,11 +110,11 @@ QTabBar::tab:hover:!selected {{ color:{T['text2']}; border-bottom:2px solid {T['
         if wrap:
             sc = wrap(page)
             w = factory(sc.viewport())
-            object.__setattr__(self, attr, w)
+            setattr(self, attr, w)
             sc.setWidget(w)
         else:
             w = factory(page)
-            object.__setattr__(self, attr, w)
+            setattr(self, attr, w)
             page.layout().addWidget(w)
         return w
 

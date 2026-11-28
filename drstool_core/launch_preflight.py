@@ -29,7 +29,7 @@ def evaluate(payload: Mapping, *, command: Sequence[str] = (), prefix: str = "",
     path_exists = path_exists or os.path.exists
     path_is_dir = path_is_dir or os.path.isdir
     path_executable = path_executable or (lambda p: os.access(p, os.X_OK))
-    overrides = payload.get('env') or {}
+    overrides = {k: v for k, v in (payload.get('env') or {}).items() if v != ''}
     env = {**env_base, **overrides}
     findings = []
     add = lambda *args: findings.append(_finding(*args))

@@ -1,6 +1,7 @@
 """Steam / Heroic / Bottles backends, launcher sync page and Launch line page."""
 
 import logging
+import hashlib
 import json
 import os
 import re
@@ -20,7 +21,7 @@ from PySide6.QtWidgets import (
 from drstool_core import launcher_paths
 from drstool_core.file_transactions import Change, apply as apply_file_transaction
 
-from .base import _atomic_write, _backup_file, _PENDING_BAKS, _HAVE_YAML, _proc_running, _YAML_LOADER, yaml
+from .base import _atomic_write, _backup_file, _HAVE_YAML, _proc_running, _YAML_LOADER, yaml
 from .gamescope import GamescopeFlagsWidget
 from .i18n import tr
 from .launch_line import build_launch_line, gamescope_arg_string
@@ -32,7 +33,7 @@ from .steam_utils import (
 )
 from .theme import T
 from .tasks import TASKS, _NAV
-from .toasts import offer_undo
+from .toasts import offer_undo, toast
 from .tool_ui import _tool_btn
 from .widgets import _COMBO_QSS, _LAUNCHER_QSS, _LINEEDIT_QSS, _MONO_BOX_QSS, FlowLayout
 
@@ -157,7 +158,9 @@ class SteamBackend(LauncherBackend):
             if _proc_running("steam", "steamwebhelper") else ""
 
     def apply(self, e, payload, opts):
-        text = e.path.read_text(errors="replace")
+        self.undo_transaction = None
+        raw = e.path.read_bytes()
+        text = raw.decode("utf-8")
         new = vdf_set_launch_options(text, e.key, self.proposed(e, payload, opts))
         # sanity: re-parse and read back
         if vdf_get_launch_options(new, e.key) != self.proposed(e, payload, opts):
@@ -166,7 +169,8 @@ class SteamBackend(LauncherBackend):
         cfg_new = None
         if ct:                                     # prepare first so a failure aborts before any write
             cfg = steam_config_vdf(e.path)
-            ctext = cfg.read_text(errors="replace")
+            craw = cfg.read_bytes()
+            ctext = craw.decode("utf-8")
             if ct == "__default__":
                 cfg_new = vdf_remove_app_block(ctext, STEAM_COMPAT_PATH, e.key)
                 ok = vdf_get_app_value(cfg_new, STEAM_COMPAT_PATH, e.key, "name") == ""
@@ -191,18 +195,13 @@ class SteamBackend(LauncherBackend):
             staging = Path(work)
             local_src = staging / 'localconfig.vdf'
             local_src.write_text(new, encoding='utf-8')
-            changes = [Change(e.path, local_src, 'localconfig.vdf', 'launch options')]
+            changes = [Change(e.path, local_src, 'localconfig.vdf', 'launch options', hashlib.sha256(raw).hexdigest())]
             if cfg_new is not None:
                 cfg_src = staging / 'config.vdf'
                 cfg_src.write_text(cfg_new, encoding='utf-8')
-                changes.append(Change(cfg, cfg_src, 'config.vdf', 'compatibility override'))
+                changes.append(Change(cfg, cfg_src, 'config.vdf', 'compatibility override', hashlib.sha256(craw).hexdigest()))
             apply_file_transaction(changes, txn_dir)
-        # Preserve the existing per-file Undo toast, including both VDF files.
-        # The transaction copies are immutable backups that survive a crash.
-        _PENDING_BAKS.clear()
-        for change in changes:
-            _PENDING_BAKS.append((change.target, txn_dir / 'files' / change.backup_name,
-                                  time.monotonic()))
+        self.undo_transaction = txn_dir
         msg = f'Steam launch options written for {e.title}. Transaction backup: {txn_dir}'
         if cfg_new is not None:
             msg += (' Proton override removed.' if ct == '__default__' else f' Proton set to {ct}.')
@@ -682,11 +681,34 @@ class LauncherSyncWidget(QWidget):
         try:
             msg = self.backend.apply(e, self._payload(), self._opts())
             self._status.setText("✔ " + msg)
-            offer_undo(msg)
+            if isinstance(self.backend, SteamBackend) and self.backend.undo_transaction:
+                txn = self.backend.undo_transaction
+                toast(msg, "ok", 12000, ("Undo", lambda: self._undo_steam(txn)))
+            else:
+                offer_undo(msg)
             self.applied.emit(self._target(e))
         except Exception as ex:
             self._status.setText(f"⚠ failed: {ex}")
             QMessageBox.critical(self, self.backend.name, str(ex))
+        self.refresh_preview()
+
+    def _undo_steam(self, txn: Path):
+        try:
+            busy = self.backend.busy()
+            if busy:
+                raise RuntimeError(busy)
+            journal = json.loads((txn / 'transaction.json').read_text(encoding='utf-8'))
+            changes = [
+                Change(Path(e['target']), txn / 'files' / e['backup'], e['backup'],
+                       e['label'], e['new_sha256'], e['old_sha256'])
+                for e in journal['entries']
+            ]
+            undo_dir = txn.parent / f'{time.time_ns()}-{os.getpid()}'
+            apply_file_transaction(changes, undo_dir)
+        except (OSError, ValueError, RuntimeError) as ex:
+            toast(f'Steam Undo: {ex}', 'warn', 7000)
+        else:
+            toast(f'Restored {len(changes)} Steam file(s) from backup', 'ok', 5000)
         self.refresh_preview()
 
     def _target(self, e: LEntry) -> dict:

@@ -174,6 +174,22 @@ class TransactionTests(unittest.TestCase):
         self.assertEqual(self.a.read_bytes(), b'local old')
         self.assertEqual(self.b.read_bytes(), b'updated by Steam externally')
 
+    def test_rejects_stale_preconditions_before_writing_either_file(self):
+        for field, changed in (('expected_old_sha256', self.b), ('expected_new_sha256', self.y)):
+            with self.subTest(field=field):
+                change = self.changes[1]
+                setattr(change, field, transactions.sha256(changed))
+                before = changed.read_bytes()
+                changed.write_bytes(b'external edit')
+                try:
+                    with self.assertRaisesRegex(RuntimeError, 'modified before transaction'):
+                        apply(self.changes, self.p/'journal')
+                    self.assertEqual(self.a.read_bytes(), b'local old')
+                    self.assertEqual(changed.read_bytes(), b'external edit')
+                finally:
+                    changed.write_bytes(before)
+                    setattr(change, field, None)
+
     def test_success_commits_both_files(self):
         apply(self.changes, self.p/'journal')
         self.assertEqual((self.a.read_bytes(), self.b.read_bytes()), (b'local new', b'config new'))

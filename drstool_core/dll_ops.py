@@ -125,20 +125,21 @@ def replace_files(game_key: str, game_name: str, pairs: List[Tuple[Path, Path, s
             except (OSError, ValueError) as ex:
                 why = f"unsafe replacement path: {ex}"
         if not why:
-            dst_arch, src_arch = _pe_machine(target), _pe_machine(src)
-            if src_arch is None:
-                why = f"replacement {src.name} is not a valid x86/x64 Windows DLL"
-            elif dst_arch is None:
-                why = f"target {target.name} has an unknown/invalid PE architecture"
-            elif src_arch != dst_arch:
-                why = (f"DLL architecture mismatch: target {dst_arch:#x}, "
-                       f"replacement {src_arch:#x}")
-        if not why:
             try:
                 if src not in src_sha:
                     src_sha[src] = sha256(src)
                 old_sha[target] = sha256(target)
-                if old_sha[target] == src_sha[src]:
+                dst_arch, src_arch = _pe_machine(target), _pe_machine(src)
+                if sha256(src) != src_sha[src] or sha256(target) != old_sha[target]:
+                    why = "DLL changed during validation"
+                elif src_arch is None:
+                    why = f"replacement {src.name} is not a valid x86/x64 Windows DLL"
+                elif dst_arch is None:
+                    why = f"target {target.name} has an unknown/invalid PE architecture"
+                elif src_arch != dst_arch:
+                    why = (f"DLL architecture mismatch: target {dst_arch:#x}, "
+                           f"replacement {src_arch:#x}")
+                elif old_sha[target] == src_sha[src]:
                     why = "already this version"
             except OSError as ex:
                 why = str(ex)
@@ -157,7 +158,7 @@ def replace_files(game_key: str, game_name: str, pairs: List[Tuple[Path, Path, s
         n += 1
         bdir = root / _slug(game_key) / f"{stamp}-{n}"
     (bdir / "files").mkdir(parents=True)
-    changes = [tx.Change(target, src, f"{i:03d}-{target.name}", label)
+    changes = [tx.Change(target, src, f"{i:03d}-{target.name}", label, old_sha[target], src_sha[src])
                for i, (target, src, label) in enumerate(work)]
     try:
         replaced = tx.apply(changes, bdir, log=log, journal_name="manifest.json")
