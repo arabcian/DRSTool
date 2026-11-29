@@ -1,7 +1,7 @@
 """Frametime analysis (MangoHud CSV / FLM dumps)."""
 
 from pathlib import Path
-from typing import List, Optional
+from typing import List, Optional, Sequence
 
 from PySide6.QtCore import QPointF, QSettings, Qt, QThread, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPolygonF
@@ -10,8 +10,8 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
-from drstool_core.benchmark import CaptureSummary, compare as compare_captures, compare_repeat_summaries
-from drstool_core.frametime_csv import load_frametime_metrics
+from drstool_core.benchmark import CaptureSummary, compare_summaries, compare_repeat_summaries
+from drstool_core.frametime_csv import load_frametime_metrics, load_plot_capture
 
 from .base import APP_ID
 from .i18n import tr
@@ -38,21 +38,19 @@ class FrametimePlot(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._series: List[tuple] = []          # (label, ft, ft_sorted)
+        self._series: List[tuple] = []          # (label, frames, scale sample, total milliseconds)
         self._buckets: dict = {}
         self._bucket_width = 0
         self.setMinimumHeight(170)
 
-    def set_series(self, series: List[tuple], vram: Optional[List[Optional[list]]] = None):
-        """series: [(label, ft, ft_sorted)]; vram: per series the per-frame VRAM samples (or None)"""
+    def set_series(self, series: List[tuple], vram: Optional[List[Optional[Sequence[float]]]] = None):
+        """Set the graph samples and axes, with optional per-frame VRAM values."""
         self._series = series
         self._vram = vram or [None] * len(series)
         self._buckets.clear()
-        # Scale once per data change, not per repaint (was a full sort of every
-        # series on each paintEvent / resize).
         if series:
-            self._ymax = max(max(srt[int(len(ft) * 0.999)] for _l, ft, srt in series) * 1.4, 10.0)
-            self._tmax = max(sum(ft) for _l, ft, _s in series) / 1000
+            self._ymax = max(max(scale for _label, _frames, scale, _total in series) * 1.4, 10.0)
+            self._tmax = max(total for _label, _frames, _scale, total in series) / 1000
         self.update()
 
     def paintEvent(self, _ev):              # noqa: N802
@@ -83,7 +81,7 @@ class FrametimePlot(QWidget):
         for i in range(0, 5):
             p.setPen(QColor(T["muted"]))
             p.drawText(L + int(W * i / 4) - 10, self.height() - 5, f"{tmax * i / 4:.0f}s")
-        for si, (label, ft, _srt) in enumerate(self._series):
+        for si, (label, ft, _scale, _total) in enumerate(self._series):
             col = QColor(self.COLORS[si % 2])
             buckets = self._buckets.get(si)
             if buckets is None:                 # one pass over the samples per (data, width), not per repaint
@@ -125,7 +123,7 @@ class _FrametimeLoadThread(QThread):
 
     def run(self):
         try:
-            d = load_frametimes(self._path)
+            d = load_plot_capture(self._path)
         except Exception as ex:
             self.failed.emit(f"⚠ {Path(self._path).name}: {ex}")
             return
@@ -274,8 +272,8 @@ class FrametimeWidget(QWidget):
 
     def _render(self):
         ds = self._data
-        self._plot.set_series([(d["name"], d["ft"], d["sorted"]) for d in ds if d],
-                              [(d.get("sensors") or {}).get("VRAM") for d in ds if d])
+        self._plot.set_series([(d["name"], d["ft"], d["scale_sample"], d["total_ms"]) for d in ds if d],
+                              [d["sensors"].get("VRAM") for d in ds if d])
         stats = [d["stats"] if d else None for d in ds]
         ref = next((s for s in stats if s), None)
         t = self._table
@@ -307,8 +305,11 @@ class FrametimeWidget(QWidget):
             # Descriptive A/B only; explicitly refuse a comparable verdict
             # without repeated same-scene conditions supplied by the user.
             try:
-                analysis = compare_captures(ds[0]['ft'], ds[1]['ft'],
-                                            kind_a=ds[0]['kind'], kind_b=ds[1]['kind'])
+                analysis = compare_summaries(
+                    CaptureSummary.from_metrics(ds[0]['metrics']),
+                    CaptureSummary.from_metrics(ds[1]['metrics']),
+                    kind_a=ds[0]['kind'], kind_b=ds[1]['kind'],
+                )
                 extra.append(f"B vs A: average FPS {analysis['fps_change_pct']:+.1f}%, "
                              f"1% low {analysis['low_change_pct']:+.1f}% "
                              "(descriptive, not a controlled benchmark)")
@@ -317,7 +318,7 @@ class FrametimeWidget(QWidget):
                 extra.append(f'⚠ Comparison unavailable: {exc}')
             # Averages from radically different scenes or durations are not
             # a defensible A/B result. Advise rather than hiding the data.
-            durations = [sum(d['ft']) for d in ds]
+            durations = [d['total_ms'] for d in ds]
             if max(durations) / max(min(durations), 0.001) > 1.2:
                 extra.append('⚠ Capture durations differ by over 20%; '
                              'run the same repeatable scene for a fair comparison')

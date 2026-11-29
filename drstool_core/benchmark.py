@@ -36,7 +36,13 @@ def summarize(frames: Sequence[float]) -> CaptureSummary:
 def compare(a: Sequence[float], b: Sequence[float], *, kind_a: str = '', kind_b: str = '',
             scene_confirmed: bool = False) -> dict:
     """Return descriptive differences; do not imply a controlled A/B test."""
-    sa, sb = summarize(a), summarize(b)
+    return compare_summaries(summarize(a), summarize(b), kind_a=kind_a, kind_b=kind_b,
+                             scene_confirmed=scene_confirmed)
+
+
+def compare_summaries(sa: CaptureSummary, sb: CaptureSummary, *, kind_a: str = '', kind_b: str = '',
+                      scene_confirmed: bool = False) -> dict:
+    """Compare A/B captures using their existing frame metrics."""
     warnings = []
     if max(sa.duration_s, sb.duration_s) / min(sa.duration_s, sb.duration_s) > 1.2:
         warnings.append('Capture durations differ by more than 20%')

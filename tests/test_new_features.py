@@ -1,5 +1,6 @@
 """F01/F03/F05: no Qt, no network, no GPU; provenance and crash-aware session tests."""
 import json
+import math
 import os
 import stat
 import sys
@@ -7,9 +8,10 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from array import array
 
 from drstool_core import game_links
-from drstool_core.frametime_csv import load_frametime_metrics, load_frametimes
+from drstool_core.frametime_csv import load_frametime_metrics, load_frametimes, load_plot_capture
 from drstool_core.performance_history import group_captures, compare_groups, trend_report
 from drstool_core.provenance import source_chain, inspect_environment
 from drstool_core.session_recorder import SessionStore, inferred_game_key, session_comparison, supervise
@@ -248,6 +250,22 @@ class PerformanceHistoryTests(unittest.TestCase):
             self.assertEqual(metrics['stutters'], 2)
             self.assertEqual(capture['extra']['max VRAM'], '100')
             self.assertEqual(capture['extra']['stutters at ≥95% observed VRAM peak (not capacity)'], '1/2')
+
+    def test_plot_capture_retains_only_aligned_samples_it_uses(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / 'plot.csv'
+            p.write_text('frametime,gpu_load,gpu_vram_used,gpu_temp\n' +
+                         '10,55,60,70\n' * 10 + '0,1,1000,1000\n31,90,bad,80\n')
+            full, plot = load_frametimes(str(p)), load_plot_capture(str(p))
+            self.assertIsInstance(plot['ft'], array)
+            self.assertEqual(list(plot['ft']), full['ft'])
+            self.assertNotIn('sorted', plot)
+            self.assertEqual(plot['scale_sample'], full['sorted'][int(len(full['ft']) * .999)])
+            self.assertEqual(plot['total_ms'], sum(full['ft']))
+            self.assertEqual(plot['sensors'].keys(), {'VRAM'})
+            self.assertEqual(len(plot['sensors']['VRAM']), len(plot['ft']))
+            self.assertTrue(math.isnan(plot['sensors']['VRAM'][-1]))
+            self.assertEqual((plot['stats'], plot['extra']), (full['stats'], full['extra']))
 
 
 if __name__ == '__main__':

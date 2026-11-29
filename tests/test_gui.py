@@ -1504,7 +1504,7 @@ class UiPolishTests(unittest.TestCase):
 
         plot = FrametimePlot()
         frames = [16.0] * 20
-        plot.set_series([("A", frames, frames), ("B", frames, frames)])
+        plot.set_series([("A", frames, 16.0, 320.0), ("B", frames, 16.0, 320.0)])
         for width in (400, 620, 480):
             plot.resize(width, 200)
             plot.grab()

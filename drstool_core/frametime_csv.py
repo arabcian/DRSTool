@@ -6,15 +6,16 @@ The analyzer GUI imports the same implementation as recorded CLI sessions.
 import csv
 import itertools
 import math
+from array import array
 from pathlib import Path
-from typing import List, Optional
+from typing import List, Optional, Sequence
 from .frame_statistics import metrics
 
-def _load(path: str, *, include_samples: bool) -> dict:
+def _load(path: str, *, include_samples: bool, for_plot: bool = False) -> dict:
     # Streamed: a long MangoHud log can be 100 MB; only the first 12 lines are needed up front.
     with open(path, encoding="utf-8", errors="replace") as fh:
         head = [ln.rstrip("\r\n") for ln in itertools.islice(fh, 12)]
-        return _parse_frametimes(path, head, fh, include_samples=include_samples)
+        return _parse_frametimes(path, head, fh, include_samples=include_samples, for_plot=for_plot)
 
 
 def load_frametimes(path: str) -> dict:
@@ -28,7 +29,13 @@ def load_frametime_metrics(path: str) -> tuple[str, dict]:
     return data["kind"], data["metrics"]
 
 
-def _parse_frametimes(path: str, head: List[str], rest, *, include_samples: bool = True) -> dict:
+def load_plot_capture(path: str) -> dict:
+    """Load compact samples for the graph and keep only the summaries of other data."""
+    return _load(path, include_samples=True, for_plot=True)
+
+
+def _parse_frametimes(path: str, head: List[str], rest, *,
+                      include_samples: bool = True, for_plot: bool = False) -> dict:
     hdr, kind = None, ""
     for i, ln in enumerate(head):
         candidate = [x.strip().lower() for x in next(csv.reader([ln]))]
@@ -42,7 +49,7 @@ def _parse_frametimes(path: str, head: List[str], rest, *, include_samples: bool
         raise ValueError("not a MangoHud log (no 'frametime' column) or an FLM_CSV file")
     cols = [c.strip().lower() for c in next(csv.reader([head[hdr]]))]
     body = itertools.chain(head[hdr + 1:], rest)
-    ft: List[float] = []
+    ft = array("d") if for_plot else []
     extra = {}
     sensors: dict = {}
     if kind == "mangohud":
@@ -52,7 +59,7 @@ def _parse_frametimes(path: str, head: List[str], rest, *, include_samples: bool
         if include_samples:
             sensor_columns = (("GPU load %", "gpu_load"), ("VRAM", "gpu_vram_used"), ("GPU temp °C", "gpu_temp"))
             sx = {label: cols.index(column) for label, column in sensor_columns if column in cols}
-        sensors = {lab: [] for lab in sx}
+        sensors = {lab: array("d") if for_plot else [] for lab in sx}
         for p in csv.reader(body):
             try:
                 v = float(p[ix])
@@ -89,26 +96,32 @@ def _parse_frametimes(path: str, head: List[str], rest, *, include_samples: bool
         raise ValueError("fewer than 10 valid samples in the log")
     if not include_samples:
         return {"kind": kind, "metrics": metrics(ft)}
-    srt = sorted(ft)  # Shared by the frame metrics and the plot scale.
+    peaks = {label: max((v for v in vals if math.isfinite(v)), default=None)
+             for label, vals in sensors.items()}
+    if for_plot:
+        sensors = {"VRAM": sensors["VRAM"]} if "VRAM" in sensors else {}
+    srt = sorted(ft)
     frame_metrics = metrics(ft, srt)
-    extra.update(_sensor_summary(ft, frame_metrics, sensors))
-    return {"name": Path(path).name, "ft": ft, "sorted": srt, "kind": kind, "extra": extra,
+    data = {"name": Path(path).name, "ft": ft, "kind": kind, "extra": extra,
             "stats": _display_stats(frame_metrics), "sensors": sensors}
+    if for_plot:
+        scale_sample = srt[int(len(ft) * 0.999)]
+        del srt
+        data.update(metrics=frame_metrics, scale_sample=scale_sample, total_ms=sum(ft))
+    else:
+        data["sorted"] = srt
+    extra.update(_sensor_summary(ft, frame_metrics, peaks, sensors.get("VRAM", ())))
+    return data
 
 
-def _sensor_summary(ft: List[float], frame_metrics: dict, sensors: dict) -> dict:
+def _sensor_summary(ft: Sequence[float], frame_metrics: dict,
+                    peaks: dict, vram_samples: Sequence[float]) -> dict:
     """Peaks of the logged GPU sensors and how many stutters happened with VRAM near its peak."""
-    out = {}
-    vram_peak = None
-    for lab, vals in sensors.items():
-        peak = max((v for v in vals if math.isfinite(v)), default=None)
-        if peak is not None:
-            out[f"max {lab}"] = f"{peak:.0f}"
-        if lab == "VRAM":
-            vram_peak = peak
+    out = {f"max {label}": f"{peak:.0f}" for label, peak in peaks.items() if peak is not None}
+    vram_peak = peaks.get("VRAM")
     if vram_peak is not None and frame_metrics["stutters"]:
         threshold = 2 * frame_metrics["median_ms"]
-        near = sum(1 for frame, vram in zip(ft, sensors["VRAM"])
+        near = sum(1 for frame, vram in zip(ft, vram_samples)
                    if frame > threshold and math.isfinite(vram) and vram >= 0.95 * vram_peak)
         out["stutters at ≥95% observed VRAM peak (not capacity)"] = f"{near}/{frame_metrics['stutters']}"
     return out
