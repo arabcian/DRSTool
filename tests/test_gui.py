@@ -1668,6 +1668,36 @@ class UiPolishTests(unittest.TestCase):
 
 
 @unittest.skipUnless(HAVE_QT, "PySide6 not installed")
+class DllVersionScanTests(unittest.TestCase):
+    def test_marker_crossing_chunk_boundary_takes_precedence(self):
+        from io import BytesIO
+        from drstool_gui import dll_manager
+
+        data = b"xxxxxABCDEFGHIJ"
+        with mock.patch.object(dll_manager, "_DLL_SCAN_CHUNK", 8):
+            self.assertEqual(dll_manager._find_dll_marker(BytesIO(data), len(data),
+                                                        [b"BC", b"ABCDEFGHIJ"]), 5)
+
+    def test_scan_recognizes_later_markers_and_markerless_shims(self):
+        from drstool_gui import dll_manager
+
+        comp = next(c for c in dll_manager.PD_COMPONENTS if c["id"] == "dxvk")
+        rows = [
+            ("d3d11.dll", b"\x00" * 31 + b"DXVK\x00v3.1.1\x00", "v3.1.1"),
+            ("d3d11.dll", b"DXVK" + b"\x00" * 8192 + b"DXVK\x00v3.2.0\x00", "v3.2.0"),
+            ("d3d11.dll", b"DXVK: \x003.2.1\x00", "3.2.1"),
+            ("d3d10core.dll", b"\x00" * 31 + b"D3D11CoreCreateDevice\x00", ""),
+            ("d3d10core.dll", b"Wine builtin DLL\x00D3D11CoreCreateDevice\x00", None),
+        ]
+        with tempfile.TemporaryDirectory() as td, mock.patch.object(dll_manager, "_DLL_SCAN_CHUNK", 32):
+            for name, data, expected in rows:
+                with self.subTest(expected=expected):
+                    path = Path(td) / name
+                    path.write_bytes(data)
+                    self.assertEqual(dll_manager._scan_dll_version(path, comp), expected)
+
+
+@unittest.skipUnless(HAVE_QT, "PySide6 not installed")
 class DllManagerSelectionTests(unittest.TestCase):
     """A single tick must install to that game's prefix, not the previously active row."""
 

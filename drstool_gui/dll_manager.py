@@ -79,6 +79,9 @@ def _vcmp(a: tuple, b: tuple) -> int:
 _DLL_VER_CACHE: OrderedDict[tuple, Optional[str]] = OrderedDict()
 _DLL_VER_CACHE_LIMIT = 512
 _DLL_VER_CACHE_LOCK = threading.RLock()
+_DLL_SCAN_CHUNK = 1024 * 1024
+_DLL_SCAN_MAX_BYTES = 80 * 1024 * 1024
+_VERSION_MARKER_DISTANCE = 4096
 
 
 def scan_dll_version(path: Path, comp: dict) -> Optional[str]:
@@ -102,34 +105,71 @@ def scan_dll_version(path: Path, comp: dict) -> Optional[str]:
     return version
 
 
-def _scan_dll_version(path: Path, comp: dict) -> Optional[str]:
-    """Heuristic: version-looking string nearest to the component's marker; falls back to
-    the PE FileVersion resource. Returns None for 'not this component', '' for 'unknown'."""
-    try:
-        if path.stat().st_size > 80 * 1024 * 1024:
-            return ""
-        data = path.read_bytes()
-    except OSError:
-        return None
-    pos = [p for p in (data.find(m) for m in comp["markers"]) if p >= 0]
-    if not pos:
-        # DXVK >= 3.0 moved D3D10 into d3d11.dll; its d3d10core.dll is a marker-less shim that
-        # forwards to d3d11.dll. Wine's own builtin carries a "Wine builtin DLL" signature.
-        if (comp["id"] == "dxvk" and path.stem.lower() == "d3d10core"
-                and b"Wine builtin DLL" not in data[:1024] and b"D3D11CoreCreateDevice" in data):
-            return ""
-        return None                                    # a Wine builtin / something else
-    anchor = min(pos)
-    vpre = rb"v" if comp["ver_prefix_required"] else rb"v?"
+def _find_dll_marker(stream, size: int, markers: list[bytes]) -> int:
+    """Find the earliest marker with bounded reads, including across chunk edges."""
+    if not markers:
+        return -1
+    overlap = max(0, max(map(len, markers)) - 1)
+    offset, tail = 0, b""
+    while True:
+        chunk = stream.read(min(_DLL_SCAN_CHUNK, size))
+        size -= len(chunk)
+        data = tail + chunk
+        first = min((pos for marker in markers if (pos := data.find(marker)) >= 0), default=-1)
+        # An earlier, longer marker could start in the tail and finish in the next block.
+        completed = max(0, len(data) - overlap)
+        if first >= 0 and (first < completed or not chunk or size == 0):
+            return offset + first
+        if not chunk or size == 0:
+            return -1
+        tail = data[completed:]
+        offset += completed
+
+
+def _version_near_first_marker(stream, size: int, anchor: int, vpre: bytes) -> str | None:
+    start = max(0, anchor - _VERSION_MARKER_DISTANCE)
+    left = max(0, start - 1)  # Keep the byte used by the regex lookbehind.
+    stream.seek(left)
+    end = min(size, anchor + _VERSION_MARKER_DISTANCE + 256)
+    data = stream.read(end - left)
     pat = re.compile(rb"(?<![\w.])(" + vpre + rb"\d+\.\d+(?:\.\d+)?(?:-\d+-g[0-9a-f]{6,})?[+\w\-]{0,12})\x00")
     # Only hits < 4096 bytes from the marker are accepted below, so scan just that window
     # (+256 slack for the match length) instead of the whole multi-MB DLL.
-    cands = [(abs(m.start() - anchor), m.group(1).decode("ascii", "replace"))
-             for m in pat.finditer(data, max(0, anchor - 4096), anchor + 4096 + 256)]
-    if cands:
-        cands.sort()
-        if cands[0][0] < 4096:                         # must sit close to the marker
-            return cands[0][1]
+    candidates = ((abs(left + m.start() - anchor), m.group(1).decode("ascii", "replace"))
+                  for m in pat.finditer(data, start - left))
+    best = min(candidates, default=None)
+    return best[1] if best and best[0] < _VERSION_MARKER_DISTANCE else None
+
+
+def _scan_dll_version(path: Path, comp: dict) -> Optional[str]:
+    """Find a component's version. None means unmatched and an empty string means unknown."""
+    vpre = rb"v" if comp["ver_prefix_required"] else rb"v?"
+    try:
+        with path.open("rb") as stream:
+            size = os.fstat(stream.fileno()).st_size
+            if size > _DLL_SCAN_MAX_BYTES:
+                return ""
+            anchor = _find_dll_marker(stream, size, comp["markers"])
+            if anchor < 0:
+                # DXVK 3.0+ d3d10core.dll can be a marker-less shim forwarding to d3d11.dll.
+                if comp["id"] == "dxvk" and path.stem.lower() == "d3d10core":
+                    stream.seek(0)
+                    if b"Wine builtin DLL" not in stream.read(1024):
+                        stream.seek(0)
+                        if _find_dll_marker(stream, size, [b"D3D11CoreCreateDevice"]) >= 0:
+                            return ""
+                return None
+            version = _version_near_first_marker(stream, size, anchor, vpre)
+            if version:
+                return version
+            stream.seek(0)
+            data = stream.read(size)
+    except OSError:
+        return None
+    return _scan_dll_version_fallback(data, comp, vpre)
+
+
+def _scan_dll_version_fallback(data: bytes, comp: dict, vpre: bytes) -> str:
     # The first marker hit is often an unrelated string far from the version (e.g. a "DXVK_..."
     # env name in dxvk-nvapi), so also try the version string nearest to ANY marker hit.
     # Speed matters here: Python's re holds the GIL, so a slow pass over a 7 MB DXVK DLL froze the
@@ -138,6 +178,8 @@ def _scan_dll_version(path: Path, comp: dict) -> Optional[str]:
     offsets = merge(*((m.start() for m in re.finditer(re.escape(marker), data))
                       for marker in comp["markers"]))
     marks = [offset for offset, _ in islice(groupby(offsets), 4000)]
+    if not marks:  # The file can be modified in place between reads.
+        return ""
 
     def clean_start(i: int) -> bool:
         return i == 0 or not (chr(data[i - 1]).isalnum() or data[i - 1] in b"_.")
