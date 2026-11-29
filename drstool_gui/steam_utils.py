@@ -26,41 +26,62 @@ def _vdf_esc(s: str) -> str:
              .replace("\n", "\\n").replace("\t", "\\t"))
 
 
-@lru_cache(maxsize=8)       # keyed by the file content: re-reads of an unchanged file skip the parse
-def _vdf_parse(text: str):
-    toks = []
-    for m in _VDF_TOK.finditer(text):
-        if m.group(2) == "{":
-            toks.append(("open", "", m.start(), m.end()))
-        elif m.group(2) == "}":
-            toks.append(("close", "", m.start(), m.end()))
-        else:
-            toks.append(("str", _vdf_unesc(m.group(1)), m.start(), m.end()))
+_VDF_CACHE_MAX_CHARS = 2 * 1024 * 1024
+_LOCALCONFIG_APPS = ("UserLocalConfigStore", "Software", "Valve", "Steam", "apps")
 
-    def block(i):
+
+def _vdf_tokens(text: str):
+    for m in _VDF_TOK.finditer(text):
+        brace = m.group(2)
+        if brace:
+            yield ("open" if brace == "{" else "close", "", m.start(), m.end())
+        else:
+            yield ("str", _vdf_unesc(m.group(1)), m.start(), m.end())
+
+
+def _vdf_parse_path(text: str, path: tuple):
+    """Validate the VDF while retaining only the requested path, apps and their direct values."""
+    tokens = _vdf_tokens(text)
+    app_depth = len(path) + 1
+
+    def block(depth):
         items = []
-        while i < len(toks):
-            k = toks[i]
-            if k[0] == "close":
-                return items, i
-            if k[0] == "str" and i + 1 < len(toks):
-                n = toks[i + 1]
-                if n[0] == "str":
-                    items.append((k, "val", n))
-                    i += 2
-                    continue
-                if n[0] == "open":
-                    sub, j = block(i + 2)
-                    if j >= len(toks):      # EOF before the matching "}" — never hand out the open brace as a close position
-                        raise ValueError(f'unbalanced braces in VDF: block "{k[1]}" is never closed')
-                    items.append((k, "block", (n, sub, toks[j])))
-                    i = j + 1
-                    continue
-            i += 1
-        return items, i
+        token = next(tokens, None)
+        while token is not None:
+            if token[0] == "close":
+                return items, token
+            if token[0] != "str":
+                token = next(tokens, None)
+                continue
+            next_token = next(tokens, None)
+            if next_token is None:
+                break
+            if next_token[0] == "close":
+                return items, next_token
+            if next_token[0] == "str":
+                if depth == app_depth:
+                    items.append((token, "val", next_token))
+            else:
+                keep = depth is not None and (
+                    depth == len(path) or (depth < len(path) and token[1].lower() == path[depth]))
+                sub, close = block(depth + 1 if keep else None)
+                if close is None:
+                    raise ValueError(f'unbalanced braces in VDF: block "{token[1]}" is never closed')
+                if keep:
+                    items.append((token, "block", (next_token, sub, close)))
+            token = next(tokens, None)
+        return items, None
 
     items, _ = block(0)
     return items
+
+
+_vdf_parse_cached = lru_cache(maxsize=8)(_vdf_parse_path)
+
+
+def _vdf_parse(text: str, path: tuple):
+    parser = _vdf_parse_cached if len(text) <= _VDF_CACHE_MAX_CHARS else _vdf_parse_path
+    return parser(text, tuple(part.lower() for part in path))
 
 
 def _vdf_find(items, key: str, kind: str):
@@ -72,9 +93,9 @@ def _vdf_find(items, key: str, kind: str):
 
 
 def _vdf_apps_block(text: str):
-    items = _vdf_parse(text)
+    items = _vdf_parse(text, _LOCALCONFIG_APPS)
     node = items
-    for part in ("UserLocalConfigStore", "Software", "Valve", "Steam", "apps"):
+    for part in _LOCALCONFIG_APPS:
         b = _vdf_find(node, part, "block")
         if b is None:
             raise ValueError(f'"{part}" section not found in localconfig.vdf '
@@ -149,7 +170,7 @@ def _vdf_insert_before_close(text: str, close_tok, body: str) -> str:
 
 def _vdf_descend(text: str, path: tuple):
     """-> (deepest existing block or None, #path parts that exist)."""
-    node, blk, depth = _vdf_parse(text), None, 0
+    node, blk, depth = _vdf_parse(text, path), None, 0
     for part in path:
         b = _vdf_find(node, part, "block")
         if b is None:

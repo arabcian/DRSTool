@@ -1001,6 +1001,32 @@ class GuiTests(unittest.TestCase):
             m.vdf_set_launch_options(bad, "7", "x")
         self.assertEqual(m.vdf_get_launch_options(bad, "7"), "")
 
+    def test_vdf_keeps_edit_offsets_and_validates_skipped_blocks(self):
+        from drstool_gui import steam_utils
+
+        nested = '" unrelated" { "name" "wrong" }'
+        app = '"7" { "NAME" "old"' + nested + ' }'
+        text = '"ignored" { "7" { "name" "other" } }\n"Config" { "Apps" { ' + app + ' } }'
+        path = ("config", "aPpS")
+        changed = steam_utils.vdf_set_app_value(text, path, "7", "name", "new")
+        self.assertEqual(changed, text.replace('"old"', '"new"'))
+        self.assertEqual(steam_utils.vdf_get_app_value(changed, path, "7", "name"), "new")
+        self.assertEqual(steam_utils.vdf_remove_app_block(text, path, "7"), text.replace(app, ''))
+        with self.assertRaisesRegex(ValueError, 'unbalanced braces.*ignored'):
+            steam_utils.vdf_set_app_value(text + '\n"ignored" { "name" "open"', path, "7", "name", "new")
+
+    def test_preview_cache_replaces_old_file_versions_and_skips_large_files(self):
+        from drstool_gui.launchers import SteamBackend
+
+        backend = SteamBackend()
+        backend._PREVIEW_CACHE_MAX_BYTES = 12
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "localconfig.vdf"
+            for text in ("initial", "edited", "x" * 30):
+                path.write_text(text)
+                self.assertEqual(backend._preview_text(path), text)
+                self.assertEqual(len(backend._preview_cache), int(len(text) <= 12))
+
     def test_load_frametimes_streams_both_formats(self):
         m = self.m
         with tempfile.TemporaryDirectory() as td:

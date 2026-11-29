@@ -80,6 +80,7 @@ class LauncherBackend:
 
 class SteamBackend(LauncherBackend):
     name = "Steam"
+    _PREVIEW_CACHE_MAX_BYTES = 2 * 1024 * 1024
     blurb = ("Writes the launch options of an installed game into Steam's localconfig.vdf "
              "(a timestamped .bak is kept next to it). Steam must be closed — it rewrites that "
              "file on exit and would discard the change.")
@@ -107,15 +108,16 @@ class SteamBackend(LauncherBackend):
         if not hasattr(self, '_preview_cache'):
             self._preview_cache = {}
         st = path.stat()
-        key = (str(path), st.st_mtime_ns, st.st_ctime_ns, st.st_size, st.st_ino)
-        cached = self._preview_cache.get(key)
-        if cached is not None:
-            return cached
+        fingerprint = (st.st_mtime_ns, st.st_ctime_ns, st.st_size, st.st_ino, st.st_dev)
+        cached = self._preview_cache.get(path)
+        if cached is not None and cached[0] == fingerprint:
+            return cached[1]
+        self._preview_cache.pop(path, None)
         value = path.read_text(errors="replace")
-        # Bounded cache; disk content is always read fresh when writing.
-        self._preview_cache[key] = value
-        if len(self._preview_cache) > 8:
-            self._preview_cache.pop(next(iter(self._preview_cache)))
+        if st.st_size <= self._PREVIEW_CACHE_MAX_BYTES and len(value) <= self._PREVIEW_CACHE_MAX_BYTES:
+            self._preview_cache[path] = (fingerprint, value)
+            if len(self._preview_cache) > 8:
+                self._preview_cache.pop(next(iter(self._preview_cache)))
         return value
 
 
