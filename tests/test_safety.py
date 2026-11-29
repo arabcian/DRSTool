@@ -6,6 +6,7 @@ import tarfile
 import tempfile
 import unittest
 import zipfile
+from contextlib import nullcontext
 from pathlib import Path
 from unittest import mock
 
@@ -165,6 +166,29 @@ class ArchiveSafetyTests(unittest.TestCase):
             tf.addfile(ti)
         with self.assertRaises(ValueError):
             safe_archive.extract_tar(archive, self.root / 'out')
+
+    def test_tar_extraction_drops_processed_headers_and_preserves_hardlinks(self):
+        archive = self.root / 'many.tar.gz'
+        name = 'subdir/' + 'long-name-' * 16
+        with tarfile.open(archive, 'w:gz') as writer:
+            for i in range(12):
+                entry = tarfile.TarInfo(f'{name}-{i}')
+                entry.size = 3
+                writer.addfile(entry, io.BytesIO(b'abc'))
+            link = tarfile.TarInfo('alias')
+            link.type = tarfile.LNKTYPE
+            link.linkname = f'{name}-0'
+            writer.addfile(link)
+        dest = self.root / 'out'
+        with safe_archive._tar_reader(archive) as reader:
+            def progress(count, _limit):
+                self.assertFalse(reader.members, f'cached headers at entry {count}')
+
+            with mock.patch.object(safe_archive, '_tar_reader', return_value=nullcontext(reader)):
+                safe_archive.extract_tar(archive, dest, allow_internal_links=True, progress=progress)
+        self.assertEqual((dest / 'alias').read_bytes(), b'abc')
+        self.assertTrue((dest / 'alias').samefile(dest / f'{name}-0'))
+        self.assertEqual(len(list((dest / 'subdir').iterdir())), 12)
 
     def test_zip_traversal_and_symlink_rejected(self):
         archive = self.root / 'bad.zip'

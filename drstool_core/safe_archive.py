@@ -87,7 +87,11 @@ def extract_tar(archive: Path, dest: Path, *, cancel=None,
     root = dest.resolve()
     count = total = 0
     with _tar_reader(archive) as tf:
-        for member in tf:
+        for member in iter(tf.next, None):
+            # Python 3.12 caches members for name lookups. We read regular
+            # entries by TarInfo and resolve hardlinks on disk, so no lookup
+            # needs the previous headers. next() continues from the stream offset.
+            tf.members.clear()
             if cancel is not None and cancel.is_set():
                 raise RuntimeError('extraction cancelled')
             count += 1
