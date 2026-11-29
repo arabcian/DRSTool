@@ -1537,6 +1537,60 @@ class UiPolishTests(unittest.TestCase):
             self.assertEqual(len(plot._buckets), 2)
             self.assertTrue(all(len(buckets) == width - 54 for buckets in plot._buckets.values()))
 
+    def test_frametime_load_serializes_captures_and_keeps_latest_per_slot(self):
+        from threading import Event
+        from drstool_gui import frametime
+
+        widget = frametime.FrametimeWidget()
+        self.addCleanup(widget.deleteLater)
+        entered, release = Event(), Event()
+        loaded = []
+        real_load = frametime.load_plot_capture
+        with tempfile.TemporaryDirectory() as td:
+            paths = {name: str(Path(td) / f"{name}.csv")
+                     for name in ("old_a", "superseded_a", "latest_a", "b")}
+            for path in paths.values():
+                Path(path).write_text("frametime\n" + "16.5\n" * 10)
+
+            def load(path, *, cancelled):
+                loaded.append(path)
+                if path == paths["old_a"]:
+                    entered.set()
+                    release.wait(5)
+                return real_load(path, cancelled=cancelled)
+
+            with mock.patch.object(frametime, "load_plot_capture", side_effect=load):
+                widget.load_file(0, paths["old_a"])
+                try:
+                    self.assertTrue(entered.wait(2))
+                    widget.load_file(1, paths["b"])
+                    widget.load_file(0, paths["superseded_a"])
+                    widget.load_file(0, paths["latest_a"])
+                    self.assertEqual(loaded, [paths["old_a"]])
+                finally:
+                    release.set()
+                    while (worker := widget._capture_loader) is not None:
+                        self.assertTrue(worker.wait(5000))
+                        self.pump()
+            self.assertEqual(loaded, [paths["old_a"], paths["b"], paths["latest_a"]])
+            self.assertEqual([edit.text() for edit in widget._edits], [paths["latest_a"], paths["b"]])
+
+    def test_frametime_clear_discards_result_already_waiting_for_delivery(self):
+        from drstool_gui.frametime import FrametimeWidget
+
+        widget = FrametimeWidget()
+        self.addCleanup(widget.deleteLater)
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "capture.csv"
+            path.write_text("frametime\n" + "16.5\n" * 10)
+            widget.load_file(0, str(path))
+            self.assertTrue(widget._capture_loader.wait(5000))
+            widget._clear_capture(0)
+            self.pump()
+            self.assertIsNone(widget._capture_loader)
+            self.assertIsNone(widget._data[0])
+            self.assertEqual(widget._edits[0].text(), "")
+
     def test_nav_pill_follows_the_checked_tab(self):
         from drstool_gui.widgets import NavSegment, NavTab
         seg = NavSegment()

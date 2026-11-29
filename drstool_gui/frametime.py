@@ -1,9 +1,10 @@
 """Frametime analysis (MangoHud CSV / FLM dumps)."""
 
+from concurrent.futures import CancelledError
 from pathlib import Path
 from typing import List, Optional, Sequence
 
-from PySide6.QtCore import QPointF, QSettings, Qt, QThread, Signal
+from PySide6.QtCore import QPointF, QSettings, Qt, QThread, Signal, Slot
 from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import (
     QCheckBox, QFileDialog, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QTableWidget, QTableWidgetItem,
@@ -114,21 +115,26 @@ class FrametimePlot(QWidget):
 
 
 class _FrametimeLoadThread(QThread):
-    """Parsing + sorting + stats of a long log took ~1 s on the UI thread."""
-    done = Signal(int, object, str)
-    failed = Signal(str)
+    """Parse a capture off the UI thread."""
 
     def __init__(self, k: int, path: str):
         super().__init__()
-        self._k, self._path = k, path
+        self.slot, self.path = k, path
+        self.data = None
+        self.error = ""
+        self.discard = False
+
+    def supersede(self):
+        self.discard = True
+        self.requestInterruption()
 
     def run(self):
         try:
-            d = load_plot_capture(self._path)
+            self.data = load_plot_capture(self.path, cancelled=self.isInterruptionRequested)
+        except CancelledError:
+            pass
         except Exception as ex:
-            self.failed.emit(f"⚠ {Path(self._path).name}: {ex}")
-            return
-        self.done.emit(self._k, d, self._path)
+            self.error = f"⚠ {Path(self.path).name}: {ex}"
 
 
 class _RepeatThread(QThread):
@@ -171,6 +177,8 @@ class FrametimeWidget(QWidget):
         super().__init__(parent)
         self._data: List[Optional[dict]] = [None, None]
         self._loaders: List[QThread] = []
+        self._capture_loader: Optional[_FrametimeLoadThread] = None
+        self._pending_captures: dict[int, str] = {}
         lay = QVBoxLayout(self)
         lay.setContentsMargins(4, 8, 4, 4)
         lay.setSpacing(8)
@@ -194,7 +202,7 @@ class FrametimeWidget(QWidget):
             b.clicked.connect(lambda _c=False, k=i: self._open(k))
             row.addWidget(b)
             c = _tool_btn("Clear")
-            c.clicked.connect(lambda _c=False, k=i: self._set(k, None, ""))
+            c.clicked.connect(lambda _c=False, k=i: self._clear_capture(k))
             row.addWidget(c)
             lay.addLayout(row)
         rep = QHBoxLayout()
@@ -258,13 +266,47 @@ class FrametimeWidget(QWidget):
 
     def load_file(self, k: int, p: str):
         """Load a capture as run A (k=0) or B (k=1) — also used by the game card."""
-        self._status.setText(f"Loading {Path(p).name}…")
+        self._pending_captures[k] = p
+        self._discard_active_capture(k)
+        self._start_capture_load()
+
+    def _discard_active_capture(self, k: int):
+        if self._capture_loader is not None and self._capture_loader.slot == k:
+            self._capture_loader.supersede()
+
+    def _clear_capture(self, k: int):
+        self._pending_captures.pop(k, None)
+        self._discard_active_capture(k)
+        self._set(k, None, "")
+
+    def shutdown(self):
+        self._pending_captures.clear()
+        if self._capture_loader is not None:
+            self._capture_loader.supersede()
+
+    def _start_capture_load(self):
+        if self._capture_loader is not None or not self._pending_captures:
+            return
+        k = next(iter(self._pending_captures))
+        p = self._pending_captures.pop(k)
         th = _FrametimeLoadThread(k, p)
-        self._loaders.append(TASKS.retain(th))
-        th.done.connect(self._set)
-        th.failed.connect(self._status.setText)
-        th.finished.connect(lambda t=th: self._drop_loader(t))
+        self._capture_loader = TASKS.retain(th)
+        self._status.setText(f"Loading {Path(p).name}…")
+        th.finished.connect(self._finish_capture_load)
         th.start()
+
+    @Slot()
+    def _finish_capture_load(self):
+        th = self._capture_loader
+        th.wait()
+        self._capture_loader = None
+        if not th.discard:
+            if th.error:
+                self._status.setText(th.error)
+            elif th.data is not None:
+                self._set(th.slot, th.data, th.path)
+        th.data = None
+        self._start_capture_load()
 
     def _set(self, k: int, d: Optional[dict], path: str):
         self._data[k] = d
@@ -280,6 +322,7 @@ class FrametimeWidget(QWidget):
         t = self._table
         t.setRowCount(0)
         if ref is None:
+            self._status.clear()
             return
         for r, (label, _v, hib, fmt) in enumerate(ref):
             t.insertRow(r)

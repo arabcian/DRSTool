@@ -1227,6 +1227,8 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
             self._game_card.shutdown()
             if self._extra_tools.is_built("dllmgr"):
                 self._extra_tools.dllmgr.shutdown()
+            if self._extra_tools.is_built("frametime"):
+                self._extra_tools.frametime.shutdown()
             TASKS.request_shutdown()
             if TASKS.running():
                 # Keep the event loop processing while QThreads finish.

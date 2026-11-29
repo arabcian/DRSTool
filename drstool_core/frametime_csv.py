@@ -7,9 +7,10 @@ import csv
 import itertools
 import math
 from array import array
+from concurrent.futures import CancelledError
 from contextlib import contextmanager
 from pathlib import Path
-from typing import List, Optional, Sequence
+from typing import Callable, List, Optional, Sequence
 from .frame_statistics import RunTiming, metrics, run_timing
 
 
@@ -21,9 +22,9 @@ def _read_capture(path: str):
         yield head, fh
 
 
-def _load(path: str, *, include_samples: bool, for_plot: bool = False) -> dict:
+def _load(path: str, *, include_samples: bool) -> dict:
     with _read_capture(path) as (head, rest):
-        return _parse_frametimes(path, head, rest, include_samples=include_samples, for_plot=for_plot)
+        return _parse_frametimes(path, head, rest, include_samples=include_samples)
 
 
 def load_frametimes(path: str) -> dict:
@@ -37,9 +38,18 @@ def load_frametime_metrics(path: str) -> tuple[str, dict]:
     return data["kind"], data["metrics"]
 
 
-def load_plot_capture(path: str) -> dict:
+def load_plot_capture(path: str, *, cancelled: Callable[[], bool] | None = None) -> dict:
     """Load compact samples for the graph and keep only the summaries of other data."""
-    return _load(path, include_samples=True, for_plot=True)
+    with _read_capture(path) as (head, rest):
+        return _parse_frametimes(path, head, rest, for_plot=True, cancelled=cancelled)
+
+
+def _cancellable_lines(lines, cancelled: Callable[[], bool]):
+    while (first := next(lines, None)) is not None:
+        if cancelled():
+            raise CancelledError
+        yield first
+        yield from itertools.islice(lines, 1023)
 
 
 def _capture_header(head: List[str]) -> tuple[int, str, list[str]]:
@@ -88,9 +98,12 @@ def load_run_timing(path: str) -> tuple[str, RunTiming]:
 
 
 def _parse_frametimes(path: str, head: List[str], rest, *,
-                      include_samples: bool = True, for_plot: bool = False) -> dict:
+                      include_samples: bool = True, for_plot: bool = False,
+                      cancelled: Callable[[], bool] | None = None) -> dict:
     hdr, kind, cols = _capture_header(head)
     body = itertools.chain(head[hdr + 1:], rest)
+    if cancelled is not None:
+        body = _cancellable_lines(body, cancelled)
     ft = array("d") if for_plot else []
     extra = {}
     sensors: dict = {}
@@ -122,6 +135,8 @@ def _parse_frametimes(path: str, head: List[str], rest, *,
         extra['Capture semantics'] = 'MangoHud samples; frame count, duration and FPS are estimates unless per-frame logging was used.'
     if not include_samples:
         return {"kind": kind, "metrics": metrics(ft)}
+    if cancelled is not None and cancelled():
+        raise CancelledError
     peaks = {label: max((v for v in vals if math.isfinite(v)), default=None)
              for label, vals in sensors.items()}
     if for_plot:
