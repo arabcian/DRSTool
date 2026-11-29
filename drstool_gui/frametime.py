@@ -40,13 +40,14 @@ class FrametimePlot(QWidget):
         super().__init__(parent)
         self._series: List[tuple] = []          # (label, ft, ft_sorted)
         self._buckets: dict = {}
+        self._bucket_width = 0
         self.setMinimumHeight(170)
 
     def set_series(self, series: List[tuple], vram: Optional[List[Optional[list]]] = None):
         """series: [(label, ft, ft_sorted)]; vram: per series the per-frame VRAM samples (or None)"""
         self._series = series
         self._vram = vram or [None] * len(series)
-        self._buckets = {}                      # (series index, width) -> per-pixel maxima
+        self._buckets.clear()
         # Scale once per data change, not per repaint (was a full sort of every
         # series on each paintEvent / resize).
         if series:
@@ -65,6 +66,9 @@ class FrametimePlot(QWidget):
         W, H = self.width() - L - R, self.height() - B - TOP
         if W < 20 or H < 20:
             return
+        if W != self._bucket_width:
+            self._buckets.clear()
+            self._bucket_width = W
         ymax, tmax = self._ymax, self._tmax
         p.setPen(QPen(QColor(T["border"])))
         f = QFont()
@@ -81,7 +85,7 @@ class FrametimePlot(QWidget):
             p.drawText(L + int(W * i / 4) - 10, self.height() - 5, f"{tmax * i / 4:.0f}s")
         for si, (label, ft, _srt) in enumerate(self._series):
             col = QColor(self.COLORS[si % 2])
-            buckets = self._buckets.get((si, W))
+            buckets = self._buckets.get(si)
             if buckets is None:                 # one pass over the samples per (data, width), not per repaint
                 buckets = [None] * W
                 t = 0.0
@@ -90,7 +94,7 @@ class FrametimePlot(QWidget):
                     b = min(W - 1, int(t / 1000 / tmax * (W - 1)))
                     if buckets[b] is None or v > buckets[b]:
                         buckets[b] = v
-                self._buckets[(si, W)] = buckets
+                self._buckets[si] = buckets
             p.setPen(QPen(col, 1))
             poly = QPolygonF([QPointF(L + x, int(TOP + H - min(v, ymax) / ymax * H))
                               for x, v in enumerate(buckets) if v is not None])

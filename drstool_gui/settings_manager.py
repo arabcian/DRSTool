@@ -315,7 +315,8 @@ class SettingsManager(QObject):
     @staticmethod
     def _file_sha(path: Path) -> Optional[str]:
         try:
-            return hashlib.sha256(path.read_bytes()).hexdigest()
+            with path.open("rb") as f:
+                return hashlib.file_digest(f, "sha256").hexdigest()
         except FileNotFoundError:
             return None
 

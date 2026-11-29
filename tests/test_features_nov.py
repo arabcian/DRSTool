@@ -202,6 +202,14 @@ class SensorAndLogTests(unittest.TestCase):
             p.write_text("info: DRS 0x10E41DF3 set\n")
             self.assertEqual(drs_ids_in_logs("0x10E41DF3=1,0x00000001=2", [p]), (["0x10E41DF3"], ["0x00000001"]))
 
+    def test_drs_search_respects_tail_and_separate_files(self):
+        with tempfile.TemporaryDirectory() as d:
+            first, second = Path(d) / "one.log", Path(d) / "two.log"
+            first.write_text("0xCAFE\n" + "α" * 2_000_000 + "\n0xA", encoding="utf-8")
+            second.write_text("B 0x0F\n", encoding="utf-8")
+            self.assertEqual(drs_ids_in_logs("0xCAFE=1,0xA=1,0xAB=1,0xF=1", [first, second]),
+                             (["0xA", "0xF"], ["0xCAFE", "0xAB"]))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -15,6 +15,16 @@ def vdf_unesc(s: str) -> str:
     return re.sub(r"\\(.)", lambda m: {"n": "\n", "t": "\t"}.get(m.group(1), m.group(1)), s)
 
 
+def steam_persona_name(config: Path) -> str:
+    """Account display name from the beginning of localconfig.vdf."""
+    try:
+        with config.open(errors="replace") as f:
+            match = re.search(r'"PersonaName"\s+"([^"]*)"', f.read(200_000))
+    except OSError:
+        return ""
+    return match.group(1) if match else ""
+
+
 def steam_root_candidates(home: Optional[Path] = None) -> List[Tuple[str, Path]]:
     """[(label, unresolved path)] of every place a Steam install may live."""
     h = _home(home)

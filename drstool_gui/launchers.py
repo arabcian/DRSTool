@@ -4,7 +4,6 @@ import logging
 import hashlib
 import json
 import os
-import re
 import shlex
 import tempfile
 import time
@@ -98,13 +97,7 @@ class SteamBackend(LauncherBackend):
             for ud in sorted((root / "userdata").iterdir()):
                 cfg = ud / "config" / "localconfig.vdf"
                 if ud.name.isdigit() and ud.name != "0" and cfg.is_file():
-                    name = ""
-                    try:
-                        m = re.search(r'"PersonaName"\s+"([^"]*)"',
-                                      cfg.read_text(errors="replace")[:200000])
-                        name = m.group(1) if m else ""
-                    except OSError:
-                        pass
+                    name = launcher_paths.steam_persona_name(cfg)
                     res.append((f"{name or 'account'}  ({ud.name})", str(cfg)))
         return res
 

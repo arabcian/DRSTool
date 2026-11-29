@@ -5,6 +5,8 @@ import logging
 import bisect
 from collections import OrderedDict
 import hashlib as _hashlib
+from heapq import merge
+from itertools import groupby, islice
 import json
 import os
 import re
@@ -133,7 +135,9 @@ def _scan_dll_version(path: Path, comp: dict) -> Optional[str]:
     # Speed matters here: Python's re holds the GIL, so a slow pass over a 7 MB DXVK DLL froze the
     # UI. A leading lookbehind defeats re's literal prefix scan (~180 ms vs ~4 ms per DLL), so the
     # "not preceded by [\w.]" check is done by hand on each hit instead.
-    marks = sorted({m.start() for mk in comp["markers"] for m in re.finditer(re.escape(mk), data)})[:4000]
+    offsets = merge(*((m.start() for m in re.finditer(re.escape(marker), data))
+                      for marker in comp["markers"]))
+    marks = [offset for offset, _ in islice(groupby(offsets), 4000)]
 
     def clean_start(i: int) -> bool:
         return i == 0 or not (chr(data[i - 1]).isalnum() or data[i - 1] in b"_.")

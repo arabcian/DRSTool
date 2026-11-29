@@ -121,14 +121,12 @@ class _LogLoadThread(QThread):
         try:
             size = self._path.stat().st_size
             with open(self._path, "rb") as f:
+                f.seek(max(0, size - self._max))
+                data = f.read(self._max)
+                pos = f.tell()
                 if size > self._max:
-                    f.seek(size - self._max)
-                    f.readline()
-                start = f.tell()
-                data = f.read()
-                # where we actually stopped: the file may have grown since stat(),
-                # and taking `size` made the next _tail() append those lines twice
-                pos = start + len(data)
+                    first_break = data.find(b"\n")
+                    data = data[first_break + 1:] if first_break >= 0 else b""
         except OSError as ex:
             self.failed.emit(self._gen, f"⚠ {ex}")
             return
@@ -150,6 +148,7 @@ class LogViewerWidget(QWidget):
         self._lines: List[str] = []
         self._levels: List[str] = []
         self._hits: Dict[str, int] = {}
+        self._buffer_chars = 0
         self._n_shown = 0                     # lines matching the filter (the view keeps MAX_SHOW)
         self._gen = 0                        # id of the latest load request
         self._loading = False
@@ -312,20 +311,30 @@ class LogViewerWidget(QWidget):
         cut = data.rfind(b"\n")
         return data[:cut + 1] if cut >= 0 else b""
 
-    def _ingest(self, lines: List[str], reset: bool):
+    def _ingest(self, lines: List[str]) -> bool:
         """Per-line severity and signature counts are computed once per line
-        (they used to be recomputed over the whole buffer on every 1 s tail)."""
-        if reset:
-            self._lines, self._levels, self._hits = [], [], {}
+        unless older lines have to be discarded."""
         levels, hits = _log_analyse(lines)
         self._lines += lines
         self._levels += levels
-        if len(self._lines) > 200000:
-            self._lines, self._levels = self._lines[-150000:], self._levels[-150000:]
+        self._buffer_chars += sum(len(line) + 1 for line in lines)
+        drop = max(0, len(self._lines) - 150000) if len(self._lines) > 200000 else 0
+        self._buffer_chars -= sum(len(self._lines[i]) + 1 for i in range(drop))
+        # Leave room for the next appends so an active log need not be
+        # reanalysed in full each time another line is written.
+        if self._buffer_chars > self.MAX_READ:
+            target = self.MAX_READ * 3 // 4
+            while drop < len(self._lines) - 1 and self._buffer_chars > target:
+                self._buffer_chars -= len(self._lines[drop]) + 1
+                drop += 1
+        if drop:
+            del self._lines[:drop]
+            del self._levels[:drop]
             hits = _log_analyse(self._lines)[1]          # trimmed: recount what is left
             self._hits = {}
         for code, n in hits.items():
             self._hits[code] = self._hits.get(code, 0) + n
+        return bool(drop)
 
     def _drop_loader(self, th: QThread):
         # `finished` is emitted from the worker just before it exits: wait for the
@@ -357,6 +366,7 @@ class LogViewerWidget(QWidget):
         self._loading = False
         self._pos = pos
         self._lines, self._levels, self._hits = lines, levels, hits
+        self._buffer_chars = sum(len(line) + 1 for line in lines)
         self._render()
 
     def _tail(self):
@@ -372,17 +382,20 @@ class LogViewerWidget(QWidget):
             return
         if size == self._pos:
             return
-        with open(p, "rb") as f:
-            f.seek(self._pos)
-            data = f.read(self.MAX_READ)
+        try:
+            with open(p, "rb") as f:
+                f.seek(self._pos)
+                data = f.read(self.MAX_READ)
+        except OSError:
+            return
         # A single line longer than MAX_READ is taken as it is.
         data = self._whole_lines(data, len(data) >= self.MAX_READ)
         if not data:
             return
         self._pos += len(data)
         new = data.decode("utf-8", "replace").splitlines()
-        self._ingest(new, False)
-        if len(new) > len(self._lines) or self._find_timer.isActive():
+        trimmed = self._ingest(new)
+        if trimmed or self._find_timer.isActive():
             self._render()                    # buffer was trimmed / a filter edit is pending
             return
         # Only the new lines: re-filtering the whole buffer and re-setting (and

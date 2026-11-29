@@ -1118,6 +1118,26 @@ class GuiTests(unittest.TestCase):
             self.assertEqual(lv._view.toPlainText(), "warn: third")
         lv.deleteLater()
 
+    def test_log_tail_evicts_old_text_and_recounts_signatures(self):
+        lv = self.m.LogViewerWidget()
+        lv.MAX_READ = 128
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "steam-1.log"
+            old = "err: VK_ERROR_DEVICE_LOST " + "x" * 60
+            p.write_text(old + "\n")
+            lv._path = p
+            levels, hits = self.m._log_analyse([old])
+            lv._on_loaded(lv._gen, p.stat().st_size, [old], levels, hits)
+            self.assertEqual(lv._hits["device-lost"], 1)
+            fresh = "warn: " + "y" * 60
+            with p.open("a") as stream:
+                stream.write(fresh + "\n")
+            lv._tail()
+            self.assertEqual(lv._lines, [fresh])
+            self.assertEqual(lv._hits, {})
+            self.assertEqual(lv._view.toPlainText(), fresh)
+        lv.deleteLater()
+
     def test_share_code_flags_shell_env(self):
         from drstool_core import share_code
         for k in ("BASH_ENV", "ENV", "SHELLOPTS", "IFS"):
@@ -1478,6 +1498,18 @@ class UiPolishTests(unittest.TestCase):
             if time.time() >= end:
                 break
             time.sleep(0.01)
+
+    def test_frametime_plot_caches_only_the_current_width(self):
+        from drstool_gui.frametime import FrametimePlot
+
+        plot = FrametimePlot()
+        frames = [16.0] * 20
+        plot.set_series([("A", frames, frames), ("B", frames, frames)])
+        for width in (400, 620, 480):
+            plot.resize(width, 200)
+            plot.grab()
+            self.assertEqual(len(plot._buckets), 2)
+            self.assertTrue(all(len(buckets) == width - 54 for buckets in plot._buckets.values()))
 
     def test_nav_pill_follows_the_checked_tab(self):
         from drstool_gui.widgets import NavSegment, NavTab

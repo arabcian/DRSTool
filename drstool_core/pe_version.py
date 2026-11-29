@@ -18,18 +18,39 @@ from typing import Optional, Tuple
 
 _SIG = b"\xbd\x04\xef\xfe"
 _MAX_READ = 96 * 1024 * 1024           # nvngx_dlss.dll is ~50 MB; sl.*.dll are small
+_SCAN_CHUNK = 1024 * 1024
+_VERSION_BYTES = 16
 
 
 def fixed_file_version(data: bytes) -> Optional[Tuple[int, int, int, int]]:
     if data[:2] != b"MZ":
         return None
+    return _find_fixed_version(data)
+
+
+def _find_fixed_version(data: bytes) -> Optional[Tuple[int, int, int, int]]:
     pos = data.find(_SIG)
     while pos >= 0:
-        if pos + 16 <= len(data):
+        if pos + _VERSION_BYTES <= len(data):
             struc_ver, ms, ls = struct.unpack_from("<III", data, pos + 4)
             if struc_ver == 0x00010000:
                 return (ms >> 16, ms & 0xFFFF, ls >> 16, ls & 0xFFFF)
         pos = data.find(_SIG, pos + 1)
+    return None
+
+
+def _scan_fixed_version(f, size: int) -> Optional[Tuple[int, int, int, int]]:
+    carry = b""
+    while size > 0:
+        chunk = f.read(min(size, _SCAN_CHUNK))
+        if not chunk:
+            break
+        size -= len(chunk)
+        data = carry + chunk
+        version = _find_fixed_version(data)
+        if version is not None:
+            return version
+        carry = data[-(_VERSION_BYTES - 1):]
     return None
 
 
@@ -72,17 +93,12 @@ def read_version(path: Path) -> Optional[Tuple[int, int, int, int]]:
             f.seek(0)
             span = _rsrc_span(f)
             if span and span[0] + span[1] <= size:
-                # the version resource lives in .rsrc: read only that instead of ~50 MB
                 f.seek(span[0])
-                ver = fixed_file_version(b"MZ" + f.read(span[1]))
-                return ver
+                return _scan_fixed_version(f, span[1])
             f.seek(0)
-            data = f.read(_MAX_READ + 1)
-            if len(data) > _MAX_READ:
-                return None
+            return _scan_fixed_version(f, size)
     except OSError:
         return None
-    return fixed_file_version(data)
 
 
 def version_str(v: Optional[Tuple[int, ...]], parts: int = 3) -> str:

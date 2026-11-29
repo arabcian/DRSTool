@@ -239,6 +239,14 @@ class PeVersionTests(unittest.TestCase):
             q.write_bytes(b"not a pe" * 20)
             self.assertIsNone(pe_version.read_version(q))
 
+    def test_version_record_crossing_read_boundary(self):
+        with tempfile.TemporaryDirectory() as td, mock.patch.object(pe_version, "_SCAN_CHUNK", 64):
+            # The 152-byte header and 38-byte filler put the signature at offset 190.
+            dll = fake_dll(Path(td) / "crossing.dll", (2, 17, 4, 9), filler=b"\0" * 38)
+            self.assertEqual(pe_version.read_version(dll), (2, 17, 4, 9))
+            dll.write_bytes(dll.read_bytes()[:202])
+            self.assertIsNone(pe_version.read_version(dll))
+
     def test_compare(self):
         self.assertEqual(pe_version.compare((310, 2, 1, 0), pe_version.parse_version("310.2.1")), 0)
         self.assertEqual(pe_version.compare((3, 7), (3, 10)), -1)

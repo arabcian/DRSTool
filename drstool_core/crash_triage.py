@@ -14,7 +14,7 @@ import json
 import re
 from collections import deque
 from datetime import datetime
-from typing import Iterable
+from typing import Callable, Iterable
 
 from . import xid_analysis
 from .catalog import DATA_DIR
@@ -62,10 +62,12 @@ def _ts(text):
         return None
 
 
-def triage(lines: Iterable[str]) -> dict:
+def triage(lines: Iterable[str], *,
+           collect_kernel: Callable[[float, float], Iterable[str]] | None = None) -> dict:
     """-> {"crashed", "verdict", "findings", "xid", "diagnosis", "fingerprint", "context", "suspects",
     "started", "ended"}; times are naive local datetimes from the game's own log lines.
-    "diagnosis" is xid_analysis.diagnose() over the NVRM lines (root Xid, cascade, scope, linked settings)."""
+    "diagnosis" is xid_analysis.diagnose() over the NVRM lines (root Xid, cascade, scope, linked settings).
+    If supplied, collect_kernel appends events for the time window recorded in the game log."""
     found: dict = {}
     xids: list = []
     fp: dict = {}
@@ -73,7 +75,15 @@ def triage(lines: Iterable[str]) -> dict:
     context: list = []
     nvrm: list = []
     first = last = None
-    for n, line in enumerate(lines, 1):
+
+    def with_kernel_log():
+        yield from lines
+        if collect_kernel is not None:
+            window = kernel_window({"started": _ts(first), "ended": _ts(last)})
+            if window:
+                yield from collect_kernel(*window)
+
+    for n, line in enumerate(with_kernel_log(), 1):
         if line.startswith("("):
             m = _GAME_TS.match(line)
             if m:
@@ -174,7 +184,7 @@ def xid_hint(result: dict) -> dict | None:
 
 def kernel_window(result: dict, *, before: int = 30, after: int = 120):
     """(start, end) epoch seconds to read the kernel journal for this run, or None."""
-    if not result.get("started"):
+    if not result.get("started") or not result.get("ended"):
         return None
     return result["started"].timestamp() - before, result["ended"].timestamp() + after
 

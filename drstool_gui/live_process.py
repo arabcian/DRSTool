@@ -131,22 +131,41 @@ def nvapi_log_files(env: Dict[str, str]) -> List[Path]:
     return out
 
 
+def _log_tail(path: Path, max_chars: int = 2_000_000) -> str:
+    # A UTF-8 character takes at most four bytes. This also leaves room
+    # for CRLF line endings before returning the requested number of characters.
+    max_bytes = 4 * max_chars
+    with path.open("rb") as f:
+        size = f.seek(0, os.SEEK_END)
+        f.seek(max(0, size - max_bytes))
+        text = f.read(max_bytes).decode("utf-8", errors="replace")
+    return text.replace("\r\n", "\n").replace("\r", "\n")[-max_chars:].lower()
+
+
 def drs_ids_in_logs(drs: str, files: List[Path]) -> tuple:
     """Which ids of a DXVK_NVAPI_DRS_SETTINGS value the logs mention -> (seen, not seen)."""
-    text = ""
-    for f in files:
-        try:
-            text += f.read_text(errors="replace")[-2_000_000:].lower()
-        except OSError:
-            pass
-    seen, missing = [], []
+    patterns = []
     for pair in filter(None, (x.strip() for x in drs.split(","))):
         key = pair.split("=", 1)[0].strip()
         try:                                        # any zero padding, never a prefix of a longer id
             rx = rf"\b0x0*{int(key, 0):x}\b"
         except ValueError:
             rx = rf"\b{re.escape(key.lower())}\b"
-        (seen if re.search(rx, text) else missing).append(key)
+        patterns.append((key, re.compile(rx)))
+    pending = dict(patterns)
+    for path in files:
+        if not pending:
+            break
+        try:
+            text = _log_tail(path)
+        except OSError:
+            continue
+        for key, rx in list(pending.items()):
+            if rx.search(text):
+                del pending[key]
+    seen, missing = [], []
+    for key, _ in patterns:
+        (missing if key in pending else seen).append(key)
     return seen, missing
 
 

@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
 
 from drstool_core import kernel_events, xid_analysis
 from drstool_core.bisect_search import CrashSearch, _mmss, early_works_warning, order_by_priority
-from drstool_core.crash_triage import format_report, kernel_window, suggest_suspects, triage, xid_hint
+from drstool_core.crash_triage import format_report, suggest_suspects, triage, xid_hint
 
 from .base import APP_ID
 from .i18n import tr
@@ -47,29 +47,27 @@ def parse_suspect(text: str):
     return (kind, key)
 
 
-def _read(paths) -> list:
-    lines = []
+def _iter_log_lines(paths):
     for p in paths:
         with open(p, encoding="utf-8", errors="replace") as f:
-            lines += f.read().splitlines()
-    return lines
+            for line in f:
+                yield from line.splitlines()
 
 
 def analyse(paths, clean_paths=(), use_journal=True, collect=kernel_events.collect_any):
     """-> (result, clean result or None, note about the kernel log)."""
-    lines = _read(paths)
-    result = triage(lines)
-    note = "Kernel log: not read."
-    window = kernel_window(result) if use_journal else None
-    if use_journal and not window:
-        note = "Kernel log: the game log has no timestamps to place the run in time."
-    elif window:
-        k = collect(*window)
+    note = ("Kernel log: the game log has no timestamps to place the run in time."
+            if use_journal else "Kernel log: not read.")
+
+    def kernel_lines(start, end):
+        nonlocal note
+        k = collect(start, end)
         events = k.get("events", [])
         note = f"Kernel log: {k.get('status')} — {len(events)} relevant event(s). {k.get('reason', '')}".strip()
-        if events:
-            result = triage(lines + [e["message"] for e in events])
-    clean = triage(_read(clean_paths)) if clean_paths else None
+        return (e["message"] for e in events)
+
+    result = triage(_iter_log_lines(paths), collect_kernel=kernel_lines if use_journal else None)
+    clean = triage(_iter_log_lines(clean_paths)) if clean_paths else None
     return result, clean, note
 
 

@@ -14,6 +14,8 @@ from PySide6.QtWidgets import (
     QPlainTextEdit, QSpinBox, QVBoxLayout, QWidget,
 )
 
+from drstool_core.launcher_paths import steam_persona_name
+
 from .base import (
     _atomic_write, _atomic_write_bytes, _backup_file, _CORE_ERR, _proc_running, _run, game_scan,
     steam_shortcuts,
@@ -406,13 +408,7 @@ class SteamShortcutsWidget(QWidget):
         self._acct.clear()
         for root in SteamBackend.roots():
             for acc in steam_shortcuts.find_accounts(root):
-                name = ""
-                try:
-                    m = re.search(r'"PersonaName"\s+"([^"]*)"',
-                                  (acc / "config" / "localconfig.vdf").read_text(errors="replace")[:200000])
-                    name = m.group(1) if m else ""
-                except OSError:
-                    pass
+                name = steam_persona_name(acc / "config" / "localconfig.vdf")
                 self._acct.addItem(f"{name or 'account'}  ({acc.name})", (str(root), str(acc)))
         self._acct.blockSignals(False)
         if not self._acct.count():

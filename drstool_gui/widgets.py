@@ -788,7 +788,8 @@ def _xdg(var: str, default: str) -> Path:
 
 def _file_sha(path: Path) -> str:
     try:
-        return _hl.sha1(path.read_bytes()).hexdigest()
+        with path.open("rb") as f:
+            return _hl.file_digest(f, "sha1").hexdigest()
     except OSError:
         return ""
 
