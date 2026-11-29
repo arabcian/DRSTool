@@ -7,15 +7,23 @@ import csv
 import itertools
 import math
 from array import array
+from contextlib import contextmanager
 from pathlib import Path
 from typing import List, Optional, Sequence
-from .frame_statistics import metrics
+from .frame_statistics import RunTiming, metrics, run_timing
 
-def _load(path: str, *, include_samples: bool, for_plot: bool = False) -> dict:
+
+@contextmanager
+def _read_capture(path: str):
     # Streamed: a long MangoHud log can be 100 MB; only the first 12 lines are needed up front.
     with open(path, encoding="utf-8", errors="replace") as fh:
         head = [ln.rstrip("\r\n") for ln in itertools.islice(fh, 12)]
-        return _parse_frametimes(path, head, fh, include_samples=include_samples, for_plot=for_plot)
+        yield head, fh
+
+
+def _load(path: str, *, include_samples: bool, for_plot: bool = False) -> dict:
+    with _read_capture(path) as (head, rest):
+        return _parse_frametimes(path, head, rest, include_samples=include_samples, for_plot=for_plot)
 
 
 def load_frametimes(path: str) -> dict:
@@ -34,20 +42,54 @@ def load_plot_capture(path: str) -> dict:
     return _load(path, include_samples=True, for_plot=True)
 
 
-def _parse_frametimes(path: str, head: List[str], rest, *,
-                      include_samples: bool = True, for_plot: bool = False) -> dict:
-    hdr, kind = None, ""
+def _capture_header(head: List[str]) -> tuple[int, str, list[str]]:
     for i, ln in enumerate(head):
         candidate = [x.strip().lower() for x in next(csv.reader([ln]))]
         if candidate and candidate[0] == "flip_ns" and "interval_ns" in candidate:
-            hdr, kind = i, "flm"
-            break
+            return i, "flm", candidate
         if "frametime" in candidate:
-            hdr, kind = i, "mangohud"
-            break
-    if hdr is None:
-        raise ValueError("not a MangoHud log (no 'frametime' column) or an FLM_CSV file")
-    cols = [c.strip().lower() for c in next(csv.reader([head[hdr]]))]
+            return i, "mangohud", candidate
+    raise ValueError("not a MangoHud log (no 'frametime' column) or an FLM_CSV file")
+
+
+def _capture_rows(body, column: int, divisor: float):
+    count = 0
+    for row in csv.reader(body):
+        try:
+            frame = float(row[column]) / divisor
+        except (ValueError, IndexError):
+            continue
+        if math.isfinite(frame) and frame > 0:
+            count += 1
+            if count > 2_000_000:
+                raise ValueError("capture exceeds 2 million samples; split it before analysis")
+            yield frame, row
+    if count < 10:
+        raise ValueError("fewer than 10 valid samples in the log")
+
+
+def load_run_timing(path: str) -> tuple[str, RunTiming]:
+    """Read only the duration and average FPS needed for repeated comparisons."""
+    with _read_capture(path) as (head, rest):
+        hdr, kind, cols = _capture_header(head)
+        body = itertools.chain(head[hdr + 1:], rest)
+        rows = (_capture_rows(body, cols.index("interval_ns"), 1e6) if kind == "flm"
+                else _capture_rows(body, cols.index("frametime"), 1.0))
+        count = 0
+
+        def frames():
+            nonlocal count
+            for frame, _ in rows:
+                count += 1
+                yield frame
+
+        total = math.fsum(frames())
+        return kind, run_timing(count, total)
+
+
+def _parse_frametimes(path: str, head: List[str], rest, *,
+                      include_samples: bool = True, for_plot: bool = False) -> dict:
+    hdr, kind, cols = _capture_header(head)
     body = itertools.chain(head[hdr + 1:], rest)
     ft = array("d") if for_plot else []
     extra = {}
@@ -60,40 +102,24 @@ def _parse_frametimes(path: str, head: List[str], rest, *,
             sensor_columns = (("GPU load %", "gpu_load"), ("VRAM", "gpu_vram_used"), ("GPU temp °C", "gpu_temp"))
             sx = {label: cols.index(column) for label, column in sensor_columns if column in cols}
         sensors = {lab: array("d") if for_plot else [] for lab in sx}
-        for p in csv.reader(body):
-            try:
-                v = float(p[ix])
-            except (ValueError, IndexError):
-                continue
-            if math.isfinite(v) and v > 0:
-                if len(ft) >= 2_000_000:
-                    raise ValueError("capture exceeds 2 million samples; split it before analysis")
-                ft.append(v)
-                for lab, j in sx.items():
-                    try:
-                        sensors[lab].append(float(p[j]))
-                    except (ValueError, IndexError):
-                        sensors[lab].append(float("nan"))
+        for v, p in _capture_rows(body, ix, 1.0):
+            ft.append(v)
+            for lab, j in sx.items():
+                try:
+                    sensors[lab].append(float(p[j]))
+                except (ValueError, IndexError):
+                    sensors[lab].append(float("nan"))
     else:
         ix = cols.index("interval_ns")
         ih = cols.index("is_hitch") if "is_hitch" in cols else -1
         hit = 0
-        for p in csv.reader(body):
-            try:
-                v = float(p[ix]) / 1e6
-            except (ValueError, IndexError):
-                continue
-            if math.isfinite(v) and v > 0:
-                if len(ft) >= 2_000_000:
-                    raise ValueError("capture exceeds 2 million samples; split it before analysis")
-                ft.append(v)
-                if 0 <= ih < len(p) and p[ih].strip() == "1":
-                    hit += 1
+        for v, p in _capture_rows(body, ix, 1e6):
+            ft.append(v)
+            if 0 <= ih < len(p) and p[ih].strip() == "1":
+                hit += 1
         extra["FLM hitches"] = hit
     if kind == 'mangohud':
         extra['Capture semantics'] = 'MangoHud samples; frame count, duration and FPS are estimates unless per-frame logging was used.'
-    if len(ft) < 10:
-        raise ValueError("fewer than 10 valid samples in the log")
     if not include_samples:
         return {"kind": kind, "metrics": metrics(ft)}
     peaks = {label: max((v for v in vals if math.isfinite(v)), default=None)

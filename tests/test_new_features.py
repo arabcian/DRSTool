@@ -11,7 +11,7 @@ from pathlib import Path
 from array import array
 
 from drstool_core import game_links
-from drstool_core.frametime_csv import load_frametime_metrics, load_frametimes, load_plot_capture
+from drstool_core.frametime_csv import load_frametime_metrics, load_frametimes, load_plot_capture, load_run_timing
 from drstool_core.performance_history import group_captures, compare_groups, trend_report
 from drstool_core.provenance import source_chain, inspect_environment
 from drstool_core.session_recorder import SessionStore, inferred_game_key, session_comparison, supervise
@@ -266,6 +266,25 @@ class PerformanceHistoryTests(unittest.TestCase):
             self.assertEqual(len(plot['sensors']['VRAM']), len(plot['ft']))
             self.assertTrue(math.isnan(plot['sensors']['VRAM'][-1]))
             self.assertEqual((plot['stats'], plot['extra']), (full['stats'], full['extra']))
+
+    def test_streamed_run_timing_matches_metrics_and_requires_ten_valid_samples(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / 'run.csv'
+            for head, row, invalid in (
+                ('frametime,gpu_load', '16.67,45', 'nan,45'),
+                ('flip_ns,interval_ns,is_hitch', '100,16670000,0', '100,0,1'),
+            ):
+                with self.subTest(header=head):
+                    samples = (row + '\n') * 9 + invalid + '\n'
+                    path.write_text(head + '\n' + samples)
+                    with self.assertRaisesRegex(ValueError, 'fewer than 10 valid samples'):
+                        load_run_timing(str(path))
+                    path.write_text(head + '\n' + samples + row + '\n')
+                    kind, metrics = load_frametime_metrics(str(path))
+                    streamed_kind, timing = load_run_timing(str(path))
+                    self.assertEqual(streamed_kind, kind)
+                    self.assertEqual(timing.duration_s, metrics['duration_s'])
+                    self.assertEqual(timing.average_fps, metrics['average_fps'])
 
 
 if __name__ == '__main__':

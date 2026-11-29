@@ -11,7 +11,8 @@ from PySide6.QtWidgets import (
 )
 
 from drstool_core.benchmark import CaptureSummary, compare_summaries, compare_repeat_summaries
-from drstool_core.frametime_csv import load_frametime_metrics, load_plot_capture
+from drstool_core.frame_statistics import RunTiming
+from drstool_core.frametime_csv import load_plot_capture, load_run_timing
 
 from .base import APP_ID
 from .i18n import tr
@@ -156,11 +157,11 @@ class _RepeatThread(QThread):
              f"Verdict: {r['verdict']}"] + ["⚠ " + w for w in r["warnings"]]))
 
     @staticmethod
-    def _summarize_runs(paths: List[str]) -> tuple[list[CaptureSummary], list[str]]:
+    def _summarize_runs(paths: List[str]) -> tuple[list[RunTiming], list[str]]:
         summaries, kinds = [], []
         for path in paths:
-            kind, frame_metrics = load_frametime_metrics(path)
-            summaries.append(CaptureSummary.from_metrics(frame_metrics))
+            kind, timing = load_run_timing(path)
+            summaries.append(timing)
             kinds.append(kind)
         return summaries, kinds
 

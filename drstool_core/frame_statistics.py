@@ -2,7 +2,18 @@
 from __future__ import annotations
 import bisect
 import math
+from dataclasses import dataclass
 from typing import Sequence
+
+
+@dataclass(frozen=True)
+class RunTiming:
+    duration_s: float
+    average_fps: float
+
+
+def run_timing(count: int, total_ms: float) -> RunTiming:
+    return RunTiming(total_ms / 1000, 1000 * count / total_ms)
 
 
 def metrics(frames: Sequence[float], ordered: Sequence[float] | None = None) -> dict:
@@ -13,6 +24,7 @@ def metrics(frames: Sequence[float], ordered: Sequence[float] | None = None) -> 
     if len(s) != n:
         raise ValueError('Invalid sorted capture length')
     total = math.fsum(frames)
+    timing = run_timing(n, total)
     med = s[n // 2] if n % 2 else (s[n // 2 - 1] + s[n // 2]) / 2
     mean = total / n
 
@@ -23,7 +35,7 @@ def metrics(frames: Sequence[float], ordered: Sequence[float] | None = None) -> 
     def percentile(fraction):
         return s[min(n - 1, max(0, math.ceil(n * fraction) - 1))]
 
-    return dict(frames=n, duration_s=total / 1000, average_fps=1000 * n / total,
+    return dict(frames=n, duration_s=timing.duration_s, average_fps=timing.average_fps,
                 one_percent_low_fps=low(.01), point_one_percent_low_fps=low(.001),
                 median_ms=med, p99_ms=percentile(.99), p999_ms=percentile(.999),
                 max_ms=s[-1], sigma_ms=math.sqrt(math.fsum((x - mean) ** 2 for x in frames) / n),

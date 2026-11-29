@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from statistics import median, pstdev
 from random import Random
 from typing import Sequence
-from .frame_statistics import metrics
+from .frame_statistics import RunTiming, metrics
 
 
 @dataclass(frozen=True)
@@ -75,7 +75,7 @@ def compare_repeats(a_runs: Sequence[Sequence[float]], b_runs: Sequence[Sequence
     )
 
 
-def compare_repeat_summaries(a: Sequence[CaptureSummary], b: Sequence[CaptureSummary], *,
+def compare_repeat_summaries(a: Sequence[RunTiming | CaptureSummary], b: Sequence[RunTiming | CaptureSummary], *,
                              same_scene_confirmed: bool = False,
                              kinds_a: Sequence[str] = (), kinds_b: Sequence[str] = ()) -> dict:
     """Compare repeated runs using the metrics already calculated for each capture."""
