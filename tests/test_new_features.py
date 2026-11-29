@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 from drstool_core import game_links
-from drstool_core.frametime_csv import load_frametimes
+from drstool_core.frametime_csv import load_frametime_metrics, load_frametimes
 from drstool_core.performance_history import group_captures, compare_groups, trend_report
 from drstool_core.provenance import source_chain, inspect_environment
 from drstool_core.session_recorder import SessionStore, inferred_game_key, session_comparison, supervise
@@ -229,6 +229,25 @@ class PerformanceHistoryTests(unittest.TestCase):
             capture = load_frametimes(str(p))
             self.assertEqual(capture['kind'], 'flm')
             self.assertAlmostEqual(dict((label, value) for label, value, *_ in capture['stats'])['Average FPS'], 100.0)
+            kind, metrics = load_frametime_metrics(str(p))
+            self.assertEqual(kind, 'flm')
+            self.assertEqual(metrics['average_fps'], 100.0)
+
+    def test_mangohud_summary_matches_full_capture_with_invalid_samples(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / 'mangohud.csv'
+            p.write_text('frametime,gpu_vram_used,gpu_temp\n' +
+                         '10,50,60\n' * 10 + 'nan,900,90\n30,100,70\n40,inf,bad\n')
+            capture = load_frametimes(str(p))
+            kind, metrics = load_frametime_metrics(str(p))
+
+            display = {label: value for label, value, *_ in capture['stats']}
+            self.assertEqual(kind, capture['kind'])
+            self.assertEqual(metrics['average_fps'], display['Average FPS'])
+            self.assertEqual(metrics['frames'], 12)
+            self.assertEqual(metrics['stutters'], 2)
+            self.assertEqual(capture['extra']['max VRAM'], '100')
+            self.assertEqual(capture['extra']['stutters at ≥95% observed VRAM peak (not capacity)'], '1/2')
 
 
 if __name__ == '__main__':

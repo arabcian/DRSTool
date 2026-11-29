@@ -10,7 +10,8 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
-from drstool_core.benchmark import compare as compare_captures, compare_repeats
+from drstool_core.benchmark import CaptureSummary, compare as compare_captures, compare_repeat_summaries
+from drstool_core.frametime_csv import load_frametime_metrics
 
 from .base import APP_ID
 from .i18n import tr
@@ -128,7 +129,7 @@ class _FrametimeLoadThread(QThread):
 
 
 class _RepeatThread(QThread):
-    """Load 3+ captures per configuration and run benchmark.compare_repeats on them."""
+    """Compare repeated captures while retaining only each run's summary."""
     done = Signal(str)
 
     def __init__(self, a: List[str], b: List[str], same_scene: bool):
@@ -137,10 +138,11 @@ class _RepeatThread(QThread):
 
     def run(self):
         try:
-            a, b = [load_frametimes(x) for x in self._a], [load_frametimes(x) for x in self._b]
-            r = compare_repeats([x['ft'] for x in a], [x['ft'] for x in b],
-                                same_scene_confirmed=self._same,
-                                kinds_a=[x['kind'] for x in a], kinds_b=[x['kind'] for x in b])
+            a, kinds_a = self._summarize_runs(self._a)
+            b, kinds_b = self._summarize_runs(self._b)
+            r = compare_repeat_summaries(
+                a, b, same_scene_confirmed=self._same, kinds_a=kinds_a, kinds_b=kinds_b,
+            )
         except (ValueError, OSError) as ex:
             self.done.emit(f"⚠ Repeated comparison: {ex}")
             return
@@ -150,6 +152,15 @@ class _RepeatThread(QThread):
              f"{r['median_fps_b']:.1f} ({r['median_change_pct']:+.1f}%), 95% bootstrap {lo:+.1f}% … {hi:+.1f}%",
              f"Run-to-run variation: A {r['run_cv_pct_a']:.1f}%, B {r['run_cv_pct_b']:.1f}%",
              f"Verdict: {r['verdict']}"] + ["⚠ " + w for w in r["warnings"]]))
+
+    @staticmethod
+    def _summarize_runs(paths: List[str]) -> tuple[list[CaptureSummary], list[str]]:
+        summaries, kinds = [], []
+        for path in paths:
+            kind, frame_metrics = load_frametime_metrics(path)
+            summaries.append(CaptureSummary.from_metrics(frame_metrics))
+            kinds.append(kind)
+        return summaries, kinds
 
 
 class FrametimeWidget(QWidget):

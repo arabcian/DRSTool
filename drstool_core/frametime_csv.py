@@ -4,21 +4,31 @@ The analyzer GUI imports the same implementation as recorded CLI sessions.
 """
 
 import csv
-from statistics import median
 import itertools
 import math
 from pathlib import Path
 from typing import List, Optional
 from .frame_statistics import metrics
 
-def load_frametimes(path: str) -> dict:
+def _load(path: str, *, include_samples: bool) -> dict:
     # Streamed: a long MangoHud log can be 100 MB; only the first 12 lines are needed up front.
     with open(path, encoding="utf-8", errors="replace") as fh:
         head = [ln.rstrip("\r\n") for ln in itertools.islice(fh, 12)]
-        return _parse_frametimes(path, head, fh)
+        return _parse_frametimes(path, head, fh, include_samples=include_samples)
 
 
-def _parse_frametimes(path: str, head: List[str], rest) -> dict:
+def load_frametimes(path: str) -> dict:
+    """Load samples, sensor data and display statistics for the analyser."""
+    return _load(path, include_samples=True)
+
+
+def load_frametime_metrics(path: str) -> tuple[str, dict]:
+    """Return the capture format and frame metrics without collecting sensors."""
+    data = _load(path, include_samples=False)
+    return data["kind"], data["metrics"]
+
+
+def _parse_frametimes(path: str, head: List[str], rest, *, include_samples: bool = True) -> dict:
     hdr, kind = None, ""
     for i, ln in enumerate(head):
         candidate = [x.strip().lower() for x in next(csv.reader([ln]))]
@@ -38,8 +48,10 @@ def _parse_frametimes(path: str, head: List[str], rest) -> dict:
     if kind == "mangohud":
         ix = cols.index("frametime")
         # GPU sensor columns MangoHud logs next to the frametime (sample cadence may differ from frame cadence)
-        sx = {lab: cols.index(c) for lab, c in (("GPU load %", "gpu_load"), ("VRAM", "gpu_vram_used"),
-                                                ("GPU temp °C", "gpu_temp")) if c in cols}
+        sx = {}
+        if include_samples:
+            sensor_columns = (("GPU load %", "gpu_load"), ("VRAM", "gpu_vram_used"), ("GPU temp °C", "gpu_temp"))
+            sx = {label: cols.index(column) for label, column in sensor_columns if column in cols}
         sensors = {lab: [] for lab in sx}
         for p in csv.reader(body):
             try:
@@ -75,33 +87,39 @@ def _parse_frametimes(path: str, head: List[str], rest) -> dict:
         extra['Capture semantics'] = 'MangoHud samples; frame count, duration and FPS are estimates unless per-frame logging was used.'
     if len(ft) < 10:
         raise ValueError("fewer than 10 valid samples in the log")
-    srt = sorted(ft)            # sorted once: frame_stats and the plot's scale both need it
-    extra.update(_sensor_summary(ft, srt, sensors))
+    if not include_samples:
+        return {"kind": kind, "metrics": metrics(ft)}
+    srt = sorted(ft)  # Shared by the frame metrics and the plot scale.
+    frame_metrics = metrics(ft, srt)
+    extra.update(_sensor_summary(ft, frame_metrics, sensors))
     return {"name": Path(path).name, "ft": ft, "sorted": srt, "kind": kind, "extra": extra,
-            "stats": frame_stats(ft, srt), "sensors": sensors}
+            "stats": _display_stats(frame_metrics), "sensors": sensors}
 
 
-def _sensor_summary(ft: List[float], srt: List[float], sensors: dict) -> dict:
+def _sensor_summary(ft: List[float], frame_metrics: dict, sensors: dict) -> dict:
     """Peaks of the logged GPU sensors and how many stutters happened with VRAM near its peak."""
     out = {}
+    vram_peak = None
     for lab, vals in sensors.items():
         peak = max((v for v in vals if math.isfinite(v)), default=None)
         if peak is not None:
             out[f"max {lab}"] = f"{peak:.0f}"
-    vram = sensors.get("VRAM")
-    if vram and any(math.isfinite(v) for v in vram):
-        top = max(v for v in vram if math.isfinite(v))
-        lim = 2 * median(srt)
-        st = [i for i, v in enumerate(ft) if v > lim]
-        if st:
-            near = sum(1 for i in st if math.isfinite(vram[i]) and vram[i] >= 0.95 * top)
-            out["stutters at ≥95% observed VRAM peak (not capacity)"] = f"{near}/{len(st)}"
+        if lab == "VRAM":
+            vram_peak = peak
+    if vram_peak is not None and frame_metrics["stutters"]:
+        threshold = 2 * frame_metrics["median_ms"]
+        near = sum(1 for frame, vram in zip(ft, sensors["VRAM"])
+                   if frame > threshold and math.isfinite(vram) and vram >= 0.95 * vram_peak)
+        out["stutters at ≥95% observed VRAM peak (not capacity)"] = f"{near}/{frame_metrics['stutters']}"
     return out
 
 
 def frame_stats(ft: List[float], s: Optional[List[float]] = None) -> List[tuple]:
     """[(label, value, higher_is_better|None, fmt)]; `s` = ft already sorted (optional)."""
-    m = metrics(ft, s)
+    return _display_stats(metrics(ft, s))
+
+
+def _display_stats(m: dict) -> List[tuple]:
     return [("Frames", m['frames'], None, "{:.0f}"),
             ("Duration (s)", m['duration_s'], None, "{:.1f}"),
             ("Average FPS", m['average_fps'], True, "{:.1f}"),

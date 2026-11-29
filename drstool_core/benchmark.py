@@ -22,12 +22,15 @@ class CaptureSummary:
     median_ms: float
     stutters: int
 
+    @classmethod
+    def from_metrics(cls, frame_metrics: dict) -> CaptureSummary:
+        return cls(**{k: frame_metrics[k] for k in cls.__dataclass_fields__})
+
 
 def summarize(frames: Sequence[float]) -> CaptureSummary:
     if len(frames) < 10 or any(not math.isfinite(x) or x <= 0 for x in frames):
         raise ValueError('Capture requires >=10 finite, positive frametimes')
-    m = metrics(frames)
-    return CaptureSummary(**{k: m[k] for k in CaptureSummary.__dataclass_fields__})
+    return CaptureSummary.from_metrics(metrics(frames))
 
 
 def compare(a: Sequence[float], b: Sequence[float], *, kind_a: str = '', kind_b: str = '',
@@ -60,20 +63,31 @@ def compare_repeats(a_runs: Sequence[Sequence[float]], b_runs: Sequence[Sequence
     """Compare 3+ independent repeated runs, using median FPS per group."""
     if len(a_runs) < 3 or len(b_runs) < 3:
         raise ValueError('At least three captures per configuration are required')
-    a = [summarize(x) for x in a_runs]
-    b = [summarize(x) for x in b_runs]
+    return compare_repeat_summaries(
+        [summarize(x) for x in a_runs], [summarize(x) for x in b_runs],
+        same_scene_confirmed=same_scene_confirmed, kinds_a=kinds_a, kinds_b=kinds_b,
+    )
+
+
+def compare_repeat_summaries(a: Sequence[CaptureSummary], b: Sequence[CaptureSummary], *,
+                             same_scene_confirmed: bool = False,
+                             kinds_a: Sequence[str] = (), kinds_b: Sequence[str] = ()) -> dict:
+    """Compare repeated runs using the metrics already calculated for each capture."""
+    if len(a) < 3 or len(b) < 3:
+        raise ValueError('At least three captures per configuration are required')
     am, bm = median(s.average_fps for s in a), median(s.average_fps for s in b)
     warnings = []
     if kinds_a or kinds_b:
-        if len(kinds_a) != len(a_runs) or len(kinds_b) != len(b_runs) or len(set([*kinds_a, *kinds_b])) != 1:
+        if len(kinds_a) != len(a) or len(kinds_b) != len(b) or len(set([*kinds_a, *kinds_b])) != 1:
             warnings.append('Capture formats may represent different frame streams')
         elif 'mangohud' in kinds_a:
             warnings.append('MangoHud sampling cadence must be verified before treating samples as frames')
     if not same_scene_confirmed:
         warnings.append('Identical scene and test conditions have not been confirmed')
-    if min(s.duration_s for s in a + b) < 30:
+    durations = [s.duration_s for group in (a, b) for s in group]
+    if min(durations) < 30:
         warnings.append('At least one capture is shorter than 30 seconds')
-    if max(s.duration_s for s in a + b) / min(s.duration_s for s in a + b) > 1.2:
+    if max(durations) / min(durations) > 1.2:
         warnings.append('Capture durations differ by more than 20%')
     # Run-level variability, rather than per-frame variability, is what
     # determines whether repeated tests are consistent enough to compare.

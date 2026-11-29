@@ -107,7 +107,7 @@ def run_argv(profile, command) -> tuple:
 def _record_cli(argv) -> int:
     """Opt-in supervisor. Other launch modes keep execvpe's original semantics."""
     import argparse
-    from drstool_core.frametime_csv import load_frametimes
+    from drstool_core.frametime_csv import load_frametime_metrics
     from drstool_core.game_links import LinkStore
     from drstool_core.session_recorder import SessionStore, supervise
     from .links import profile_fp
@@ -167,13 +167,12 @@ def _record_cli(argv) -> int:
                 raise ValueError('capture did not change during the recorded session')
             if stat.st_size > 512 * 1024 * 1024:
                 raise ValueError('capture exceeds 512 MiB')
-            data = load_frametimes(str(capture))
-            metrics = {label: value for label, value, *_ in data['stats']}
+            kind, metrics = load_frametime_metrics(str(capture))
             perf = {'path': str(capture), 'mtime': stat.st_mtime,
-                    'avg': metrics['Average FPS'], 'low1': metrics['1% low FPS'],
-                    'low01': metrics['0.1% low FPS'], 'p99': metrics['p99 frametime (ms)'],
-                    'stutters': metrics['Stutters (> 2× median)'],
-                    'dur': metrics['Duration (s)'], 'kind': data['kind'],
+                    'avg': metrics['average_fps'], 'low1': metrics['one_percent_low_fps'],
+                    'low01': metrics['point_one_percent_low_fps'], 'p99': metrics['p99_ms'],
+                    'stutters': metrics['stutters'],
+                    'dur': metrics['duration_s'], 'kind': kind,
                     'scene': opts.scene, 'profile': name, 'fp': session['profile_fp'],
                     'session_id': session['id'],
                     'driver': session['runtime'].get('nvidia_driver', ''),

@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 from drstool_core import game_info
+from drstool_core.frametime_csv import load_frametime_metrics
 from drstool_core.performance_history import trend_report
 from drstool_core.session_recorder import SessionStore, session_comparison
 from drstool_core.kernel_events import correlate as correlate_kernel_events
@@ -34,7 +35,6 @@ from .state import state_from_profile, state_payload
 
 from .base import _CORE_ERR, APP_ID, game_scan, winetricks
 from .dll_manager import detect_installed, PD_COMPONENTS, read_prefix_manifest
-from .frametime import load_frametimes
 from . import game_hints as _gh
 from .i18n import tr
 from .game_hints import _HINT_CACHE_VER, _hints_cache_path, _HintWorker, pick_appid
@@ -255,12 +255,11 @@ class _CardWorker(QThread):
         if not cands:
             return {}
         p = max(cands, key=lambda c: c.stat().st_mtime)
-        d = load_frametimes(str(p))
-        st = {label: v for label, v, *_ in d["stats"]}
-        return {"path": str(p), "mtime": p.stat().st_mtime, "kind": d["kind"],
-                "avg": st.get("Average FPS"), "low1": st.get("1% low FPS"), "low01": st.get("0.1% low FPS"),
-                "p99": st.get("p99 frametime (ms)"), "stutters": st.get("Stutters (> 2× median)"),
-                "dur": st.get("Duration (s)"), "pinned": str(p) == pinned,
+        kind, metrics = load_frametime_metrics(str(p))
+        return {"path": str(p), "mtime": p.stat().st_mtime, "kind": kind,
+                "avg": metrics["average_fps"], "low1": metrics["one_percent_low_fps"],
+                "low01": metrics["point_one_percent_low_fps"], "p99": metrics["p99_ms"],
+                "stutters": metrics["stutters"], "dur": metrics["duration_s"], "pinned": str(p) == pinned,
                 "scene": self._link.get('frametime_scene', '') if str(p) == pinned else ''}
 
     def _sessions(self, _info):
