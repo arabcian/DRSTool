@@ -1179,10 +1179,15 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         rest = tuple(lay.itemAt(i).minimumSize().width() for i in range(lay.count())
                      if lay.itemAt(i).widget() not in (self._brand, self._nav_seg))
         width = self.width()  # nav spans the full central widget with zero margins
-        sig = (width, rest, tuple((t._badge.text(), t.isChecked()) for t in self._nav_tabs))
+        narrow = width <= 1024
+        # Reserve room for compact controls even if another pane widens the window slightly.
+        budget = self.minimumWidth() if narrow else width
+        sig = (width, budget, rest, tuple((t._badge.text(), t.isChecked()) for t in self._nav_tabs))
         if sig == self._nav_sig:                      # our own steps post LayoutRequests too
             return
         self._nav_sig = sig
+        margins = (6, 0, 6, 0) if narrow else (16, 0, 14, 0)
+        lay.setContentsMargins(*margins)
         for brand_compact, level, short in ((False, 0, False), (True, 0, False), (True, 1, False), (True, 2, False),
                                             (True, 3, False), (True, 4, False), (True, 4, True)):
             self._brand.set_compact(brand_compact)
@@ -1192,7 +1197,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
             self._menu_btn.setText("\u2699" if short else "\u2699  Menu  \u25be")
             self._recipes_btn.setText("\u2726" if short else "\u2726 Recipes")
             lay.invalidate()
-            if lay.minimumSize().width() <= width:
+            if lay.minimumSize().width() <= budget:
                 break
 
     def closeEvent(self, event):          # noqa: N802
