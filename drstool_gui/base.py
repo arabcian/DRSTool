@@ -9,7 +9,6 @@ import platform
 import shutil
 import subprocess
 import sys
-import tempfile
 import time
 from datetime import datetime
 from pathlib import Path
@@ -88,11 +87,10 @@ def user_cache_dir() -> Path:
 
 
 def default_flm_conf_path() -> Path:
-    """Per-user, non-world-writable default for the FLM live-tuning file."""
-    rt = os.environ.get("XDG_RUNTIME_DIR")
-    if rt and os.path.isdir(rt) and os.access(rt, os.W_OK):
-        return Path(rt) / "flm.conf"
-    return Path(tempfile.gettempdir()) / f"flm-{os.getuid()}.conf"
+    """Default config discovered by the Vulkan layer."""
+    xdg = Path(os.environ.get("XDG_CONFIG_HOME", ""))
+    root = xdg if xdg.is_absolute() else Path.home() / ".config"
+    return root / "drstool" / "flm.conf"
 
 
 def detect_libdir() -> str:

@@ -1356,7 +1356,7 @@
    "cat": "vk_flip_meter",
    "vtype": "enum",
    "default": "0",
-   "desc": "1 = summary line every 5 s at INFO: avg, p99, max interval, fake/hitch counts, detected multiplier, effective floor ratio (0 = pacer not running on this swapchain) and the FIFO verdict. Load-time only. Syntax: FLM_LOG_LEVEL=INFO FLM_STATS=1 %command%",
+   "desc": "1 = summary line every 5 s at INFO: avg, p99, max interval, fake/hitch counts, detected multiplier, effective floor ratio and the FIFO verdict. Defaults to INFO when stats are enabled. Load-time only. Syntax: FLM_STATS=1 %command%",
    "options": [
     "0",
     "1"
@@ -1375,7 +1375,7 @@
    "cat": "vk_flip_meter",
    "vtype": "string",
    "default": "",
-   "desc": "KEY=VALUE file re-read on SIGUSR1 for live tuning. Hot-reloadable keys: FLM_MODE, FLM_TARGET_FPS, FLM_FLOOR_RATIO, FLM_LOG_LEVEL (FLM_PROFILE alias too). Each reload starts from defaults → env → file, so deleting a line reverts it. Syntax: FLM_CONFIG=/tmp/flm.conf %command%  →  then: echo 'FLM_MODE=latency' > /tmp/flm.conf && kill -USR1 $(pgrep -f game)",
+   "desc": "Optional path to a per-game KEY=VALUE config. The layer discovers $XDG_CONFIG_HOME/drstool/flm.conf by default (~/.config/drstool/flm.conf). The file takes precedence over environment values. Mode, FPS target, floor ratio and log level reload automatically while presenting. Other settings apply on the next launch.",
    "placeholder": "e.g. /tmp/flm.conf"
   }
  ],

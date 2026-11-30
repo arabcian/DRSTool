@@ -173,7 +173,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <cerrno>
+#include <fcntl.h>
 #include <memory>
+#include <optional>
 #include <mutex>
 #include <shared_mutex>
 #include <string>
@@ -188,6 +190,7 @@
 #include <sys/stat.h>
 #include <sys/prctl.h>
 #include <strings.h>
+#include <unistd.h>
 
 #if defined(__x86_64__) || defined(__i386__)
 #  include <immintrin.h>
@@ -236,7 +239,7 @@ namespace FlmConst {
     constexpr int      CSV_BUFFER          = 256;
     constexpr int64_t  CSV_SYNC_NS         = 5'000'000'000LL;
     constexpr int64_t  STATS_INTERVAL_NS   = 5'000'000'000LL;
-    constexpr int      STAT_RING           = 4096;
+    constexpr int      STAT_RING           = 8192;
     constexpr int64_t  MEAS_FRESH_NS       = 250'000'000LL;
     constexpr size_t   CSV_STDIO_BUF       = 1u << 20;
     constexpr size_t   LOG_STDIO_BUF       = 64u << 10;
@@ -275,7 +278,7 @@ enum class PaceMode { AUTO = 0, PRESENT, LATENCY, CAP, OFF };
 // CONFIG
 // ============================================================================
 struct FLMConfig {
-    // Load-time (read once at vkCreateInstance)
+    // Load-time (read once at vkCreateInstance from env and config)
     int         mfg_mult_env = 0;   // 0 = auto-detect; 1..4 = force
     int         rt_priority  = 0;
     std::string measure_cpu;
@@ -283,10 +286,10 @@ struct FLMConfig {
     std::string csv_path;
     std::string config_path;
 
-    // Hot-reloadable (FLM_CONFIG + SIGUSR1)
-    std::atomic<int> mode        {(int)PaceMode::AUTO};
-    std::atomic<int> target_fps  {0};
-    std::atomic<int> floor_ratio {0};   // 0 = mode default
+    // mode (3 bits), target FPS (10 bits), and floor ratio (10 bits).
+    std::atomic<uint32_t> pacing{0};
+
+    bool telemetry_enabled() const { return stats || !csv_path.empty(); }
 };
 
 // [V31-6] Leaked on purpose: a still-running measurement thread must never see
@@ -353,34 +356,79 @@ struct DynCfg {
     int mode        = (int)PaceMode::AUTO;
     int target_fps  = 0;
     int floor_ratio = 0;
-    int log_level   = (int)LogLevel::WARN;
+    int log_level   = -1; // unspecified: INFO with stats, WARN otherwise
+
+    uint32_t pacing_bits() const {
+        return (uint32_t)mode | ((uint32_t)target_fps << 3) | ((uint32_t)floor_ratio << 13);
+    }
 };
 
-// Returns true if the key is a hot-reloadable one and was applied.
-static bool apply_dynamic_kv(DynCfg& c, const char* key, const char* val) {
-    if (!key || !val || !*val) return false;
-    if      (!strcmp(key, "FLM_MODE") || !strcmp(key, "FLM_PROFILE"))
-        c.mode = (int)parse_mode(val);
-    else if (!strcmp(key, "FLM_TARGET_FPS"))
-        c.target_fps = std::clamp(atoi(val), 0, 1000);
-    else if (!strcmp(key, "FLM_FLOOR_RATIO")) {
-        int r = atoi(val);
-        c.floor_ratio = r <= 0 ? 0 : std::clamp(r, 500, 1000);
+struct PacingConfig {
+    PaceMode mode;
+    int fps;
+    int floor_ratio;
+
+    bool floor_enabled() const {
+        return mode != PaceMode::OFF && mode != PaceMode::CAP && fps == 0;
     }
-    else if (!strcmp(key, "FLM_LOG_LEVEL")) {
+};
+
+static PacingConfig pacing_config() {
+    const uint32_t bits = g_config.pacing.load(std::memory_order_relaxed);
+    return {(PaceMode)(bits & 7), (int)((bits >> 3) & 1023), (int)(bits >> 13)};
+}
+
+static std::optional<long> parse_integer(const char* key, const char* value) {
+    char* end;
+    errno = 0;
+    const long number = strtol(value, &end, 10);
+    if (end != value && *end == '\0' && errno != ERANGE) return number;
+    warn_key_once(key, "invalid integer — ignored");
+    return std::nullopt;
+}
+
+// Returns true for a recognized hot-reloadable key.
+static bool apply_dynamic_kv(DynCfg& c, const char* key, const char* val) {
+    if (!strcmp(key, "FLM_MODE") || !strcmp(key, "FLM_PROFILE")) {
+        if (*val) c.mode = (int)parse_mode(val);
+    } else if (!strcmp(key, "FLM_TARGET_FPS")) {
+        if (*val)
+            if (auto n = parse_integer(key, val)) c.target_fps = (int)std::clamp(*n, 0L, 1000L);
+    } else if (!strcmp(key, "FLM_FLOOR_RATIO")) {
+        if (*val)
+            if (auto n = parse_integer(key, val))
+                c.floor_ratio = *n <= 0 ? 0 : (int)std::clamp(*n, 500L, 1000L);
+    } else if (!strcmp(key, "FLM_LOG_LEVEL")) {
         if      (!strcasecmp(val, "DEBUG")) c.log_level = (int)LogLevel::DEBUG;
         else if (!strcasecmp(val, "INFO"))  c.log_level = (int)LogLevel::INFO;
         else if (!strcasecmp(val, "WARN"))  c.log_level = (int)LogLevel::WARN;
         else if (!strcasecmp(val, "ERROR")) c.log_level = (int)LogLevel::ERR;
+        else if (*val) warn_key_once(key, "invalid log level — ignored");
+    } else {
+        return false;
     }
-    else return false;
     return true;
+}
+
+static void apply_startup_kv(const std::string& key, const std::string& value,
+                             std::string& log_path) {
+    if (key == "FLM_MEASURE_CPU") g_config.measure_cpu = value;
+    else if (key == "FLM_CSV") g_config.csv_path = value;
+    else if (key == "FLM_LOG_FILE") log_path = value;
+    else if (key != "FLM_CONFIG" && !value.empty()) {
+        auto number = parse_integer(key.c_str(), value.c_str());
+        if (!number) return;
+        if (key == "FLM_MFG_MULTIPLIER") g_config.mfg_mult_env = (int)std::clamp(*number, 0L, 4L);
+        else if (key == "FLM_RT_PRIORITY") g_config.rt_priority = (int)std::clamp(*number, 0L, 99L);
+        else if (key == "FLM_STATS") g_config.stats = *number != 0;
+    }
 }
 
 using KvList = std::vector<std::pair<std::string, std::string>>;
 
 // FLM_PROFILE first, so an explicit FLM_MODE in the same source wins.
-static void apply_kv_list(DynCfg& c, const KvList& kv, bool from_file) {
+static void apply_kv_list(DynCfg& c, const KvList& kv, bool from_file,
+                          std::string* startup_log_path = nullptr) {
     for (const auto& [k, v] : kv)
         if (k == "FLM_PROFILE") apply_dynamic_kv(c, k.c_str(), v.c_str());
     for (const auto& [k, v] : kv) {
@@ -388,18 +436,35 @@ static void apply_kv_list(DynCfg& c, const KvList& kv, bool from_file) {
         if (apply_dynamic_kv(c, k.c_str(), v.c_str())) continue;
         if (in_list(k.c_str(), k_legacy_keys))
             warn_key_once(k.c_str(), "removed in v3 (auto-tuned now) — ignored");
-        else if (from_file && in_list(k.c_str(), k_loadtime_keys))
-            warn_key_once(k.c_str(), "load-time only — has no effect in FLM_CONFIG");
-        else if (!in_list(k.c_str(), k_loadtime_keys))
+        else if (k == "FLM_CONFIG" && from_file)
+            warn_key_once(k.c_str(), "choose the config path in the launch environment");
+        else if (in_list(k.c_str(), k_loadtime_keys)) {
+            if (startup_log_path) apply_startup_kv(k, v, *startup_log_path);
+        } else {
             warn_key_once(k.c_str(), "unknown FLM key — ignored");
+        }
     }
 }
 
 // '#' comments, KEY=VALUE lines, surrounding whitespace trimmed.
-static KvList read_config_file(const char* path) {
+static std::optional<KvList> read_config_file(const std::string& path) {
     KvList out;
-    FILE* f = fopen(path, "r");
-    if (!f) return out;
+    if (path.empty()) return out;
+    const int fd = open(path.c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+    if (fd < 0) {
+        if (errno == ENOENT || errno == ENOTDIR) return out;
+        return std::nullopt;
+    }
+    struct stat info{};
+    if (fstat(fd, &info) != 0 || !S_ISREG(info.st_mode)) {
+        close(fd);
+        return std::nullopt;
+    }
+    FILE* f = fdopen(fd, "r");
+    if (!f) {
+        close(fd);
+        return std::nullopt;
+    }
     char line[512];
     while (fgets(line, sizeof line, f)) {
         // [V31-7] Over-long line: drop the rest instead of parsing it as a new line.
@@ -424,7 +489,9 @@ static KvList read_config_file(const char* path) {
                      val[n-1] == ' '  || val[n-1] == '\t')) val[--n] = '\0';
         out.emplace_back(p, val);
     }
+    const bool failed = ferror(f);
     fclose(f);
+    if (failed) return std::nullopt;
     return out;
 }
 
@@ -443,55 +510,77 @@ static void snapshot_env() {
     }
 }
 
-// [V3-8] defaults → env → file. Removing a line from the file reverts it.
-static void reload_dynamic_config() {
-    DynCfg c;
-    apply_kv_list(c, g_env_snapshot, false);
-    if (!g_config.config_path.empty())
-        apply_kv_list(c, read_config_file(g_config.config_path.c_str()), true);
-    g_config.mode.store(c.mode);
-    g_config.target_fps.store(c.target_fps);
-    g_config.floor_ratio.store(c.floor_ratio);
-    g_log_level.store(c.log_level);
+static std::string config_path() {
+    const char* explicit_path = getenv("FLM_CONFIG");
+    if (explicit_path && *explicit_path) return explicit_path;
+    const char* xdg = getenv("XDG_CONFIG_HOME");
+    if (xdg && *xdg == '/') return std::string(xdg) + "/drstool/flm.conf";
+    const char* home = getenv("HOME");
+    if (home && *home == '/') return std::string(home) + "/.config/drstool/flm.conf";
+    return {};
+}
+
+static void publish_config(const DynCfg& config) {
+    g_config.pacing.store(config.pacing_bits(), std::memory_order_relaxed);
+    const int level = config.log_level < 0
+        ? (int)(g_config.stats ? LogLevel::INFO : LogLevel::WARN) : config.log_level;
+    g_log_level.store(level, std::memory_order_relaxed);
 }
 
 static std::atomic<bool> g_reload_flag{false};
 static void sigusr1_handler(int) { g_reload_flag.store(true, std::memory_order_relaxed); }
 
-static inline int64_t now_ns();
-
-// [V3-18] SIGUSR1 is unreliable under Wine/Proton: ntdll installs its own
-// SIGUSR1 handler before the layer loads, so the SIG_DFL check in init_config
-// leaves ours uninstalled and `kill -USR1` never reaches the reload path.
-// Second trigger: poll FLM_CONFIG's mtime at <= 1 Hz, same flag, same reload.
-static std::atomic<int64_t> g_cfg_next_poll_ns{0};
-static std::atomic<int64_t> g_cfg_mtime_ns{-1};   // -1 = baseline not taken yet
-static void poll_config_mtime() {
-    if (g_config.config_path.empty()) return;
-    const int64_t t = now_ns();
-    int64_t next = g_cfg_next_poll_ns.load(std::memory_order_relaxed);
-    if (t < next ||
-        !g_cfg_next_poll_ns.compare_exchange_strong(next, t + 1'000'000'000LL,
-                                                    std::memory_order_relaxed))
-        return;
-    struct stat sb;
-    const int status = stat(g_config.config_path.c_str(), &sb);
-    if (status != 0 && errno != ENOENT && errno != ENOTDIR) return;
-    const int64_t mt = status == 0
-        ? (int64_t)sb.st_mtim.tv_sec * 1'000'000'000LL + sb.st_mtim.tv_nsec : -2;
-    const int64_t prev = g_cfg_mtime_ns.exchange(mt, std::memory_order_relaxed);
-    if (prev != -1 && prev != mt) g_reload_flag.store(true, std::memory_order_relaxed);
+// Serialize file I/O across present queues. Snapshot the file identity as well
+// as its timestamps, since the GUI saves by atomic rename.
+struct ConfigStamp {
+    dev_t device = 0;
+    ino_t inode = 0;
+    time_t modified_s = 0, changed_s = 0;
+    long modified_ns = 0, changed_ns = 0;
+    bool operator==(const ConfigStamp&) const = default;
+};
+static std::optional<ConfigStamp> config_stamp() {
+    struct stat sb{};
+    if (stat(g_config.config_path.c_str(), &sb) == 0)
+        return ConfigStamp{sb.st_dev, sb.st_ino, sb.st_mtim.tv_sec, sb.st_ctim.tv_sec,
+                           sb.st_mtim.tv_nsec, sb.st_ctim.tv_nsec};
+    if (errno == ENOENT || errno == ENOTDIR) return ConfigStamp{};
+    return std::nullopt;
 }
 
-static inline void maybe_reload() {
-    poll_config_mtime();
-    if (g_reload_flag.load(std::memory_order_relaxed) &&
-        g_reload_flag.exchange(false, std::memory_order_relaxed)) {
-        reload_dynamic_config();
-        FLM_LOG(LogLevel::INFO, "Config reload: mode=%s fps=%d floor_ratio=%d",
-                mode_name(g_config.mode.load()), g_config.target_fps.load(),
-                g_config.floor_ratio.load());
+static std::mutex g_cfg_reload_lock;
+static std::optional<ConfigStamp> g_cfg_stamp;
+static std::atomic<int64_t> g_cfg_next_poll_ns{0};
+
+static void maybe_reload() {
+    if (g_config.config_path.empty()) return;
+    timespec ts{};
+    clock_gettime(CLOCK_MONOTONIC_COARSE, &ts);
+    const int64_t t = (int64_t)ts.tv_sec * 1'000'000'000LL + ts.tv_nsec;
+    if (t < g_cfg_next_poll_ns.load(std::memory_order_relaxed) &&
+        !g_reload_flag.load(std::memory_order_relaxed))
+        return;
+    std::unique_lock lock(g_cfg_reload_lock, std::try_to_lock);
+    if (!lock.owns_lock()) return;
+    const bool forced = g_reload_flag.exchange(false, std::memory_order_relaxed);
+    if (t < g_cfg_next_poll_ns.load(std::memory_order_relaxed) && !forced) return;
+    g_cfg_next_poll_ns.store(t + 1'000'000'000LL, std::memory_order_relaxed);
+
+    const auto stamp = config_stamp();
+    if (!stamp || (!forced && stamp == g_cfg_stamp)) return;
+    auto values = read_config_file(g_config.config_path);
+    if (!values) {
+        warn_key_once("FLM_CONFIG", "cannot read config file — keeping active settings");
+        return;
     }
+
+    DynCfg config;
+    apply_kv_list(config, g_env_snapshot, false);
+    apply_kv_list(config, *values, true);
+    publish_config(config);
+    g_cfg_stamp = stamp;
+    FLM_LOG(LogLevel::INFO, "Config reload: mode=%s fps=%d floor_ratio=%d",
+            mode_name(config.mode), config.target_fps, config.floor_ratio);
 }
 
 static void reserve_global_maps();
@@ -502,24 +591,29 @@ static void sigusr2_handler(int);
 
 static void init_config() {
     std::call_once(g_config_flag, []() {
-        const char* e;
-        if ((e = getenv("FLM_MFG_MULTIPLIER"))) g_config.mfg_mult_env = std::clamp(atoi(e), 0, 4);
-        if ((e = getenv("FLM_RT_PRIORITY")))    g_config.rt_priority  = std::clamp(atoi(e), 0, 99);
-        if ((e = getenv("FLM_MEASURE_CPU")))    g_config.measure_cpu  = e;
-        if ((e = getenv("FLM_STATS")))          g_config.stats        = (atoi(e) != 0);
-        if ((e = getenv("FLM_CSV")))            g_config.csv_path     = e;
-        if ((e = getenv("FLM_CONFIG")))         g_config.config_path  = e;
-        if ((e = getenv("FLM_LOG_FILE"))) {
-            if (FILE* f = fopen(e, "a")) {
-                setvbuf(f, nullptr, _IOFBF, FlmConst::LOG_STDIO_BUF);
-                g_log_file = f;
+        snapshot_env();
+        g_config.config_path = config_path();
+        DynCfg config;
+        std::string log_path;
+        apply_kv_list(config, g_env_snapshot, false, &log_path);
+        if (!g_config.config_path.empty()) {
+            const auto stamp = config_stamp();
+            if (auto values = read_config_file(g_config.config_path)) {
+                apply_kv_list(config, *values, true, &log_path);
+                g_cfg_stamp = stamp;
+            } else {
+                warn_key_once("FLM_CONFIG", "cannot read config file — keeping environment settings");
             }
         }
-
-        snapshot_env();
-        poll_config_mtime();
-        g_cfg_next_poll_ns.store(0, std::memory_order_relaxed);
-        reload_dynamic_config();
+        if (!log_path.empty()) {
+            if (FILE* f = fopen(log_path.c_str(), "a")) {
+                setvbuf(f, nullptr, _IOFBF, FlmConst::LOG_STDIO_BUF);
+                g_log_file = f;
+            } else {
+                FLM_LOG(LogLevel::WARN, "Cannot open log file '%s': %s", log_path.c_str(), strerror(errno));
+            }
+        }
+        publish_config(config);
 
         struct sigaction old{};
         if (sigaction(SIGUSR1, nullptr, &old) == 0 && old.sa_handler == SIG_DFL) {
@@ -544,8 +638,8 @@ static void init_config() {
 
         FLM_LOG(LogLevel::INFO,
                 "Config: mode=%s fps=%d floor_ratio=%d mfg_env=%d rt=%d csv=%s config=%s",
-                mode_name(g_config.mode.load()), g_config.target_fps.load(),
-                g_config.floor_ratio.load(), g_config.mfg_mult_env, g_config.rt_priority,
+                mode_name(config.mode), config.target_fps, config.floor_ratio,
+                g_config.mfg_mult_env, g_config.rt_priority,
                 g_config.csv_path.empty()    ? "(none)" : g_config.csv_path.c_str(),
                 g_config.config_path.empty() ? "(none)" : g_config.config_path.c_str());
     });
@@ -726,11 +820,11 @@ struct SwapchainState {
     VkSwapchainKHR  swapchain = VK_NULL_HANDLE;
     DeviceDispatch* disp      = nullptr;
 
-    VkPresentModeKHR present_mode = VK_PRESENT_MODE_FIFO_KHR;
     uint32_t         width  = 0;
     uint32_t         height = 0;
-    bool             pace_allowed = false;   // small helper swapchains → false
+    bool             pace_allowed = true;
     bool             is_fifo      = false;
+    bool             retired      = false;
 
     std::jthread    measure_thread;
 
@@ -740,6 +834,7 @@ struct SwapchainState {
     alignas(64) std::atomic<uint64_t> next_present_id{1};
                 std::atomic<uint64_t> submitted_present_id{0}; // successful driver submission only
                 std::atomic<uint64_t> measurement_epoch{0};
+                std::atomic<bool>     measuring{false};
                 std::atomic<int64_t>  last_gate_wait_ns{0};   // MFG detection freeze
                 std::atomic<uint32_t> present_seq{0};
                 std::atomic<int>      frame_count{0};
@@ -747,6 +842,7 @@ struct SwapchainState {
                 int64_t limiter_next_ns = 0;
                 int limiter_fps = 0;
                 int64_t last_present_ns = 0;
+
                 std::atomic<uint32_t> submit_seq{0};          // [V31-5] futex: id handed to the driver / stop
                 std::atomic<bool>     reanchor_req{false};    // [V31-1] restart T/slot windows
                 int     ratio_auto      = 0;
@@ -797,6 +893,7 @@ struct SwapchainState {
     int     stat_ring_n     = 0;
     // CSV — owned by the measurement thread [V3-12]
     FILE*   csv_fp = nullptr;
+    bool    csv_open_attempted = false;
     std::string csv_reg_key;
     struct CsvRow {
         int64_t  flip_ns, interval_ns;
@@ -806,7 +903,7 @@ struct SwapchainState {
         int64_t  slot_mean_ns;
         int      pacing;
     };
-    CsvRow  csv_buf[FlmConst::CSV_BUFFER];
+    std::unique_ptr<CsvRow[]> csv_buf;
     int     csv_n = 0;
     int64_t csv_last_sync_ns = 0;
 
@@ -983,14 +1080,11 @@ static std::unordered_map<std::string, CsvPathInfo>& csv_registry() {
 // state must release in its destructor.
 static FILE* csv_open_registered(const std::string& base_path, std::string& reg_key_out) {
     std::lock_guard lk(csv_registry_lock());
-    CsvPathInfo& info = csv_registry()[base_path];
     std::string path = base_path;
-    bool append = false;
-    if (info.active > 0) {
-        path += "." + std::to_string(info.active + 1);   // concurrent open → own file
-    } else if (info.seen) {
-        append = true;                                    // recreation → continue file
-    }
+    for (size_t suffix = 2; csv_registry()[path].active > 0; ++suffix)
+        path = base_path + "." + std::to_string(suffix);
+    CsvPathInfo& info = csv_registry()[path];
+    const bool append = info.seen;
     FILE* f = fopen(path.c_str(), append ? "a" : "w");
     if (!f) return nullptr;
     setvbuf(f, nullptr, _IOFBF, FlmConst::CSV_STDIO_BUF);   // [FIX-30]
@@ -998,7 +1092,7 @@ static FILE* csv_open_registered(const std::string& base_path, std::string& reg_
         fprintf(f, "flip_ns,interval_ns,is_fake,is_hitch,slot,mfg,slot_mean_ns,pacing\n");
     info.active++;
     info.seen = true;
-    reg_key_out = base_path;
+    reg_key_out = path;
     if (path != base_path)
         FLM_LOG(LogLevel::WARN, "FLM_CSV '%s' already in use by a live swapchain — "
                 "writing to '%s' instead", base_path.c_str(), path.c_str());
@@ -1160,11 +1254,15 @@ static void probe_end(SwapchainState* st, int64_t tnow) {
 }
 
 static void csv_open_lazy(SwapchainState* st) {
-    if (g_config.csv_path.empty() || st->csv_fp) return;
+    if (g_config.csv_path.empty() || st->csv_open_attempted) return;
+    st->csv_open_attempted = true;
     st->csv_fp = csv_open_registered(g_config.csv_path, st->csv_reg_key);
-    if (!st->csv_fp)
+    if (st->csv_fp) {
+        st->csv_buf = std::make_unique_for_overwrite<SwapchainState::CsvRow[]>(FlmConst::CSV_BUFFER);
+    } else {
         FLM_LOG(LogLevel::WARN, "FLM_CSV fopen('%s') failed: %s",
                 g_config.csv_path.c_str(), strerror(errno));
+    }
 }
 
 // One real flip interval. All of this used to be inline in the thread loop.
@@ -1191,8 +1289,7 @@ static void process_interval(SwapchainState* st, int64_t tnow, int64_t interval_
     // dead for the whole session. slot_mean*m is pattern-insensitive (mean of
     // a full lcm(1..4) window = T/m) and bounds it from below.
     const int64_t T_ref  = std::max<int64_t>(T_prev, st->slot_mean_ns * std::max(1, m));
-    const bool    lat    = g_config.mode.load(std::memory_order_relaxed) ==
-                           (int)PaceMode::LATENCY;
+    const bool    lat    = pacing_config().mode == PaceMode::LATENCY;
 
     // ── Hitch first, from the raw interval ─────────────────────────────────
     const bool is_hitch = warm && interval_ns > SwapchainState::hitch_threshold(T_ref);
@@ -1225,11 +1322,6 @@ static void process_interval(SwapchainState* st, int64_t tnow, int64_t interval_
         if (st->is_fifo && !st->fifo_vrr.load(std::memory_order_relaxed))
             fifo_classify(st, interval_ns);
     }
-
-    // Fake split — telemetry only.
-    bool is_fake = false;
-    if (m > 1 && warm && !is_hitch)
-        is_fake = interval_ns < (T_prev * (m + 1)) / (2LL * m);
 
     // Slot mean over ALL intervals (= T/m): the MFG detector's reference.
     {
@@ -1291,26 +1383,27 @@ static void process_interval(SwapchainState* st, int64_t tnow, int64_t interval_
                                    std::memory_order_relaxed);
     }
 
-    // ── Stats + CSV ─────────────────────────────────────────────────────────
-    const bool pacing = st->hitch_left.load(std::memory_order_relaxed) == 0 &&
-                        !st->probe_active.load(std::memory_order_relaxed);
-    if (!is_fake) {
-        st->stat_sum_ns += interval_ns;
-        st->stat_max_ns  = std::max(st->stat_max_ns, interval_ns);
-        st->stat_frames++;
-        if (is_hitch) st->stat_hitch++;
-    } else {
-        st->stat_fake++;
+    // Telemetry is optional. All three summary metrics cover flip intervals,
+    // including generated frames, and fake/hitch counts annotate that sample set.
+    if (!g_config.telemetry_enabled()) return;
+    const bool is_fake = m > 1 && warm && !is_hitch &&
+        interval_ns < (T_prev * (m + 1)) / (2LL * m);
+    if (st->csv_fp) {
+        st->csv_push(tnow, interval_ns, is_fake, is_hitch,
+                     st->present_seq.load(std::memory_order_relaxed), m, st->slot_mean_ns,
+                     st->eff_ratio.load(std::memory_order_relaxed) > 0);
+        st->csv_sync(tnow);
     }
-    if (st->stat_ring && st->stat_ring_n < FlmConst::STAT_RING)
+    if (!g_config.stats) return;
+    st->stat_sum_ns += interval_ns;
+    st->stat_max_ns = std::max(st->stat_max_ns, interval_ns);
+    st->stat_frames++;
+    st->stat_fake += is_fake;
+    st->stat_hitch += is_hitch;
+    if (st->stat_ring_n < FlmConst::STAT_RING)
         st->stat_ring[st->stat_ring_n++] = interval_ns;
-    st->csv_push(tnow, interval_ns, is_fake, is_hitch,
-                 st->present_seq.load(std::memory_order_relaxed),
-                 m, st->slot_mean_ns, pacing);
-    st->csv_sync(tnow);
 
-    if (g_config.stats && tnow - st->stat_last_ns >= FlmConst::STATS_INTERVAL_NS &&
-        st->stat_frames > 0) {
+    if (tnow - st->stat_last_ns >= FlmConst::STATS_INTERVAL_NS) {
         double avg_ms = ((double)st->stat_sum_ns / (double)st->stat_frames) / 1e6;
         double max_ms = (double)st->stat_max_ns / 1e6;
         double p99_ms = 0.0;
@@ -1340,7 +1433,7 @@ static void process_interval(SwapchainState* st, int64_t tnow, int64_t interval_
 static void measurement_thread_fn(std::stop_token stoken, SwapchainState* st) {
     apply_thread_policies();
     if (g_config.stats)
-        st->stat_ring = std::make_unique<int64_t[]>(FlmConst::STAT_RING);
+        st->stat_ring = std::make_unique_for_overwrite<int64_t[]>(FlmConst::STAT_RING);
 
     uint64_t wait_id = 1;
     uint64_t epoch = 0;
@@ -1355,7 +1448,6 @@ static void measurement_thread_fn(std::stop_token stoken, SwapchainState* st) {
         // below returns at once instead of missing the wake-up.
         const uint32_t seq = st->submit_seq.load(std::memory_order_acquire);
         if (stoken.stop_requested()) break;
-        maybe_reload();
 #ifdef FLM_PGO_INSTRUMENTED
         flm_gcov_periodic_dump();
 #endif
@@ -1366,7 +1458,7 @@ static void measurement_thread_fn(std::stop_token stoken, SwapchainState* st) {
             last_valid = false;
             immediate_run = 0;
         }
-        if (wait_id > latest || latest == 0) {
+        if (!st->measuring.load(std::memory_order_acquire) || wait_id > latest || latest == 0) {
             st->submit_seq.wait(seq, std::memory_order_acquire);
             continue;
         }
@@ -1691,14 +1783,23 @@ VK_LAYER_EXPORT VkResult VKAPI_CALL FLM_vkCreateSwapchainKHR(
     DeviceDispatch* disp = find_device_dispatch(device);
     if (!disp || !disp->CreateSwapchainKHR) return VK_ERROR_INITIALIZATION_FAILED;
 
+    // Vulkan retires oldSwapchain even if replacement creation fails.
+    // WaitForPresentKHR requires a non-retired swapchain (VUID 04997).
+    if (pCreateInfo->oldSwapchain != VK_NULL_HANDLE) {
+        auto old = find_sc_state(pCreateInfo->oldSwapchain);
+        if (old && old->device == device) {
+            old->stop_measurement();
+            old->retired = true;
+        }
+    }
     VkResult res = disp->CreateSwapchainKHR(device, pCreateInfo, pAllocator, pSwapchain);
     if (res != VK_SUCCESS) return res;
 
+    const auto [width, height] = pCreateInfo->imageExtent;
     auto st = std::make_shared<SwapchainState>(device, *pSwapchain, disp);
-    st->present_mode = pCreateInfo->presentMode;
-    st->width        = pCreateInfo->imageExtent.width;
-    st->height       = pCreateInfo->imageExtent.height;
-    st->next_present_id.store(1, std::memory_order_relaxed);
+    st->width = width;
+    st->height = height;
+    st->pace_allowed = width >= FlmConst::MIN_SC_WIDTH && height >= FlmConst::MIN_SC_HEIGHT;
     st->is_fifo      = (pCreateInfo->presentMode == VK_PRESENT_MODE_FIFO_KHR ||
                         pCreateInfo->presentMode == VK_PRESENT_MODE_FIFO_RELAXED_KHR
 #ifdef VK_KHR_present_mode_fifo_latest_ready
@@ -1708,20 +1809,11 @@ VK_LAYER_EXPORT VkResult VKAPI_CALL FLM_vkCreateSwapchainKHR(
 #endif
                         );
 
-    // Small auxiliary swapchains (launcher/overlay) are never paced. FIFO is
-    // decided later from the measured cadence [V3-2].
-    bool too_small = (st->width  < (uint32_t)FlmConst::MIN_SC_WIDTH ||
-                      st->height < (uint32_t)FlmConst::MIN_SC_HEIGHT);
-    st->pace_allowed = !too_small;
-
-    if (too_small) {
-        FLM_LOG(LogLevel::DEBUG, "Small swapchain %ux%u — pacing skipped",
-                st->width, st->height);
+    if (!st->pace_allowed) {
+        FLM_LOG(LogLevel::DEBUG, "Small swapchain %ux%u — pacing skipped", width, height);
+    } else if (disp->has_present_wait) {
+        st->measure_thread = std::jthread(measurement_thread_fn, st.get());
     }
-
-    // Measurement thread only when presentWait is available and swapchain is paceable.
-    if (disp->has_present_wait && st->pace_allowed)
-        st->measure_thread = std::jthread(measurement_thread_fn, st.get());   // [V31-6]
 
     std::shared_ptr<SwapchainState> stale;
     {
@@ -1783,7 +1875,8 @@ static void gate_limiter(SwapchainState* st, int fps, int64_t t) {
 
 // FLOOR PACER: a present may not leave sooner than `floor` after the previous
 // one. floor = slot * ratio, slot = T/m from the measurement thread.
-static void gate_floor(SwapchainState* st, bool latency, int64_t t) {
+static void gate_floor(SwapchainState* st, const PacingConfig& config, int64_t t) {
+    const bool latency = config.mode == PaceMode::LATENCY;
     auto reset = [st] { st->last_present_ns = 0; st->held_run = 0; st->hold_streak = 0; };
 
     if (st->hitch_left.load(std::memory_order_relaxed) > 0) { reset(); return; }
@@ -1812,7 +1905,7 @@ static void gate_floor(SwapchainState* st, bool latency, int64_t t) {
     // [V3-5] A delta learned for another multiplier is meaningless here.
     if (m != st->ratio_m) { st->ratio_m = m; st->ratio_auto = 0; st->held_run = 0; }
 
-    const int user = g_config.floor_ratio.load(std::memory_order_relaxed);
+    const int user = config.floor_ratio;
     const int base = user > 0 ? user : (latency ? FlmTune::RATIO_LATENCY : FlmTune::RATIO_AUTO);
     const int amax = latency ? FlmTune::AUTO_MAX_LAT : FlmTune::AUTO_MAX;
 
@@ -1849,7 +1942,8 @@ static void gate_floor(SwapchainState* st, bool latency, int64_t t) {
             if (!probing && st->ratio_auto > 0) st->ratio_auto -= 1;
         }
     }
-    st->eff_ratio.store((int)((floor * 1000) / slot), std::memory_order_relaxed);
+    if (g_config.telemetry_enabled())
+        st->eff_ratio.store((int)((floor * 1000) / slot), std::memory_order_relaxed);
 
     if (st->last_present_ns == 0) { st->last_present_ns = t; return; }
     const int64_t since = t - st->last_present_ns;
@@ -1921,24 +2015,22 @@ static void gate_floor(SwapchainState* st, bool latency, int64_t t) {
     st->last_present_ns = t;
 }
 
-static void apply_gate(SwapchainState* st, bool has_wait) {
-    if (!st->pace_allowed) return;
-    st->eff_ratio.store(0, std::memory_order_relaxed);   // [V31-9] gate_floor overwrites
-    const PaceMode mode = (PaceMode)g_config.mode.load(std::memory_order_relaxed);
-    if (mode == PaceMode::OFF) { st->limiter_next_ns = 0; st->limiter_fps = 0; return; }
-
-    const int64_t t   = now_ns();
-    const int     fps = g_config.target_fps.load(std::memory_order_relaxed);
-    if (fps > 0) { gate_limiter(st, fps, t); return; }
-    st->limiter_next_ns = 0;
-    if (mode == PaceMode::CAP) return;   // cap without a target: nothing to do
-
-    // [V3-2] FIFO: pace only once the cadence proved to be VRR (or forced).
-    if (!has_wait) return;
-    if (st->is_fifo && mode != PaceMode::PRESENT &&
-        !st->fifo_vrr.load(std::memory_order_relaxed))
+static void apply_gate(SwapchainState* st, const PacingConfig& config, bool has_wait) {
+    if (g_config.telemetry_enabled())
+        st->eff_ratio.store(0, std::memory_order_relaxed);
+    if (config.mode != PaceMode::OFF && config.fps > 0) {
+        st->last_present_ns = 0;
+        gate_limiter(st, config.fps, now_ns());
         return;
-    gate_floor(st, mode == PaceMode::LATENCY, t);
+    }
+    st->limiter_next_ns = 0;
+    if (!has_wait || !config.floor_enabled() ||
+        (st->is_fifo && config.mode != PaceMode::PRESENT &&
+         !st->fifo_vrr.load(std::memory_order_relaxed))) {
+        st->last_present_ns = 0;
+        return;
+    }
+    gate_floor(st, config, now_ns());
 }
 
 // [V3-11] Present-thread queue lookup cache (same generation scheme as the
@@ -1985,29 +2077,36 @@ static VkResult present_swapchains(VkQueue queue, const VkPresentInfoKHR* pPrese
 {
     const uint32_t sc_count = SingleSwapchain ? 1 : pPresentInfo->swapchainCount;
     const bool has_wait = qdata.disp->has_present_wait;
+    const auto config = pacing_config();
+    const bool capture = has_wait && (config.floor_enabled() || g_config.telemetry_enabled());
 
     // App's own VkPresentIdKHR (DXVK / vkd3d-proton pass one when they use
     // presentWait themselves) — track it instead of injecting ours.
     const VkPresentIdKHR* app_pid = nullptr;
-    for (const VkBaseInStructure* p = (const VkBaseInStructure*)pPresentInfo->pNext; p; p = p->pNext)
+    for (auto* p = has_wait ? (const VkBaseInStructure*)pPresentInfo->pNext : nullptr; p; p = p->pNext)
         if (p->sType == VK_STRUCTURE_TYPE_PRESENT_ID_KHR) { app_pid = (const VkPresentIdKHR*)p; break; }
 
     uint64_t ids_stack[FlmConst::STACK_PRESENT_IDS];
     std::vector<uint64_t> ids_heap;
-    uint64_t* present_ids = ids_stack;
-    if (sc_count > FlmConst::STACK_PRESENT_IDS) { ids_heap.resize(sc_count, 0); present_ids = ids_heap.data(); }
-    else std::fill(ids_stack, ids_stack + sc_count, 0ULL);
+    uint64_t* present_ids = nullptr;
+    if (capture && !app_pid) {
+        if (sc_count > FlmConst::STACK_PRESENT_IDS) {
+            ids_heap.resize(sc_count, 0);
+            present_ids = ids_heap.data();
+        } else {
+            std::fill_n(ids_stack, sc_count, 0ULL);
+            present_ids = ids_stack;
+        }
+    }
 
     bool any_id = false;
     uint32_t primary = sc_count;
     uint64_t area = 0;
     for (uint32_t i = 0; i < sc_count; ++i) {
         auto st = find_sc_state(pPresentInfo->pSwapchains[i]);
-        if (!st || st->device != qdata.device) continue;
-        if (st->pace_allowed) {
-            const uint64_t size = uint64_t(st->width) * st->height;
-            if (size > area) { area = size; primary = i; }
-        }
+        if (!st || !st->pace_allowed || st->device != qdata.device) continue;
+        const uint64_t size = uint64_t(st->width) * st->height;
+        if (size > area) { area = size; primary = i; }
         states[i] = std::move(st);
     }
     for (uint32_t i = 0; i < sc_count; ++i) {
@@ -2029,13 +2128,24 @@ static VkResult present_swapchains(VkQueue queue, const VkPresentInfoKHR* pPrese
             }
         }
 
+        const bool measure = capture && !st->retired;
+        if (st->measuring.load(std::memory_order_relaxed) != measure) {
+            // Measurements and the period estimator must start from fresh flips
+            // after an unmeasured region.
+            st->measurement_epoch.fetch_add(1, std::memory_order_release);
+            st->reanchor_req.store(true, std::memory_order_release);
+            st->last_flip_ns.store(0, std::memory_order_relaxed);
+            st->detect_ready.store(false, std::memory_order_relaxed);
+            st->measuring.store(measure, std::memory_order_release);
+        }
+
         // Single gate, largest eligible swapchain only.
         if (i == primary) {
             const int fc = st->frame_count.load(std::memory_order_relaxed);
-            if (fc >= FlmConst::WARMUP_FRAMES) apply_gate(st.get(), has_wait);
+            if (fc >= FlmConst::WARMUP_FRAMES) apply_gate(st.get(), config, has_wait && !st->retired);
         }
 
-        if (has_wait && !app_pid) {
+        if (present_ids && measure) {
             present_ids[i] = st->next_present_id.fetch_add(1, std::memory_order_relaxed);
             any_id = true;
         }
@@ -2043,15 +2153,18 @@ static VkResult present_swapchains(VkQueue queue, const VkPresentInfoKHR* pPrese
     }
 
     VkPresentIdKHR   present_id_info{};
-    VkPresentInfoKHR modified = *pPresentInfo;
+    VkPresentInfoKHR modified;
+    const VkPresentInfoKHR* downstream = pPresentInfo;
     if (any_id) {
         present_id_info.sType          = VK_STRUCTURE_TYPE_PRESENT_ID_KHR;
         present_id_info.swapchainCount = sc_count;
         present_id_info.pPresentIds    = present_ids;
         present_id_info.pNext          = pPresentInfo->pNext;
+        modified                       = *pPresentInfo;
         modified.pNext                 = &present_id_info;
+        downstream                     = &modified;
     }
-    VkResult result = qdata.disp->QueuePresentKHR(queue, &modified);
+    VkResult result = qdata.disp->QueuePresentKHR(queue, downstream);
     const bool per_results_valid = result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR ||
         result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_ERROR_SURFACE_LOST_KHR;
     for (uint32_t i = 0; i < sc_count; ++i) {
@@ -2060,24 +2173,28 @@ static VkResult present_swapchains(VkQueue queue, const VkPresentInfoKHR* pPrese
         const VkResult per = (pPresentInfo->pResults && per_results_valid)
             ? pPresentInfo->pResults[i] : result;
         if (per == VK_SUCCESS || per == VK_SUBOPTIMAL_KHR) {
-            if (i == primary) {
+            if (!g_config.csv_path.empty())
                 st->present_seq.fetch_add(1, std::memory_order_relaxed);
+            if (i == primary) {
                 const int fc = st->frame_count.load(std::memory_order_relaxed);
                 if (fc < FlmConst::WARMUP_FRAMES) st->frame_count.store(fc + 1, std::memory_order_relaxed);
             }
-            const uint64_t id = app_pid && app_pid->pPresentIds && i < app_pid->swapchainCount
-                ? app_pid->pPresentIds[i] : present_ids[i];
-            uint64_t cur = st->submitted_present_id.load(std::memory_order_relaxed);
-            while (id > cur && !st->submitted_present_id.compare_exchange_weak(
-                       cur, id, std::memory_order_release, std::memory_order_relaxed)) {}
+            if (capture && !st->retired) {
+                const uint64_t id = app_pid && app_pid->pPresentIds && i < app_pid->swapchainCount
+                    ? app_pid->pPresentIds[i] : (present_ids ? present_ids[i] : 0);
+                uint64_t current = st->submitted_present_id.load(std::memory_order_relaxed);
+                while (id > current && !st->submitted_present_id.compare_exchange_weak(
+                           current, id, std::memory_order_release, std::memory_order_relaxed)) {}
+                if (id <= current) continue;
+            }
         } else {
             st->measurement_epoch.fetch_add(1, std::memory_order_release);
-            st->reanchor_req.store(true, std::memory_order_relaxed);
+            st->reanchor_req.store(true, std::memory_order_release);
             st->last_flip_ns.store(0, std::memory_order_relaxed);
             st->limiter_next_ns = 0;
             st->last_present_ns = 0;
         }
-        if (has_wait && st->measure_thread.joinable()) {
+        if (capture && !st->retired) {
             st->submit_seq.fetch_add(1, std::memory_order_release);
             st->submit_seq.notify_one();
         }
@@ -2198,7 +2315,7 @@ VK_LAYER_EXPORT VkResult VKAPI_CALL vkNegotiateLoaderLayerInterfaceVersion(
 } // extern "C"
 
 // ============================================================================
-// ENVIRONMENT VARIABLES (v3.1 — unchanged since v3.0)
+// CONFIGURATION (environment variables and KEY=VALUE file)
 // ----------------------------------------------------------------------------
 //  ENABLE_LAYER_cpu_flip_meter=1   load the implicit layer
 //  FLM_MODE=auto|latency|present|cap|off   (default auto; hot-reloadable)
@@ -2221,5 +2338,7 @@ VK_LAYER_EXPORT VkResult VKAPI_CALL vkNegotiateLoaderLayerInterfaceVersion(
 //                         mfg, effective ratio, FIFO verdict (load-time)
 //  FLM_CSV=/path          per-flip dump (load-time): flip_ns,interval_ns,
 //                         is_fake,is_hitch,slot,mfg,slot_mean_ns,pacing
-//  FLM_CONFIG=/path       KEY=VALUE file re-read on SIGUSR1 (hot keys only)
+//  FLM_CONFIG=/path       override the default $XDG_CONFIG_HOME/drstool/flm.conf
+//                         (default XDG_CONFIG_HOME: $HOME/.config). File changes
+//                         reload hot keys on the next poll while presenting.
 // ============================================================================
