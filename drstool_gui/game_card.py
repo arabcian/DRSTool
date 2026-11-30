@@ -408,7 +408,7 @@ class GameListWidget(QWidget):
     def refresh(self, *_):
         cur = self.list.currentItem()
         cur_key = cur.data(Qt.UserRole) if cur else None
-        links = LINKS.all()
+        links = LINKS.all(fields=("profile", "applied_at", "fp", "ac", "dlss"))
         profiles = self.sm.get_profiles()
         fingerprints = {}  # local to refresh: no stale hashes after a profile edit
         keep = _preset_test(self._preset.currentData(), links, profiles, fingerprints)
@@ -1600,8 +1600,8 @@ class LinkedGamesDialog(QDialog):
         self.setWindowTitle(f"Games using “{profile}”")
         self.resize(720, 420)
         lay = QVBoxLayout(self)
-        keys = LINKS.games_for(profile)
-        links = LINKS.all()
+        links = LINKS.all(fields=("profile", "name", "launcher", "target", "fp", "applied_at"), profile=profile)
+        keys = sorted(links, key=lambda k: str(links[k].get("name") or k).casefold())
         fp = profile_fp(profiles.get(profile))
         behind = [k for k in keys if links[k].get("fp") != fp]
         intro = QLabel(
@@ -1620,7 +1620,7 @@ class LinkedGamesDialog(QDialog):
         lay.addWidget(self._tree, 1)
         for k in keys:
             ln = links[k]
-            code, why = link_status(ln, profiles)
+            code, why = link_status(ln, profiles, {profile: fp})
             tgt = ln.get("target")
             it = QTreeWidgetItem([str(ln.get("name") or k), str(ln.get("launcher") or ""),
                                   _when(ln.get("applied_at", 0)) or "never", why])

@@ -120,9 +120,19 @@ class SettingsManager(QObject):
             parts.append(f"DXVK_NVAPI_DRS_SETTINGS={settings_str}")
         return " ".join(parts)
 
+    def _has_profile_layers(self) -> bool:
+        return any(isinstance(p, dict) and p.get("base") for p in self._profiles.values())
+
+    def get_profile(self, name: str):
+        """Resolve one profile using the same rules as the full profile list."""
+        profile = self._profiles.get(name)
+        if isinstance(profile, dict) and self._has_profile_layers():
+            return resolve_layers(self._profiles, name)
+        return profile
+
     def get_profiles(self) -> Dict[str, Dict]:
         """Profiles as they apply (a layered profile merged with its base chain)."""
-        if not any(isinstance(p, dict) and p.get("base") for p in self._profiles.values()):
+        if not self._has_profile_layers():
             return self._profiles
         return {n: resolve_layers(self._profiles, n) if isinstance(p, dict) else p
                 for n, p in self._profiles.items()}
@@ -203,7 +213,7 @@ class SettingsManager(QObject):
     def load_profile(self, name: str):
         if name not in self._profiles:
             return
-        profile = self.get_profiles()[name]
+        profile = self.get_profile(name)
         if not isinstance(profile, dict):
             # Hand-edited/corrupt entry — refuse to load rather than crash
             # on profile.get(...) below.

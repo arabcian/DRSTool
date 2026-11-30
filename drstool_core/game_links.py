@@ -133,9 +133,17 @@ class LinkStore:
         self.reload()
         return deepcopy(self._games.get(key) or {})
 
-    def all(self) -> Dict[str, dict]:
+    def all(self, *, fields: tuple[str, ...] | None = None,
+            profile: str | None = None) -> Dict[str, dict]:
+        """Return a detached snapshot, optionally limited to selected fields or a profile."""
         self.reload()
-        return deepcopy(self._games)
+        if fields is None and profile is None:
+            return deepcopy(self._games)
+        return {
+            key: deepcopy(entry if fields is None else {name: entry[name] for name in fields if name in entry})
+            for key, entry in self._games.items()
+            if profile is None or entry.get("profile") == profile
+        }
 
     def games_for(self, profile: str) -> List[str]:
         self.reload()

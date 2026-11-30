@@ -56,8 +56,9 @@ class _LinkHub(QObject):
     def get(self, key: str) -> dict:
         return self.store.get(key)
 
-    def all(self) -> Dict[str, dict]:
-        return self.store.all()
+    def all(self, *, fields: tuple[str, ...] | None = None,
+            profile: str | None = None) -> Dict[str, dict]:
+        return self.store.all(fields=fields, profile=profile)
 
     def counts(self) -> Dict[str, int]:
         return self.store.counts()

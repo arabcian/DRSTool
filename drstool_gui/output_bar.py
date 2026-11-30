@@ -305,7 +305,7 @@ class OutputBarWidget(QWidget):
                 "gamescope_enabled": gs_enabled,
                 "gamescope_flags": gs_flags,
             }
-            saved = self.settings_manager.get_profiles().get(current)
+            saved = self.settings_manager.get_profile(current)
             if isinstance(saved, dict):
                 changes = profile_change_plan(saved, proposed)
                 if changes:

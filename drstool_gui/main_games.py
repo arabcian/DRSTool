@@ -151,7 +151,7 @@ class GameLinksMixin:
         self._suggest_linked_update_one(name)
 
     def _suggest_linked_update_one(self, name: str):
-        prof = self.settings_manager.get_profiles().get(name)
+        prof = self.settings_manager.get_profile(name)
         if not isinstance(prof, dict):
             return
         keys = [k for k in LINKS.outdated(name, profile_fp(prof)) if LINKS.get(k).get("target")]

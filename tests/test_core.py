@@ -608,6 +608,19 @@ class GameLinkTests(unittest.TestCase):
         self.assertIsNone(s.get("steam:42")["profile"])
         self.assertEqual(s.get("steam:42")["target"], tgt)  # the last write is still known
 
+    def test_projected_snapshot_keeps_selected_fields_and_is_detached(self):
+        doc = {"games": {
+            "steam:42": {"profile": "P", "target": {"kind": "steam"}, "perf": [{"avg": 99}]},
+            "steam:7": {"profile": "Q"},
+        }}
+        self.path.write_text(json.dumps(doc))
+        store = self.gl.LinkStore(self.path)
+        selected = store.all(fields=("target", "profile"), profile="P")
+        self.assertEqual(selected, {"steam:42": {"profile": "P", "target": {"kind": "steam"}}})
+        selected["steam:42"]["target"]["kind"] = "changed"
+        self.assertEqual(store.all(), doc["games"])
+        self.assertEqual(store.all(fields=("profile",))["steam:7"], {"profile": "Q"})
+
     def test_assign_and_extras(self):
         s = self.gl.LinkStore(self.path)
         s.assign("heroic:abc", "P", name="H", launcher="Heroic")

@@ -260,7 +260,7 @@ class ProfileManagerWidget(QWidget):
 
     def _copy_share_code(self):
         name = self._selected_name()
-        prof = self.settings_manager.get_profiles().get(name) if name else None
+        prof = self.settings_manager.get_profile(name) if name else None
         if not isinstance(prof, dict):
             return
         try:
@@ -304,7 +304,7 @@ class ProfileManagerWidget(QWidget):
 
     def _edit_notes_selected(self):
         name = self._selected_name()
-        prof = self.settings_manager.get_profiles().get(name) if name else None
+        prof = self.settings_manager.get_profile(name) if name else None
         if not isinstance(prof, dict):
             return
         from PySide6.QtWidgets import QInputDialog
@@ -345,7 +345,7 @@ class ProfileManagerWidget(QWidget):
         name = self._selected_name()
         w = self.window()
         if name and hasattr(w, "capture_state"):
-            prof = self.settings_manager.get_profiles().get(name)
+            prof = self.settings_manager.get_profile(name)
             dlg = ChangesDialog(prof, state_as_profile(w.capture_state()), f"“{name}”", "Editor",
                                 f"Profile “{name}” vs. the editor", "Load this profile", self)
             if dlg.exec() == QDialog.Accepted and dlg.revert:
@@ -354,7 +354,7 @@ class ProfileManagerWidget(QWidget):
 
     def _export_selected(self):
         name = self._selected_name()
-        prof = self.settings_manager.get_profiles().get(name) if name else None
+        prof = self.settings_manager.get_profile(name) if name else None
         if not isinstance(prof, dict):
             return
         default = Path.home() / f"{_slugify(name) or 'profile'}.drstool.json"
