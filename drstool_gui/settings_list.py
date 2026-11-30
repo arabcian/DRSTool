@@ -11,8 +11,7 @@ from .favorites import FAVS
 from .perf_trace import GuiPerfTimer
 from .sysinfo import drs_unavailable
 from .widgets import (
-    _fmt_drs_value, make_header_item, make_list_item, ROLE_COUNT, ROLE_KIND, ROLE_SET,
-    ROLE_VALUE, setup_sidebar_list,
+    _fmt_drs_value, make_header_item, make_list_item, setup_sidebar_list, update_list_item,
 )
 
 
@@ -33,6 +32,8 @@ class SettingsListWidget(QListWidget):
         self.currentItemChanged.connect(self._on_current_item_changed)
         setup_sidebar_list(self)
         self._by_id: Dict[str, Setting] = {}
+        self._visible: Dict[str, tuple[QListWidgetItem, QListWidgetItem]] = {}
+        self._displayed_state: Dict[str, str] = {}
         self.only_set = False
         self.only_fav = False
 
@@ -40,9 +41,11 @@ class SettingsListWidget(QListWidget):
         perf = GuiPerfTimer("SettingsList.populate")
         # Block selection signals for the rebuild (see EnvVarsWidget.populate).
         self.blockSignals(True)
+        self._visible.clear()
         self.clear()
         self.setProperty("filterText", filter_text)      # SidebarDelegate marks the match
         self._by_id = {s.id: s for s in settings}
+        self._displayed_state = current_state.copy()
         filter_lower = filter_text.lower()
 
         categories: Dict[str, List[Setting]] = {}
@@ -64,43 +67,32 @@ class SettingsListWidget(QListWidget):
 
         for cat, items in categories.items():
             n_set = sum(1 for s in items if s.id in current_state)
-            self.addItem(make_header_item(cat, n_set))
+            header = make_header_item(cat, n_set)
+            self.addItem(header)
             for s in items:
                 cur = current_state.get(s.id)
-                self.addItem(make_list_item(
+                item = make_list_item(
                     s.name, s.id, is_set=cur is not None,
                     value=_fmt_drs_value(s, cur) if cur is not None else "",
-                    fav=FAVS.is_fav("drs", s.id), unavail=drs_unavailable(s)))
+                    fav=FAVS.is_fav("drs", s.id), unavail=drs_unavailable(s))
+                self.addItem(item)
+                self._visible[s.id] = item, header
         self.blockSignals(False)
         perf.report(count=self.count())
 
     def refresh_colors(self, current_state: Dict[str, str]):
-        """
-        Refresh set-state, value previews and header counts in place, without
-        rebuilding the list. Use populate() only when the filter changes.
-        """
-        header = None
-        count = 0
-        for i in range(self.count()):
-            item = self.item(i)
-            if item.data(ROLE_KIND) == "header":
-                if header is not None and header.data(ROLE_COUNT) != count:
-                    header.setData(ROLE_COUNT, count)
-                header, count = item, 0
-                continue
-            sid = item.data(Qt.UserRole)
+        """Update only visible rows whose configured value changed."""
+        previous = self._displayed_state
+        for sid in current_state.keys() | previous.keys():
             cur = current_state.get(sid)
-            is_set = cur is not None
-            if item.data(ROLE_SET) != is_set:
-                item.setData(ROLE_SET, is_set)
-            s = self._by_id.get(sid)
-            value = _fmt_drs_value(s, cur) if (s and is_set) else ""
-            if item.data(ROLE_VALUE) != value:
-                item.setData(ROLE_VALUE, value)
-            if cur is not None:
-                count += 1
-        if header is not None and header.data(ROLE_COUNT) != count:
-            header.setData(ROLE_COUNT, count)
+            if cur == previous.get(sid):
+                continue
+            row = self._visible.get(sid)
+            if row:
+                item, header = row
+                value = _fmt_drs_value(self._by_id[sid], cur) if cur is not None else ""
+                update_list_item(item, header, cur is not None, value)
+        self._displayed_state = current_state.copy()
 
     def _on_item_clicked(self, item: QListWidgetItem):
         setting_id = item.data(Qt.UserRole)

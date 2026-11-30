@@ -262,6 +262,15 @@ def make_list_item(text: str, key, is_set: bool = False, value: str = "",
     return item
 
 
+def update_list_item(item: QListWidgetItem, header: QListWidgetItem, is_set: bool, value: str) -> None:
+    was_set = item.data(ROLE_SET)
+    if was_set != is_set:
+        item.setData(ROLE_SET, is_set)
+        header.setData(ROLE_COUNT, header.data(ROLE_COUNT) + (1 if is_set else -1))
+    if item.data(ROLE_VALUE) != value:
+        item.setData(ROLE_VALUE, value)
+
+
 def _fmt_drs_value(setting: "Setting", raw: str) -> str:
     """Human label for a stored DRS value ('Latest', '4x', '0x3C' ...)."""
     if raw is None:

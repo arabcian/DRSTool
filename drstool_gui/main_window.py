@@ -1466,19 +1466,20 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         # clears and rebuilds the entire ~130-item sidebar list (with fresh
         # QListWidgetItem/QFont objects) on every keystroke-adjacent click.
         # refresh_colors() just re-colors the existing items in place.
-        count = len(self.settings_manager.get_settings_list())
+        state = self.settings_manager.get_settings_list()
+        count = len(state)
         arch = self.settings_manager.get_arch()
         arch_str = f" [Arch: {arch.code}]" if arch else ""
         env_count = len(self._env_widget.get_env_dict()) if hasattr(self, '_env_widget') else 0
         env_str = f" · {env_count} env var{'s' if env_count != 1 else ''}" if env_count else ""
         self.statusBar().showMessage(f"{count} setting{'s' if count != 1 else ''} configured{arch_str}{env_str}")
-        self._settings_list.refresh_colors(self.settings_manager.get_settings_list())
-        custom_now = frozenset(k for k in self.settings_manager.get_settings_list() if drs_lookup(k) is None)
+        self._settings_list.refresh_colors(state)
+        custom_now = frozenset(k for k in state if drs_lookup(k) is None)
         if custom_now != self._shown_custom_drs:
             self._populate_settings(self._search.text() if self._sidebar_stack.currentIndex() == self.TAB_DRS
                                     else "", quiet=True)
         elif self._settings_list.only_set and \
-                frozenset(self.settings_manager.get_settings_list()) != self._seen_set_ids:
+                frozenset(state) != self._seen_set_ids:
             self._populate_settings(self._search.text() if self._sidebar_stack.currentIndex() == self.TAB_DRS else "",
                                     quiet=True)
         self._refresh_badges()

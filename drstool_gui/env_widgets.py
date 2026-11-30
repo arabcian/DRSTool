@@ -5,7 +5,7 @@ from typing import Dict, List, Optional
 
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
-    QButtonGroup, QComboBox, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+    QButtonGroup, QComboBox, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
     QPushButton, QSizePolicy, QVBoxLayout, QWidget,
 )
 
@@ -30,7 +30,7 @@ from .sysinfo import dxvk_cfg_unavailable, env_unavailable, unavail_banner, vkd3
 from .theme import btn_ss, caption, T
 from .widgets import (
     _NO_SCROLL_FILTER, _set_layout_enabled, BadgeElidedLabel, make_header_item, make_list_item,
-    ROLE_COUNT, ROLE_KIND, ROLE_SET, ROLE_VALUE, setup_sidebar_list,
+    setup_sidebar_list, update_list_item,
 )
 
 
@@ -77,7 +77,9 @@ class _LazyCombo(QComboBox):
         self._filled = True
         cur = self.currentText()
         self.blockSignals(True)
+        self._visible.clear()
         self.clear()
+        self._displayed_values = self._values.copy()
         self.addItems([""] + self._opts)
         for i in range(self.count()):
             if self.itemText(i).lower() == cur.lower():
@@ -114,6 +116,8 @@ class EnvVarsWidget(QListWidget):
         # { var_name: current_value_str }  — single source of truth
         self._values: Dict[str, str] = {}
         self._gamescope_on = False
+        self._visible: Dict[str, tuple[QListWidgetItem, QListWidgetItem]] = {}
+        self._displayed_values: Dict[str, str] = {}
         self.only_set = False
         self.only_fav = False
 
@@ -146,7 +150,7 @@ class EnvVarsWidget(QListWidget):
         cats = self._categories()
         custom = sorted(n for n in self._values if n not in _ENV_BY_NAME)
         if custom:
-            cats.append((CUSTOM_ENV_CAT, [env_def(n) for n in custom if env_def(n)]))
+            cats.append((CUSTOM_ENV_CAT, [ev for n in custom if (ev := env_def(n))]))
         return cats
 
     def populate(self, filter_text: str = ""):
@@ -190,67 +194,50 @@ class EnvVarsWidget(QListWidget):
             n_set = sum(1 for ev in matching if ev.name in self._values)
             if show_gs and self._gamescope_on:
                 n_set += 1
-            self.addItem(make_header_item(cat_label, n_set))
+            header = make_header_item(cat_label, n_set)
+            self.addItem(header)
 
             if show_gs:
-                self.addItem(make_list_item(
+                item = make_list_item(
                     "Gamescope launch flags", self.GAMESCOPE_KEY,
                     is_set=self._gamescope_on,
                     value="on" if self._gamescope_on else "CLI builder",
-                    kind="special"))
+                    kind="special")
+                self.addItem(item)
+                self._visible[self.GAMESCOPE_KEY] = item, header
 
             for ev in matching:
                 val = self._values.get(ev.name)
-                self.addItem(make_list_item(ev.name, ev.name,
-                                            is_set=val is not None, value=val or "",
-                                            fav=FAVS.is_fav("env", ev.name),
-                                            unavail=env_unavailable(ev)))
+                item = make_list_item(ev.name, ev.name, is_set=val is not None, value=val or "",
+                                      fav=FAVS.is_fav("env", ev.name), unavail=env_unavailable(ev))
+                self.addItem(item)
+                self._visible[ev.name] = item, header
 
-        if current_name:
-            for i in range(self.count()):
-                item = self.item(i)
-                if item.data(Qt.UserRole) == current_name:
-                    self.setCurrentItem(item)
-                    break
+        if current_name in self._visible:
+            self.setCurrentItem(self._visible[current_name][0])
         self.blockSignals(False)
         perf.report(count=self.count())
 
     def set_gamescope_enabled(self, on: bool):
         if on != self._gamescope_on:
             self._gamescope_on = on
-            self.refresh_colors()
+            row = self._visible.get(self.GAMESCOPE_KEY)
+            if row is not None:
+                update_list_item(*row, on, "on" if on else "CLI builder")
 
     def refresh_colors(self):
-        """Refresh set-state, value previews and header counts in place."""
-        header = None
-        count = 0
-        for i in range(self.count()):
-            item = self.item(i)
-            if item.data(ROLE_KIND) == "header":
-                if header is not None and header.data(ROLE_COUNT) != count:
-                    header.setData(ROLE_COUNT, count)
-                header, count = item, 0
-                continue
-            name = item.data(Qt.UserRole)
+        """Update only visible rows whose configured value changed."""
+        previous = self._displayed_values
+        for name in self._values.keys() | previous.keys():
             if name == self.GAMESCOPE_KEY:
-                value = "on" if self._gamescope_on else "CLI builder"
-                if item.data(ROLE_SET) != self._gamescope_on:
-                    item.setData(ROLE_SET, self._gamescope_on)
-                if item.data(ROLE_VALUE) != value:
-                    item.setData(ROLE_VALUE, value)
-                count += 1 if self._gamescope_on else 0
                 continue
-            val = self._values.get(name)
-            is_set = val is not None
-            value = val or ""
-            if item.data(ROLE_SET) != is_set:
-                item.setData(ROLE_SET, is_set)
-            if item.data(ROLE_VALUE) != value:
-                item.setData(ROLE_VALUE, value)
-            if val is not None:
-                count += 1
-        if header is not None and header.data(ROLE_COUNT) != count:
-            header.setData(ROLE_COUNT, count)
+            value = self._values.get(name)
+            if value == previous.get(name):
+                continue
+            row = self._visible.get(name)
+            if row:
+                update_list_item(*row, value is not None, value or "")
+        self._displayed_values = self._values.copy()
 
     def _on_item_clicked(self, item):
         name = item.data(Qt.UserRole)

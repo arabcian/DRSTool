@@ -526,6 +526,47 @@ class GuiTests(unittest.TestCase):
         for _ in range(n):
             cls.app.processEvents()
 
+    def test_sidebar_value_updates_only_changed_rows_and_counts(self):
+        from drstool_gui.catalog_data import ALL_SETTINGS
+        from drstool_gui.env_widgets import EnvVarsWidget
+        from drstool_gui.settings_list import SettingsListWidget
+        from drstool_gui.widgets import ROLE_COUNT, ROLE_SET, ROLE_VALUE
+
+        settings = SettingsListWidget()
+        rows = ALL_SETTINGS[:2]
+        settings.populate(rows, {})
+        sid = rows[0].id
+        item, header = settings._visible[sid]
+        changes = mock.Mock()
+        settings.model().dataChanged.connect(changes)
+        settings.refresh_colors({sid: "1"})
+        self.assertTrue(item.data(ROLE_SET))
+        self.assertEqual(header.data(ROLE_COUNT), 1)
+        self.assertLessEqual(changes.call_count, 3)
+        changes.reset_mock()
+        settings.refresh_colors({sid: "1"})
+        changes.assert_not_called()
+        settings.refresh_colors({})
+        self.assertEqual(header.data(ROLE_COUNT), 0)
+
+        env = EnvVarsWidget(self.win.settings_manager)
+        env.set_value("DXVK_LOG_LEVEL", "warn")
+        env.populate("DXVK_LOG_LEVEL")
+        item, header = env._visible["DXVK_LOG_LEVEL"]
+        env.set_value("DXVK_LOG_LEVEL", "debug")
+        self.assertEqual(item.data(ROLE_VALUE), "debug")
+        self.assertEqual(header.data(ROLE_COUNT), 1)
+        env.reset_all_values()
+        self.assertFalse(item.data(ROLE_SET))
+        self.assertEqual(header.data(ROLE_COUNT), 0)
+        env.populate()
+        item, header = env._visible[env.GAMESCOPE_KEY]
+        env.set_gamescope_enabled(True)
+        self.assertTrue(item.data(ROLE_SET))
+        self.assertEqual(header.data(ROLE_COUNT), 1)
+        env.set_gamescope_enabled(False)
+        self.assertEqual(header.data(ROLE_COUNT), 0)
+
     def wait_for(self, cond, timeout=30):
         t0 = time.time()
         while not cond():
