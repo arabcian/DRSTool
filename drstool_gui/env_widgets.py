@@ -77,9 +77,7 @@ class _LazyCombo(QComboBox):
         self._filled = True
         cur = self.currentText()
         self.blockSignals(True)
-        self._visible.clear()
         self.clear()
-        self._displayed_values = self._values.copy()
         self.addItems([""] + self._opts)
         for i in range(self.count()):
             if self.itemText(i).lower() == cur.lower():
@@ -166,7 +164,10 @@ class EnvVarsWidget(QListWidget):
         # clear()+re-add can fire spurious selection-changed signals while
         # typing in the search box — block them for the rebuild.
         self.blockSignals(True)
+        # Qt deletes the old items in clear(), including those hidden by the new filter.
+        self._visible.clear()
         self.clear()
+        self._displayed_values = self._values.copy()
         self.setProperty("filterText", filter_text)      # SidebarDelegate marks the match
         filter_lower = filter_text.lower()
 

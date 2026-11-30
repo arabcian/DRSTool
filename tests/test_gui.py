@@ -526,6 +526,30 @@ class GuiTests(unittest.TestCase):
         for _ in range(n):
             cls.app.processEvents()
 
+    def test_env_sidebar_filter_discards_deleted_items(self):
+        from drstool_gui.env_widgets import EnvVarsWidget
+        from PySide6.QtCore import Qt
+
+        env = EnvVarsWidget(self.win.settings_manager)
+        env.set_value("DXVK_LOG_LEVEL", "warn")
+        env.setCurrentItem(env._visible["DXVK_LOG_LEVEL"][0])
+        env.populate("DXVK_LOG_LEVEL")
+        self.assertEqual(env.currentItem().data(Qt.UserRole), "DXVK_LOG_LEVEL")
+        env.populate("no matching environment variable")
+        self.assertIsNone(env.currentItem())
+        env.clear_value("DXVK_LOG_LEVEL")
+        env.set_gamescope_enabled(True)
+        env.populate()
+        self.assertNotEqual(env.count(), 0)
+
+    def test_dxvk_config_combo_fills_and_preserves_current_value(self):
+        from drstool_gui.env_widgets import _LazyCombo
+
+        combo = _LazyCombo(["True", "False"], "False")
+        combo._fill()
+        self.assertEqual([combo.itemText(i) for i in range(combo.count())], ["", "True", "False"])
+        self.assertEqual(combo.currentText(), "False")
+
     def test_sidebar_value_updates_only_changed_rows_and_counts(self):
         from drstool_gui.catalog_data import ALL_SETTINGS
         from drstool_gui.env_widgets import EnvVarsWidget
