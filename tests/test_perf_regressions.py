@@ -10,7 +10,43 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from drstool_core import game_info, game_scan
+from drstool_core import game_info, game_scan, launcher_paths
+
+
+class LauncherManifestCacheTests(unittest.TestCase):
+    def test_steam_reuses_parsed_content_and_sees_same_size_edits(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            lib = Path(tmp)
+            manifest = lib / "appmanifest_42.acf"
+            original = '"AppState" { "appid" "42" "name" "First" "installdir" "Game" }'
+            manifest.write_text(original)
+            launcher_paths._cached_app_manifest.cache_clear()
+            with mock.patch.object(launcher_paths, "_read_vdf", wraps=launcher_paths._read_vdf) as parse:
+                self.assertEqual(list(launcher_paths.steam_apps(lib)), [("42", "First", "Game")])
+                self.assertEqual(list(launcher_paths.steam_apps(lib)), [("42", "First", "Game")])
+                self.assertEqual(parse.call_count, 1)
+                manifest.write_text(original.replace("First", "Other"))
+                self.assertEqual(list(launcher_paths.steam_apps(lib)), [("42", "Other", "Game")])
+                self.assertEqual(parse.call_count, 2)
+
+    def test_lutris_reuses_parsed_content_and_sees_updated_executable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "games").mkdir()
+            for name in ("First", "Other"):
+                (base / name).mkdir()
+            config = base / "games" / "demo.yml"
+            original = f"game:\n  exe: {base}/First/game.exe\n"
+            config.write_text(original)
+            game_scan._cached_lutris_game_paths.cache_clear()
+            with (mock.patch.object(game_scan, "lutris_dirs", return_value=[base]),
+                  mock.patch.object(game_scan, "_yaml_game_section", wraps=game_scan._yaml_game_section) as parse):
+                self.assertEqual(game_scan.scan_lutris()[0].folders, [base / "First"])
+                self.assertEqual(game_scan.scan_lutris()[0].folders, [base / "First"])
+                self.assertEqual(parse.call_count, 1)
+                config.write_text(original.replace("First", "Other"))
+                self.assertEqual(game_scan.scan_lutris()[0].folders, [base / "Other"])
+                self.assertEqual(parse.call_count, 2)
 
 
 class GameFileInventoryCacheTests(unittest.TestCase):

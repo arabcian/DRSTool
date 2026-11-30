@@ -25,6 +25,7 @@ import time
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional
 
@@ -249,6 +250,14 @@ def _yaml_game_section(text: str) -> Dict[str, str]:
     return out
 
 
+def _lutris_game_paths(text: str) -> tuple[str, str, str]:
+    game = _yaml_game_section(text)
+    return game.get("exe") or game.get("main_file") or "", game.get("working_dir", ""), game.get("prefix", "")
+
+
+_cached_lutris_game_paths = lru_cache(maxsize=512)(_lutris_game_paths)
+
+
 def _game_root_from_exe(exe: Path) -> Path:
     """Unreal folder of a game exe; otherwise the exe's folder.
 
@@ -296,16 +305,17 @@ def scan_lutris(home: Optional[Path] = None) -> List[GameEntry]:
             key = f"lutris:{r['configpath']}"
             if key in seen:
                 continue
-            g = {}
+            exe = wd = prefix = ""
             try:
-                g = _yaml_game_section(yml.read_text(errors="replace"))
+                text = yml.read_text(errors="replace")
+                exe, wd, prefix = (_cached_lutris_game_paths(text) if len(text) <= 8192
+                                   else _lutris_game_paths(text))
             except OSError:
                 pass
             folders: List[Path] = []
             directory = str(r.get("directory") or "").strip()
             if directory and Path(directory).is_dir():
                 folders.append(Path(directory))
-            exe = g.get("exe") or g.get("main_file") or ""
             if exe:
                 ep = Path(os.path.expanduser(exe))
                 if not ep.is_absolute() and folders:
@@ -314,10 +324,9 @@ def scan_lutris(home: Optional[Path] = None) -> List[GameEntry]:
                     root = _game_root_from_exe(ep)
                     if root.is_dir() and not any(_inside(f, root) for f in folders):
                         folders.append(root)
-            wd = g.get("working_dir")
             if not folders and wd and Path(os.path.expanduser(wd)).is_dir():
                 folders.append(Path(os.path.expanduser(wd)))
-            pfx = Path(os.path.expanduser(g["prefix"])) if g.get("prefix") else None
+            pfx = Path(os.path.expanduser(prefix)) if prefix else None
             if pfx is not None and not _is_prefix(pfx):
                 pfx = None
             # Prefix-only games keep their files inside the prefix

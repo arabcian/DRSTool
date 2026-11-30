@@ -3,6 +3,7 @@ Heroic and Bottles roots. One copy, used by the game scanner, the sync backends,
 the cache page, the DLL manager and the Tool Manager."""
 
 import re
+from functools import lru_cache
 from pathlib import Path
 from typing import Iterator, List, Optional, Tuple
 
@@ -105,22 +106,34 @@ def steam_libraries(root: Path) -> List[Path]:
 STEAM_TOOL_NAMES = re.compile(r"^(Proton\b|Steam Linux Runtime|Steamworks Common|SteamVR\b)", re.I)
 
 
+def _parse_app_manifest(text: str) -> Tuple[str, str, str] | None:
+    try:
+        app = _read_vdf(text).get('appstate', {})
+        appid = app.get('appid', '')
+        if isinstance(appid, str) and appid.isdigit():
+            name, folder = app.get('name', appid), app.get('installdir', '')
+            if isinstance(name, str) and isinstance(folder, str):
+                return appid, name, folder
+    except (ValueError, AttributeError):
+        pass
+    return None
+
+
+_cached_app_manifest = lru_cache(maxsize=1024)(_parse_app_manifest)
+
+
 def steam_apps(lib: Path) -> Iterator[Tuple[str, str, str]]:
     """(appid, name, installdir) per appmanifest in a steamapps dir; installdir may be ''."""
     for acf in sorted(lib.glob("appmanifest_*.acf")):
         try:
-            t = acf.read_text(errors="replace")
+            text = acf.read_text(errors="replace")
         except OSError:
             continue
-        try:
-            app = _read_vdf(t).get('appstate', {})
-            a = app.get('appid', '')
-            if isinstance(a, str) and a.isdigit():
-                n, d = app.get('name', a), app.get('installdir', '')
-                if isinstance(n, str) and isinstance(d, str):
-                    yield a, n, d
-        except (ValueError, AttributeError):
-            continue
+        # Key by content so even an in-place edit in the same filesystem tick
+        # takes effect. Keep unusually large manifests out of the cache.
+        app = (_cached_app_manifest(text) if len(text) <= 8192 else _parse_app_manifest(text))
+        if app is not None:
+            yield app
 
 
 def heroic_roots(home: Optional[Path] = None) -> List[Path]:

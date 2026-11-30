@@ -220,15 +220,21 @@ def game_files(game, max_entries: int = 30_000, max_depth: int = 4) -> Dict[str,
             depth = dp.count(os.sep) - base_depth
             # Sorted: readdir order is arbitrary (hash order on ext4), and the exe list is shown as-is.
             dns[:] = sorted(d for d in dns if d.lower() not in _SKIP and depth < max_depth)
-            for f in sorted(fns):
+            candidates = []
+            for f in fns:
                 low = f.lower()
                 if low.endswith(".exe") and not low.startswith(("unins", "crashreport", "vc_redist",
                                                                  "dxsetup", "ue4prereq", "dotnet")):
+                    candidates.append((f, True))
+                elif low.endswith(".log") and (_DXVK_LOG.search(f) or "vkd3d" in low):
+                    candidates.append((f, False))
+            for f, is_exe in sorted(candidates):
+                if is_exe:
                     stem = f[:-4]
                     if stem not in exe_names:
                         exe_names.add(stem)
                         exes.append(stem)
-                elif low.endswith(".log") and (_DXVK_LOG.search(f) or "vkd3d" in low):
+                else:
                     logs.append(Path(dp) / f)
     result = {"exes": exes, "dxvk_logs": logs}
     if cacheable and stamps:
