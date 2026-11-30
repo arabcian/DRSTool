@@ -325,13 +325,15 @@ class MangoHudBuilder(QWidget):
         self._also_on.setChecked(True)
         self._also_on.setStyleSheet(f"color:{T['text2']};")
         right.addWidget(self._also_on)
-        for label, fn, primary in (("Set as MANGOHUD_CONFIG env var", self._to_env, True),
+        for label, fn, primary in (("Set MANGOHUD_CONFIG", self._to_env, True),
                                    ("Save config file…", self._save, False),
                                    ("Load .conf…", self._load_file, False),
                                    ("Copy conf text", lambda: QApplication.clipboard().setText(self._prev.toPlainText()), False)):
             b = (_tool_btn(label, bg="#26330f", border="#4a7300", fg="#cfe9a0", bold=True) if primary
                  else _tool_btn(label))
-            if fn == self._save:
+            if primary:
+                b.setToolTip("Set MANGOHUD_CONFIG in the Environment tab")
+            elif fn == self._save:
                 b.setToolTip("Writes a MangoHud.conf and sets MANGOHUD_CONFIGFILE to it in the Environment tab")
             b.clicked.connect(fn)
             right.addWidget(b)
