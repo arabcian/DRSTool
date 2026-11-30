@@ -3,9 +3,6 @@
 import os
 import re
 import shutil
-import signal
-import tempfile
-from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -14,6 +11,8 @@ from PySide6.QtWidgets import (
     QCheckBox, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
     QPlainTextEdit, QVBoxLayout, QWidget,
 )
+
+from drstool_core.fsutil import atomic_write
 
 from .base import (
     default_flm_conf_path, detect_libdir, find_bundled_dir, pkexec_auth_failed, user_cache_dir,
@@ -34,11 +33,11 @@ FLM_LEGACY_ENV_KEYS = (
     "FLM_STATS_INTERVAL", "FLM_CSV_SYNC_S", "FLM_VERBOSE",
 )
 
-# Keys the layer accepts through the FLM_CONFIG file + SIGUSR1 hot-reload.
-# Mirrors apply_dynamic_kv() in flip_meter.cpp (v3.0) —
-# keep in sync when the layer gains/loses reloadable knobs.
-FLM_RELOADABLE_KEYS = (
+# Supported file keys, including the legacy FLM_PROFILE alias.
+FLM_CONFIG_KEYS = (
     "FLM_MODE", "FLM_PROFILE", "FLM_TARGET_FPS", "FLM_FLOOR_RATIO", "FLM_LOG_LEVEL",
+    "FLM_MFG_MULTIPLIER", "FLM_RT_PRIORITY", "FLM_MEASURE_CPU", "FLM_STATS",
+    "FLM_CSV", "FLM_LOG_FILE",
 )
 
 
@@ -154,13 +153,7 @@ QCheckBox::indicator:checked{ background:#76b900; border:1px solid #76b900; }
         self._status_lbl.setStyleSheet("color:#7b8496; font-size:13px;")
         layout.addWidget(self._status_lbl)
 
-        # ── Live tuning: FLM_CONFIG file + SIGUSR1 ───────────────────────────
-        # The layer's env is snapshotted once at init [FIX-26]; the ONLY way
-        # to retune a running game is FLM_CONFIG file + SIGUSR1. This section
-        # turns the manual `echo KEY=VAL > /tmp/flm.conf && kill -USR1 ...`
-        # dance into two buttons: dump the currently-set hot-reloadable FLM_*
-        # vars (from the Env Vars tab) into the .conf, then signal the game.
-        live_group = QGroupBox("Live Tuning  (FLM_CONFIG + SIGUSR1)")
+        live_group = QGroupBox(tr("FLM Configuration"))
         live_group.setStyleSheet("""
 QGroupBox{ color:#8f9bb0; font-size:12px; font-weight:700;
     border:1px solid #1d222c; border-radius:6px;
@@ -170,35 +163,26 @@ QGroupBox::title{ subcontrol-origin: margin; left:8px; padding:0 4px; }
         live_layout = QGridLayout(live_group)
         live_layout.setSpacing(6)
 
-        conf_lbl = QLabel("Config file:")
+        conf_lbl = QLabel(tr("Config file:"))
         conf_lbl.setStyleSheet("color:#8f9bb0; font-size:13px; font-weight:600;")
         self._conf_edit = QLineEdit(str(default_flm_conf_path()))
         self._conf_edit.setStyleSheet(FLM_FIELD_SS)
-        self._write_conf_btn = _tool_btn("Write .conf")
+        self._write_conf_btn = _tool_btn(tr("Write .conf"))
         self._write_conf_btn.clicked.connect(self._on_write_conf)
         live_layout.addWidget(conf_lbl, 0, 0)
         live_layout.addWidget(self._conf_edit, 0, 1)
         live_layout.addWidget(self._write_conf_btn, 0, 2)
 
-        proc_lbl = QLabel("Process match:")
-        proc_lbl.setStyleSheet("color:#8f9bb0; font-size:13px; font-weight:600;")
-        self._proc_edit = QLineEdit()
-        self._proc_edit.setStyleSheet(FLM_FIELD_SS)
-        self._proc_edit.setPlaceholderText("optional regex on the command line, e.g. GameName.exe")
-        self._sigusr1_btn = _tool_btn("Send SIGUSR1")
-        self._sigusr1_btn.clicked.connect(self._on_send_sigusr1)
-        live_layout.addWidget(proc_lbl, 1, 0)
-        live_layout.addWidget(self._proc_edit, 1, 1)
-        live_layout.addWidget(self._sigusr1_btn, 1, 2)
-
-        live_hint = QLabel(
-            "Only works if the game was launched with FLM_CONFIG pointing at "
-            "this file. Init-only vars (FLM_CSV, FLM_RT_PRIORITY, ...) are "
-            "written as comments — the layer can't change them at runtime."
-        )
+        live_hint = QLabel(tr(
+            "Write the selected FLM settings from Env Vars. This replaces the file. "
+            "The default file is shared by all "
+            "games that load the layer. For a per-game file, set FLM_CONFIG to "
+            "its path at launch. Live settings reload automatically. Capture and "
+            "thread settings apply at the next launch."
+        ))
         live_hint.setWordWrap(True)
         live_hint.setStyleSheet("color:#7b8496; font-size:13px; font-style:italic;")
-        live_layout.addWidget(live_hint, 2, 0, 1, 3)
+        live_layout.addWidget(live_hint, 1, 0, 1, 3)
 
         layout.addWidget(live_group)
 
@@ -240,7 +224,7 @@ QPlainTextEdit{
         self._verify_btn.setEnabled(not busy)
         self._status_lbl.setText(status or ("Working..." if busy else "Ready."))
 
-    # ── live tuning (FLM_CONFIG + SIGUSR1) ───────────────────────────────────
+    # ── configuration export ────────────────────────────────────────────
 
     def _collect_flm_values(self) -> Dict[str, str]:
         """Currently-set FLM_* env vars from the shared Env Vars tab."""
@@ -255,118 +239,29 @@ QPlainTextEdit{
         if not path_str:
             self._log("ERROR: config file path is empty.")
             return
+
         values = self._collect_flm_values()
-        if not values:
-            self._log("Nothing to write — no FLM_* vars are set on the Env Vars tab.")
+        settings = {key: " ".join(str(values[key]).splitlines())
+                    for key in FLM_CONFIG_KEYS if key in values}
+        if not settings:
+            self._log("Nothing to export — no FLM settings are set on the Env Vars tab.")
             return
 
-        # One KEY=VALUE per line: a value carrying a newline (imported profile)
-        # would otherwise smuggle extra keys into the layer's reload file.
-        values = {k: " ".join(str(v).splitlines()) for k, v in values.items()}
-        reloadable = {k: v for k, v in values.items() if k in FLM_RELOADABLE_KEYS}
-        init_only  = {k: v for k, v in values.items()
-                      if k not in FLM_RELOADABLE_KEYS and k != "FLM_CONFIG"}
-
-        lines = [
-            "# vk_flip_meter live config — written by DRSTool",
-            f"# {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
-            "# Apply with: kill -USR1 <game pid>  (or the Send SIGUSR1 button)",
-            "",
-        ]
-        lines += [f"{k}={v}" for k, v in reloadable.items()]
-        if init_only:
-            lines.append("")
-            lines.append("# init-only (not hot-reloadable — set in the launch env instead):")
-            lines += [f"# {k}={v}" for k, v in init_only.items()]
-
         try:
-            path = Path(os.path.expanduser(path_str))
-            path.parent.mkdir(parents=True, exist_ok=True)
-            # Unpredictable temp name in the same directory, then an atomic
-            # rename: SIGUSR1 mid-write can't see a torn file.
-            fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp")
-            try:
-                with os.fdopen(fd, "w", encoding="utf-8") as f:
-                    f.write("\n".join(lines) + "\n")
-                    f.flush()
-                    os.fsync(f.fileno())
-                os.chmod(tmp, 0o644)
-                os.replace(tmp, path)
-            except BaseException:
-                try:
-                    os.unlink(tmp)
-                except OSError:
-                    pass
-                raise
-        except Exception as e:
+            path = Path(path_str).expanduser()
+            lines = ["# vk_flip_meter configuration — written by DRSTool"]
+            lines.extend(f"{key}={value}" for key, value in settings.items())
+            atomic_write(path, "\n".join(lines) + "\n")
+        except (OSError, RuntimeError, ValueError) as e:
             self._log(f"ERROR: could not write {path_str}: {e}")
             return
 
-        self._log(f"Wrote {len(reloadable)} reloadable key(s) to {path_str}"
-                  + (f" ({len(init_only)} init-only key(s) as comments)" if init_only else ""))
-        # If the game env doesn't point FLM_CONFIG at this exact path, the
-        # reload will read a different file (or nothing) — warn early.
-        cfg = values.get("FLM_CONFIG", "")
-        if not cfg:
-            self._log("NOTE: FLM_CONFIG isn't set on the Env Vars tab — the game must be "
-                      f"launched with FLM_CONFIG={path_str} for SIGUSR1 to pick this up.")
-        elif Path(os.path.expanduser(cfg)) != path:   # "~/x" vs "/home/u/x" is the same file
-            self._log(f"WARNING: Env Vars tab has FLM_CONFIG={cfg}, but this file was "
-                      f"written to {path_str} — the running game will reload the former.")
-
-    @staticmethod
-    def _find_layer_pids(pattern: str):
-        """(pid, cmdline) of this user's processes that have libvk_flip_meter
-        mapped, optionally filtered by a regex on the command line. `pkill -f`
-        matched ANY command line containing the pattern (Lutris, wrappers,
-        DRSTool itself) and SIGUSR1's default action kills a process."""
-        rx = None
-        if pattern:
-            try:
-                rx = re.compile(pattern)
-            except re.error:
-                rx = re.compile(re.escape(pattern))
-        me, uid = os.getpid(), os.getuid()
-        found = []
-        for d in os.listdir("/proc"):
-            if not d.isdigit() or int(d) == me:
-                continue
-            pid = int(d)
-            try:
-                if os.stat(f"/proc/{pid}").st_uid != uid:
-                    continue
-                with open(f"/proc/{pid}/maps", "rb") as f:
-                    if b"libvk_flip_meter" not in f.read():
-                        continue
-                with open(f"/proc/{pid}/cmdline", "rb") as f:
-                    cmd = f.read().replace(b"\0", b" ").decode(errors="replace").strip()
-            except OSError:
-                continue
-            if rx and not rx.search(cmd):
-                continue
-            found.append((pid, cmd))
-        return found
-
-    def _on_send_sigusr1(self):
-        pattern = self._proc_edit.text().strip()
-        pids = self._find_layer_pids(pattern)
-        if not pids:
-            self._log("No process with the vk_flip_meter layer loaded"
-                      + (f" matches '{pattern}'" if pattern else "")
-                      + " — is the game running with ENABLE_LAYER_cpu_flip_meter=1?")
-            self._status_lbl.setText("No process matched.")
-            return
-        sent = 0
-        for pid, cmd in pids:
-            try:
-                os.kill(pid, signal.SIGUSR1)
-                sent += 1
-                self._log(f"SIGUSR1 -> {pid}  {cmd[:100]}")
-            except OSError as e:
-                self._log(f"Could not signal {pid}: {e}")
-        if sent:
-            self._log("SIGUSR1 sent — the layer will re-read FLM_CONFIG on its next frame.")
-            self._status_lbl.setText(f"SIGUSR1 sent to {sent} process(es).")
+        self._log(f"Wrote {len(settings)} FLM setting(s) to {path.absolute()}.")
+        cfg = values.get("FLM_CONFIG")
+        if cfg and Path(cfg).absolute() != path.absolute():
+            self._log(f"FLM_CONFIG on the Env Vars tab points to {cfg}.")
+        elif not cfg and path.absolute() != default_flm_conf_path().absolute():
+            self._log(f"For this file, launch the game with FLM_CONFIG={path.absolute()}.")
 
     # ── build / install pipeline ─────────────────────────────────────────────
 

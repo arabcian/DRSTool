@@ -8,7 +8,7 @@ from typing import Dict, List, Optional, TYPE_CHECKING
 from PySide6.QtCore import QEvent, QPoint, QSettings, Qt, QTimer
 from PySide6.QtGui import QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QApplication, QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QMainWindow,
+    QApplication, QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QLayout, QLineEdit, QListWidget, QMainWindow,
     QMenu, QMessageBox, QPushButton, QScrollArea, QSizePolicy, QSplitter,
     QTabWidget, QToolButton, QVBoxLayout, QWidget,
 )
@@ -142,7 +142,10 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         nav.setStyleSheet(f"#navBar {{ background:qlineargradient(x1:0,y1:0,x2:0,y2:1,"
                           f" stop:0 #11141a, stop:1 {T['bg']}); border-bottom:1px solid {T['border']}; }}")
         nav.setFixedHeight(56)
+        # The nav adapts after resize, so its expanded labels must not set the window minimum.
+        nav.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
         nav_layout = self._nav_layout = QHBoxLayout(nav)
+        nav_layout.setSizeConstraint(QLayout.SetNoConstraint)
         nav_layout.setContentsMargins(16, 0, 14, 0)
         nav_layout.setSpacing(0)
         self._brand = BrandMark()
@@ -1175,10 +1178,16 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         lay = self._nav_layout
         rest = tuple(lay.itemAt(i).minimumSize().width() for i in range(lay.count())
                      if lay.itemAt(i).widget() not in (self._brand, self._nav_seg))
-        sig = (self.width(), rest, tuple((t._badge.text(), t.isChecked()) for t in self._nav_tabs))
+        width = self.width()  # nav spans the full central widget with zero margins
+        narrow = width <= 1024
+        # Reserve room for compact controls even if another pane widens the window slightly.
+        budget = self.minimumWidth() if narrow else width
+        sig = (width, budget, rest, tuple((t._badge.text(), t.isChecked()) for t in self._nav_tabs))
         if sig == self._nav_sig:                      # our own steps post LayoutRequests too
             return
         self._nav_sig = sig
+        margins = (6, 0, 6, 0) if narrow else (16, 0, 14, 0)
+        lay.setContentsMargins(*margins)
         for brand_compact, level, short in ((False, 0, False), (True, 0, False), (True, 1, False), (True, 2, False),
                                             (True, 3, False), (True, 4, False), (True, 4, True)):
             self._brand.set_compact(brand_compact)
@@ -1187,7 +1196,8 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
             # last step: the menu and recipes buttons drop their words (glyph + tooltip stay)
             self._menu_btn.setText("\u2699" if short else "\u2699  Menu  \u25be")
             self._recipes_btn.setText("\u2726" if short else "\u2726 Recipes")
-            if self._nav_layout.minimumSize().width() <= self.width():
+            lay.invalidate()
+            if lay.minimumSize().width() <= budget:
                 break
 
     def closeEvent(self, event):          # noqa: N802

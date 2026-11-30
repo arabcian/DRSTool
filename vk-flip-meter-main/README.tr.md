@@ -10,7 +10,7 @@ VRR panellerde, özellikle frame generation (DLSS-FG / FSR-FG / MFG) açıkken
 kare teslimini düzenleyen, aynı zamanda hassas bir FPS sınırlayıcı olan
 Vulkan katmanı.
 
-v3.0 kendini yapılandırır; olağan kullanımda ayarlanacak bir şey yoktur:
+Varsayılan mod, kare zamanlama ayarlarını otomatik belirler. Steam başlatma seçeneklerinde katmanı etkinleştirin.
 
 ```bash
 ENABLE_LAYER_cpu_flip_meter=1 %command%
@@ -20,64 +20,71 @@ ENABLE_LAYER_cpu_flip_meter=1 %command%
 
 | Durum | FLM'nin yaptığı |
 |---|---|
-| `FLM_TARGET_FPS` > 0 | **Limiter**: mutlak zaman çizelgeli FPS sınırı. presentWait gerekmez. |
+| `FLM_TARGET_FPS` > 0 | **Limiter**: mutlak zaman çizelgeli FPS sınırı. Ölçüm altyapısı olmadan da çalışır. |
 | VRR, MAILBOX/IMMEDIATE | **Floor pacer**: üretilmiş/erken kareleri bir öncekinden asgari aralık geçene kadar tutar; gerçek kareler ve VRR hız değişimleri dokunulmadan geçer. |
 | FIFO (vsync açık) | Kadans ölçülür. Sürekli aralıklar = VRR → pacing yapılır. Tazeleme katlarına kilitli aralıklar = sabit tazeleme → dokunulmaz. |
 | Küçük swapchain'ler (<640×480) | Yok sayılır (launcher, overlay). |
 
 Otomatik belirlenenler: frame generation çarpanı (1–4x), floor oranı (çarpan
 başına kapalı döngü), uyku/spin marjı, hitch eşiği ve toparlanma süresi,
-FIFO'da sabit tazeleme / VRR ayrımı.
+FIFO'da sabit tazeleme / VRR ayrımı. Oyun Vulkan present mode’u
+çalışırken değiştirirse katman önceki kadans tahminini sıfırlar.
 
-## Değişkenler
+## Yapılandırma
 
-| Değişken | Anlamı |
+FLM, `$XDG_CONFIG_HOME/drstool/flm.conf` dosyasını otomatik okur. Standart
+konum `~/.config/drstool/flm.conf` yoludur. DRSTool’daki **FLM Yapılandırması**
+paneli, **Ortam Değişkenleri** sekmesinde seçili FLM ayarlarını bu dosyaya
+aktarabilir. Her satır `ANAHTAR=DEĞER` biçimindedir. `#` ile başlayan satırlar
+yorumdur.
+
+```ini
+FLM_TARGET_FPS=120
+```
+
+Varsayılan dosya, FLM'yi yükleyen tüm süreçlere uygulanır. Oyun başına ayrı
+dosya kullanmak için Steam başlatma seçeneklerini şöyle ayarlayın.
+
+```bash
+ENABLE_LAYER_cpu_flip_meter=1 FLM_CONFIG=/yol/oyun-flm.conf %command%
+```
+
+Mevcut `FLM_*` ortam değişkenleri ve takma adlar çalışmaya devam eder. Önce
+yerleşik varsayılanlar, ardından ortam değişkenleri ve son olarak seçilen
+dosya uygulanır. Oyun kare sunarken FLM dosyayı saniyede bir kontrol eder.
+Canlı bir anahtarı dosyadan silmek, ortam veya varsayılan değere döndürür.
+Başlangıç ayarları oyunu yeniden başlattığınızda devreye girer.
+
+| Anahtar | Etkisi |
 |---|---|
-| `FLM_MODE` | `auto` (varsayılan) · `latency` (daha gevşek floor, daha hızlı hitch toparlanması) · `present` (sabit tazeleme sayılan FIFO'da da pacing) · `cap` (yalnız limiter) · `off` (A/B tabanı). Canlı değiştirilebilir. |
-| `FLM_TARGET_FPS` | `>0` = FPS sınırı. `0` = doğal kadans. Canlı değiştirilebilir. |
-| `FLM_FLOOR_RATIO` | İsteğe bağlı, 500–1000. Temel floor oranını ezer (auto 850, latency 780); kapalı döngü yine bunun etrafında ayarlar. Canlı değiştirilebilir. |
-| `FLM_MFG_MULTIPLIER` | `0` otomatik (varsayılan), `1`–`4` zorla. Yükleme anında. |
-| `FLM_RT_PRIORITY` / `FLM_MEASURE_CPU` | Ölçüm thread'i SCHED_FIFO önceliği / CPU listesi (`0-3,8`). Yükleme anında. |
-| `FLM_LOG_LEVEL` / `FLM_LOG_FILE` | `DEBUG`/`INFO`/`WARN` (varsayılan)/`ERROR`; log dosyası (varsayılan stderr). |
-| `FLM_STATS=1` | 5 sn'de bir INFO: ortalama, p99, max, fake/hitch sayıları, çarpan, efektif oran, FIFO kararı. |
-| `FLM_CSV=/yol` | Flip başına döküm: `flip_ns,interval_ns,is_fake,is_hitch,slot,mfg,slot_mean_ns,pacing`. |
-| `FLM_CONFIG=/yol` | `SIGUSR1` ile yeniden okunan `ANAHTAR=DEĞER` dosyası (yalnız canlı anahtarlar). |
+| `FLM_MODE` | Canlı. `auto` (varsayılan), `latency` (daha gevşek taban aralığı ve daha hızlı toparlanma), `present` (sabit tazelemeli FIFO’da da pacing), `cap` (yalnız FPS sınırı) veya `off` (A/B referansı). |
+| `FLM_TARGET_FPS` | Canlı. `0` doğal kadansı kullanır. `1`–`1000` FPS sınırı koyar. |
+| `FLM_FLOOR_RATIO` | Canlı. İsteğe bağlı taban oranı, 500–1000. Denetleyici bu değer etrafında ayarlamaya devam eder. |
+| `FLM_LOG_LEVEL` | Canlı. `DEBUG`, `INFO`, `WARN` veya `ERROR`. Varsayılan `WARN`, istatistik açıkken `INFO`. |
+| `FLM_STATS` | Başlangıç. `1`, ölçülen flip aralıklarının ortalamasını, p99’unu, en yükseğini ve üretilmiş kare/takılma sayılarını beş saniyede bir yazar. |
+| `FLM_CSV` / `FLM_LOG_FILE` | Başlangıç. Flip başına CSV ve tanılama günlüğü yolları. Günlük varsayılan olarak stderr'e gider. |
+| `FLM_MFG_MULTIPLIER` | Başlangıç. `0` kare üretimini otomatik algılar. `1`–`4` çarpanı sabitler. |
+| `FLM_RT_PRIORITY` / `FLM_MEASURE_CPU` | Başlangıç. Ölçüm iş parçacığı için SCHED_FIFO önceliği ve CPU listesi (ör. `0-3,8`). Varsayılan olarak uygulamanın zamanlama ve CPU affinity ayarları devralınır. |
 
-`FLM_PROFILE=vrr|mfg|latency|cap|off` ve `FLM_MODE=limiter` takma ad olarak
-çalışmaya devam eder. Diğer tüm v2.x `FLM_*` değişkenleri kaldırıldı; hâlâ
-tanımlıysa logda bir kez raporlanır (`removed in v3 … ignored`) — silin.
+`FLM_PROFILE=vrr|mfg|latency|cap|off` ve `FLM_MODE=limiter` takma adları geçerlidir.
 
 ## Çalıştığını doğrulama
 
-```bash
-FLM_LOG_LEVEL=INFO FLM_STATS=1 FLM_LOG_FILE=/tmp/flm.log %command%
-tail -f /tmp/flm.log
-```
+Yapılandırma dosyasına `FLM_STATS=1` ve isteğe bağlı olarak
+`FLM_LOG_FILE=/tmp/flm.log` yazıp oyunu başlatın. `STATS` satırı tahmini MFG
+çarpanını, etkin taban oranını ve FIFO kararını gösterir. Taban oranı sıfırsa
+o swapchain’de floor pacer devre dışıdır. `Measurement backend` günlük
+satırı ölçüm kaynağını gösterir. FLM, zamanlama kayıtlarını kendisi
+yönetebildiğinde `VK_GOOGLE_display_timing` üzerinden sürücünün sunum zaman
+damgalarını kullanır. Bu kayıtlar alınamazsa ve `VK_KHR_present_wait`
+kullanılabiliyorsa sunum zamanı beklemenin tamamlanmasından tahmin edilir.
+FPS sınırı her iki ölçüm yolu olmadan da çalışır.
 
-* `STATS … mfg=4 ratio=9xx` — pacer aktif, çarpan tespit edilmiş, floor tam slota yakın.
-* `ratio=0` — bu swapchain'de pacer çalışmıyor (FIFO sabit tazeleme sayıldı, presentWait yok ya da sınır ayarlı).
-* VRR panelde `fifo=fixed` — oyun panelin azami tazelemesinde ya da kusursuz sabit bir hızda; düzeltilecek bir şey yok. `FLM_MODE=present` yine de zorlar.
-* `presentId/Wait not supported` — bu sürücüde yalnız limiter kullanılabilir.
-
-Aynı sahnede A/B (ilk dakikadaki shader derlemesini dışarıda bırakın):
-
-```bash
-FLM_MODE=off FLM_CSV=/tmp/off.csv %command%
-FLM_CSV=/tmp/on.csv %command%
-```
-
-`interval_ns` sütununun stddev / p99 değerlerini karşılaştırın.
-
-## Canlı ayar
-
-```bash
-ENABLE_LAYER_cpu_flip_meter=1 FLM_CONFIG=/tmp/flm.conf %command%
-echo 'FLM_MODE=latency' > /tmp/flm.conf
-kill -USR1 $(pidof <oyun_binary>)
-```
-
-Her reload yerleşik varsayılanlardan başlar, sonra ortam değişkenleri, sonra
-dosya uygulanır — bir satırı silmek o anahtarı geri alır.
+A/B karşılaştırması için `FLM_CSV` yolları farklı iki dosya kullanın. Referans
+dosyasına `FLM_MODE=off` yazın ve iki koşuda da aynı sahneyi ölçün. Shader
+derlemesi tamamlandıktan sonraki `interval_ns` değerlerinin p99’unu ve standart
+sapmasını karşılaştırın. CSV seçildiyse kapalı modda ve FPS sınırlayıcıyla da
+kayıt alınır.
 
 ## v2.x'ten geçiş
 

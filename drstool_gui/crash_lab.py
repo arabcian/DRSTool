@@ -273,7 +273,7 @@ class CrashSearchWidget(QWidget):
         self._bad = QPushButton("✗ Still crashes")
         self._bad.setStyleSheet(btn_ss("danger"))
         self._retest = QPushButton("Inconclusive / Retest")
-        self._retest.clicked.connect(lambda: self._step())
+        self._retest.clicked.connect(self._retest_current_step)
         self._undo = QPushButton("Undo")
         self._kernel = QPushButton("Check kernel log")
         self._restart = QPushButton("Start over")
@@ -281,8 +281,8 @@ class CrashSearchWidget(QWidget):
         self._stop = QPushButton("Stop and restore")
         self._start.clicked.connect(self.start)
         self._resume.clicked.connect(self.resume)
-        self._ok.clicked.connect(lambda: self.answer(False))
-        self._bad.clicked.connect(lambda: self.answer(True))
+        self._ok.clicked.connect(self._answer_works)
+        self._bad.clicked.connect(self._answer_crashes)
         self._undo.clicked.connect(self.undo)
         self._kernel.clicked.connect(self._show_kernel)
         self._restart.clicked.connect(self._start_over)
@@ -300,6 +300,15 @@ class CrashSearchWidget(QWidget):
             self._show("paused")
         else:
             self._show("idle")
+
+    def _retest_current_step(self):
+        self._step()
+
+    def _answer_works(self):
+        self.answer(False)
+
+    def _answer_crashes(self):
+        self.answer(True)
 
     # ── session storage ──
     @staticmethod

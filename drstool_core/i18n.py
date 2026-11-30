@@ -175,10 +175,16 @@ TR.update({
     'Source:': 'Kaynak:', 'Install prefix:': 'Kurulum öneki:',
     'Build & Install (pkexec)': 'Derle ve kur (pkexec)',
     'Verify Installation': 'Kurulumu doğrula', 'Clear Console': 'Konsolu temizle',
-    'Ready.': 'Hazır.', 'Live Tuning  (FLM_CONFIG + SIGUSR1)': 'Canlı Ayarlama  (FLM_CONFIG + SIGUSR1)',
+    'Ready.': 'Hazır.', 'FLM Configuration': 'FLM Yapılandırması',
     'Config file:': 'Yapılandırma dosyası:', 'Write .conf': '.conf dosyasını yaz',
-    'Process match:': 'Süreç eşleştirmesi:', 'Send SIGUSR1': 'SIGUSR1 gönder',
-    'No process matched.': 'Eşleşen süreç yok.',
+    ('Write the selected FLM settings from Env Vars. This replaces the file. '
+     'The default file is shared by all games that load the layer. For a per-game file, '
+     'set FLM_CONFIG to its path at launch. Live settings reload automatically. '
+     'Capture and thread settings apply at the next launch.'):
+        ('Ortam Değişkenleri sekmesindeki seçili FLM ayarları dosyanın üzerine yazılır. '
+         'Varsayılan dosyayı katmanı yükleyen tüm oyunlar kullanır. Oyun başına ayrı dosya için '
+         'başlatırken FLM_CONFIG değişkenine dosya yolunu verin. Canlı ayarlar kendiliğinden yenilenir. '
+         'Kayıt ve iş parçacığı ayarları sonraki başlatmada uygulanır.'),
     'Create launcher': 'Başlatıcı oluştur', 'Edit': 'Düzenle',
     'Standalone launcher shortcut': 'Bağımsız başlatıcı kısayolu',
     'Existing:': 'Mevcut:', 'Added by DRSTool:': 'DRSTool tarafından eklendi:',
