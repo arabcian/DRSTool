@@ -534,6 +534,39 @@ class GuiTests(unittest.TestCase):
             if time.time() - t0 > timeout:
                 self.fail("timed out")
 
+    def test_mangohud_custom_indicator_order_round_trips(self):
+        from PySide6.QtCore import QModelIndex
+        from drstool_gui import overlay_builders as overlays
+
+        builder = overlays.MangoHudBuilder()
+        self.addCleanup(builder.close)
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "MangoHud.conf"
+            source.write_text("legacy_layout=0 # custom\nframe_timing\ngpu_stats\ngpu_temp\n"
+                              "fps\ncpu_stats=0\nio_write\nio_read\nfont_size=24\n")
+            with mock.patch.object(overlays.QFileDialog, "getOpenFileName", return_value=(str(source), "")):
+                builder._load_file()
+
+        self.assertEqual(builder._indicator_keys(), ["frame_timing", "gpu_stats", "fps", "io_read / io_write"])
+        model = builder._indicator_order.model()
+        self.assertTrue(model.moveRow(QModelIndex(), 2, QModelIndex(), 0))
+        builder._rows["ram"][0].setChecked(True)
+        expected = ["legacy_layout=0", "fps", "frame_timing", "gpu_stats", "io_read", "io_write",
+                    "ram", "cpu_stats=0", "gpu_temp", "font_size=24"]
+        self.assertEqual(builder._prev.toPlainText().splitlines()[1:], expected)
+        self.assertEqual(builder._envprev.toPlainText(), ",".join(expected))
+        with mock.patch.object(overlays, "_set_env_on_window", return_value=True) as write_env:
+            builder._to_env()
+        write_env.assert_any_call(builder, "MANGOHUD_CONFIG", ",".join(expected))
+        with mock.patch.object(overlays, "_save_text_dialog", return_value=None) as save_conf:
+            builder._save()
+        self.assertEqual(save_conf.call_args.args[-1].splitlines()[1:], expected)
+
+        builder._load({"legacy_layout": "", "fps": ""})
+        self.assertEqual(builder.values(), {"legacy_layout": "1", "fps": ""})
+        builder._preset("Minimal FPS")
+        self.assertEqual(builder.values(), overlays.MANGOHUD_PRESETS["Minimal FPS"])
+
     def test_launch_line_copies_a_live_line_for_the_saved_profile(self):
         w, ll = self.win, self.win._launch_line
         clip = self.m.QApplication.clipboard()

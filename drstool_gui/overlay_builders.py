@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
 )
 
 from .base import _atomic_write, _backup_file
+from .i18n import tr
 from .theme import SCROLLABLE_CONTROL_QSS, T
 from .tool_ui import _tool_btn
 from .widgets import _LAUNCHER_QSS, _MONO_BOX_QSS, _NO_SCROLL_FILTER, FlowLayout
@@ -101,7 +102,6 @@ MANGOHUD_OPTS: List[tuple] = [
     ("horizontal_stretch", "bool", "", "Layout", "Stretch the horizontal bar across the screen"),
     ("hud_compact", "bool", "", "Layout", "Compact layout"),
     ("hud_no_margin", "bool", "", "Layout", "Remove margins"),
-    ("legacy_layout", "bool", "", "Layout", "Old single-column layout"),
     ("table_columns", "int", "3", "Layout", "Number of table columns"),
     ("font_size", "int", "24", "Layout", "Font size"),
     ("font_scale", "float", "1.0", "Layout", "Font scale"),
@@ -127,6 +127,16 @@ MANGOHUD_OPTS: List[tuple] = [
     ("autostart_log", "int", "", "Control / logging", "Start logging N seconds after launch"),
     ("log_interval", "int", "100", "Control / logging", "Log sample interval (ms)"),
 ]
+
+# Options with their own position in MangoHud's HudElements::sort_elements.
+# Other switches, such as gpu_temp and frametime, configure an existing indicator.
+MANGOHUD_INDICATORS = frozenset({
+    "arch", "battery", "core_load", "cpu_stats", "display_server", "engine_version",
+    "exec_name", "fps", "fps_only", "frame_timing", "fsr", "gamemode", "gpu_name",
+    "gpu_stats", "hdr", "io_read", "io_write", "present_mode", "procmem", "ram",
+    "refresh_rate", "resolution", "show_fps_limit", "throttling_status", "time",
+    "version", "vkbasalt", "vram", "vulkan_driver", "wine",
+})
 
 MANGOHUD_PRESETS = {
     "Minimal FPS": {"fps": "", "fps_only": "", "position": "top-left", "font_size": "24"},
@@ -156,9 +166,11 @@ def mangohud_env_string(vals: Dict[str, str]) -> str:
     return ",".join(parts)
 
 
-def parse_kv_conf(text: str) -> Dict[str, str]:
+def parse_kv_conf(text: str, *, inline_comments: bool = False) -> Dict[str, str]:
     out: Dict[str, str] = {}
     for ln in text.splitlines():
+        if inline_comments:
+            ln = ln.partition("#")[0]
         ln = ln.strip()
         if not ln or ln.startswith("#"):
             continue
@@ -200,6 +212,7 @@ class MangoHudBuilder(QWidget):
         self._rows: Dict[str, tuple] = {}
         self._group_labels: Dict[str, QLabel] = {}
         self._row_widgets: Dict[str, List[QWidget]] = {}
+        self._disabled_options: set[str] = set()
         root = QHBoxLayout(self)
         root.setContentsMargins(4, 8, 4, 4)
         root.setSpacing(10)
@@ -277,6 +290,26 @@ class MangoHudBuilder(QWidget):
 
         # right: preview + actions
         right = QVBoxLayout()
+        order_label = tr("Indicator order")
+        right.addWidget(self._cap(order_label))
+        self._layout_mode = QComboBox()
+        self._layout_mode.setAccessibleName(order_label)
+        self._layout_mode.addItem(tr("MangoHud default"), None)
+        self._layout_mode.addItem(tr("Legacy layout"), "1")
+        self._layout_mode.addItem(tr("Custom indicator order"), "0")
+        self._layout_mode.installEventFilter(_NO_SCROLL_FILTER)
+        right.addWidget(self._layout_mode)
+        self._order_hint = self._cap(tr("Enable indicators on the left, then drag them into display order."))
+        right.addWidget(self._order_hint)
+        self._indicator_order = QListWidget()
+        self._indicator_order.setAccessibleName(order_label)
+        self._indicator_order.setStyleSheet(_LAUNCHER_QSS)
+        self._indicator_order.setDragDropMode(QListWidget.InternalMove)
+        self._indicator_order.setMinimumHeight(88)
+        self._indicator_order.setMaximumHeight(150)
+        self._indicator_order.model().rowsMoved.connect(lambda *_: self._update_previews())
+        self._layout_mode.currentIndexChanged.connect(lambda _: self._refresh())
+        right.addWidget(self._indicator_order, 2)
         right.addWidget(self._cap("MangoHud.conf"))
         self._prev = QPlainTextEdit()
         self._prev.setReadOnly(True)
@@ -331,6 +364,8 @@ class MangoHudBuilder(QWidget):
         out: Dict[str, str] = {}
         for key, (cb, ed, kind, dflt) in self._rows.items():
             if not cb.isChecked():
+                if key in self._disabled_options:
+                    out[key] = "0"
                 continue
             if kind == "bool":
                 out[key] = ""
@@ -340,17 +375,69 @@ class MangoHudBuilder(QWidget):
                 v = ed.text().strip() or (str(dflt) if dflt else "")
                 if v:
                     out[key] = v.lstrip("#") if kind == "color" else v
-        return out
+        layout = self._layout_mode.currentData()
+        if layout is None:
+            return out
+        if layout == "1":
+            return {"legacy_layout": layout, **out}
+
+        ordered = {"legacy_layout": layout}
+        indicators = self._indicator_groups(key for key, val in out.items() if val != "0")
+        for indicator in self._indicator_keys():
+            for key in indicators.get(indicator, ()):
+                ordered[key] = out.pop(key)
+        ordered.update(out)
+        return ordered
+
+    @staticmethod
+    def _indicator_groups(keys):
+        groups = {}
+        for key in keys:
+            if key in MANGOHUD_INDICATORS:
+                # MangoHud renders disk read and write rates in the same row.
+                indicator = "io_read / io_write" if key in ("io_read", "io_write") else key
+                groups.setdefault(indicator, []).append(key)
+        return groups
+
+    def _indicator_keys(self):
+        return [self._indicator_order.item(i).text() for i in range(self._indicator_order.count())]
 
     def _refresh(self):
+        custom = self._layout_mode.currentData() == "0"
+        self._order_hint.setVisible(custom)
+        self._indicator_order.setVisible(custom)
+        enabled = self._indicator_groups(key for key, (cb, *_) in self._rows.items() if cb.isChecked())
+        current = self._indicator_keys()
+        order = [key for key in current if key in enabled]
+        order.extend(key for key in enabled if key not in current)
+        if order != current:
+            selected = self._indicator_order.currentItem()
+            selected_key = selected.text() if selected is not None else None
+            self._indicator_order.clear()
+            self._indicator_order.addItems(order)
+            if selected_key in order:
+                self._indicator_order.setCurrentRow(order.index(selected_key))
+        self._update_previews()
+
+    def _update_previews(self):
         v = self.values()
         self._prev.setPlainText(mangohud_conf_text(v))
         self._envprev.setPlainText(mangohud_env_string(v))
 
     def _load(self, vals: Dict[str, str]):
+        layout = vals.get("legacy_layout")
+        if layout == "":
+            layout = "1"  # A bare option enables the legacy layout.
+        self._layout_mode.blockSignals(True)
+        self._layout_mode.setCurrentIndex(max(0, self._layout_mode.findData(layout)))
+        self._layout_mode.blockSignals(False)
+        self._disabled_options = {
+            key for key, (_, _, kind, _) in self._rows.items()
+            if kind == "bool" and vals.get(key) == "0"
+        }
         for key, (cb, ed, kind, dflt) in self._rows.items():
             cb.blockSignals(True)
-            cb.setChecked(key in vals)
+            cb.setChecked(key in vals and key not in self._disabled_options)
             cb.blockSignals(False)
             if ed is not None:
                 if kind == "enum":
@@ -360,6 +447,8 @@ class MangoHudBuilder(QWidget):
                     ed.blockSignals(False)
                 else:
                     ed.setText(vals.get(key, "") if key in vals else "")
+        self._indicator_order.clear()
+        self._indicator_order.addItems(list(self._indicator_groups(key for key, val in vals.items() if val != "0")))
         self._refresh()
 
     def _preset(self, name):
@@ -396,11 +485,11 @@ class MangoHudBuilder(QWidget):
         if not path:
             return
         try:
-            vals = parse_kv_conf(Path(path).read_text(errors="replace"))
+            vals = parse_kv_conf(Path(path).read_text(errors="replace"), inline_comments=True)
         except OSError as ex:
             self._status.setText(f"⚠ {ex}")
             return
-        known = {k for k, *_ in MANGOHUD_OPTS}
+        known = {*self._rows, "legacy_layout"}
         self._load({k: v for k, v in vals.items() if k in known})
         unk = [k for k in vals if k not in known]
         self._status.setText(f"Loaded {len(vals) - len(unk)} option(s)" +

@@ -359,6 +359,12 @@ TR.update({
     '✔ Requirements met (or not detectable here)': '✔ Gereksinimler karşılandı (veya bu sistemde belirlenemiyor)',
     '📁 Source:': '📁 Kaynak:',
     # MangoHud / vkBasalt builders
+    'Indicator order': 'Gösterge sırası',
+    'MangoHud default': 'MangoHud varsayılanı',
+    'Legacy layout': 'Eski düzen',
+    'Custom indicator order': 'Özel gösterge sırası',
+    'Enable indicators on the left, then drag them into display order.':
+        'Soldan göstergeleri etkinleştir, ardından sürükleyerek sırala.',
     'Save config file…': 'Yapılandırma dosyasını kaydet…',
     'Load .conf…': '.conf yükle…',
     'Copy conf text': 'Yapılandırma metnini kopyala',
