@@ -19,6 +19,11 @@ def run_timing(count: int, total_ms: float) -> RunTiming:
 def metrics(frames: Sequence[float], ordered: Sequence[float] | None = None) -> dict:
     if not frames or any(not math.isfinite(x) or x <= 0 for x in frames):
         raise ValueError('Capture requires finite, positive frametimes')
+    return metrics_from_valid_frames(frames, ordered)
+
+
+def metrics_from_valid_frames(frames: Sequence[float], ordered: Sequence[float] | None = None) -> dict:
+    """Calculate metrics for a nonempty capture already validated by the parser."""
     s = sorted(frames) if ordered is None else ordered
     n = len(frames)
     if len(s) != n:

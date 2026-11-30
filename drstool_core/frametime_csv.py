@@ -11,7 +11,7 @@ from concurrent.futures import CancelledError
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Callable, List, Optional, Sequence
-from .frame_statistics import RunTiming, metrics, run_timing
+from .frame_statistics import RunTiming, metrics, metrics_from_valid_frames, run_timing
 
 
 @contextmanager
@@ -107,6 +107,7 @@ def _parse_frametimes(path: str, head: List[str], rest, *,
     ft = array("d") if for_plot else []
     extra = {}
     sensors: dict = {}
+    peaks: dict = {}
     if kind == "mangohud":
         ix = cols.index("frametime")
         # GPU sensor columns MangoHud logs next to the frametime (sample cadence may differ from frame cadence)
@@ -114,17 +115,22 @@ def _parse_frametimes(path: str, head: List[str], rest, *,
         if include_samples:
             sensor_columns = (("GPU load %", "gpu_load"), ("VRAM", "gpu_vram_used"), ("GPU temp °C", "gpu_temp"))
             sx = {label: cols.index(column) for label, column in sensor_columns if column in cols}
-        sensors = {lab: array("d") if for_plot else [] for lab in sx}
+        sensors = {lab: array("d") if for_plot else [] for lab in sx if not for_plot or lab == "VRAM"}
+        sensor_columns = tuple((lab, index, sensors.get(lab)) for lab, index in sx.items())
         for v, p in _capture_rows(body, ix, 1.0):
             ft.append(v)
-            for lab, j in sx.items():
+            for label, index, samples in sensor_columns:
                 try:
-                    sensors[lab].append(float(p[j]))
+                    value = float(p[index])
                 except (ValueError, IndexError):
-                    sensors[lab].append(float("nan"))
+                    value = math.nan
+                if samples is not None:
+                    samples.append(value)
+                if for_plot and math.isfinite(value) and value > peaks.get(label, -math.inf):
+                    peaks[label] = value
     else:
         ix = cols.index("interval_ns")
-        ih = cols.index("is_hitch") if "is_hitch" in cols else -1
+        ih = cols.index("is_hitch") if include_samples and "is_hitch" in cols else -1
         hit = 0
         for v, p in _capture_rows(body, ix, 1e6):
             ft.append(v)
@@ -134,21 +140,23 @@ def _parse_frametimes(path: str, head: List[str], rest, *,
     if kind == 'mangohud':
         extra['Capture semantics'] = 'MangoHud samples; frame count, duration and FPS are estimates unless per-frame logging was used.'
     if not include_samples:
-        return {"kind": kind, "metrics": metrics(ft)}
+        return {"kind": kind, "metrics": metrics_from_valid_frames(ft)}
     if cancelled is not None and cancelled():
         raise CancelledError
-    peaks = {label: max((v for v in vals if math.isfinite(v)), default=None)
-             for label, vals in sensors.items()}
-    if for_plot:
-        sensors = {"VRAM": sensors["VRAM"]} if "VRAM" in sensors else {}
+    if not for_plot:
+        peaks = {label: max((v for v in vals if math.isfinite(v)), default=None)
+                 for label, vals in sensors.items()}
     srt = sorted(ft)
-    frame_metrics = metrics(ft, srt)
+    if cancelled is not None and cancelled():
+        raise CancelledError
+    frame_metrics = metrics_from_valid_frames(ft, srt)
     data = {"name": Path(path).name, "ft": ft, "kind": kind, "extra": extra,
             "stats": _display_stats(frame_metrics), "sensors": sensors}
     if for_plot:
         scale_sample = srt[int(len(ft) * 0.999)]
         del srt
-        data.update(metrics=frame_metrics, scale_sample=scale_sample, total_ms=sum(ft))
+        data.update(metrics=frame_metrics, scale_sample=scale_sample,
+                    total_ms=frame_metrics["duration_s"] * 1000)
     else:
         data["sorted"] = srt
     extra.update(_sensor_summary(ft, frame_metrics, peaks, sensors.get("VRAM", ())))

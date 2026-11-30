@@ -10,7 +10,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from drstool_core import diagnostics, game_info, game_scan, launcher_paths
+from drstool_core import diagnostics, frametime_csv, game_info, game_scan, launcher_paths
 
 
 class LauncherManifestCacheTests(unittest.TestCase):
@@ -66,6 +66,26 @@ class TransactionDiagnosticsTests(unittest.TestCase):
             self.assertEqual(parse.call_count, 2)
             self.assertEqual([row["state"] for row in rows], ["unreadable", "committed"])
             self.assertEqual([row["file_count"] for row in rows], [0, 1])
+
+
+class PlotCaptureTests(unittest.TestCase):
+    def test_plot_summarizes_sensors_and_preserves_vram_gaps(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            capture = Path(tmp) / "game.csv"
+            rows = ["frametime,gpu_load,gpu_vram_used,gpu_temp"]
+            rows += ["10,55,5,50"] * 8
+            rows += ["60,93,10,74", "10,invalid,,inf", "nan,99,99,99"]
+            capture.write_text("\n".join(rows))
+            full = frametime_csv.load_frametimes(str(capture))
+            plot = frametime_csv.load_plot_capture(str(capture))
+            kind, metrics = frametime_csv.load_frametime_metrics(str(capture))
+            self.assertEqual(plot["kind"], kind)
+            self.assertEqual(plot["metrics"], metrics)
+            self.assertEqual(plot["stats"], full["stats"])
+            self.assertEqual(plot["extra"], full["extra"])
+            self.assertEqual(plot["extra"]["stutters at ≥95% observed VRAM peak (not capacity)"], "1/1")
+            self.assertEqual(list(plot["sensors"]), ["VRAM"])
+            self.assertNotEqual(plot["sensors"]["VRAM"][-1], plot["sensors"]["VRAM"][-1])
 
 
 class GameFileInventoryCacheTests(unittest.TestCase):
