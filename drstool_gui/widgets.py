@@ -664,15 +664,20 @@ class EmptyState(QWidget):
         cards.setSpacing(10)
         cards.addStretch(1)
         self._cards = {}
-        for key, glyph, label, shortcut in self.ACTIONS:
+        self._card_group = QButtonGroup(self)
+        self._card_group.idClicked.connect(self._emit_card_action)
+        for index, (key, glyph, label, shortcut) in enumerate(self.ACTIONS):
             c = _ActionCard(glyph, label, shortcut)      # plain QLabel text: UXFilter translates it
-            c.clicked.connect(lambda _c=False, k=key: self.action.emit(k))
+            self._card_group.addButton(c, index)
             cards.addWidget(c)
             self._cards[key] = c
         cards.addStretch(1)
         outer.addLayout(cards)
         outer.addStretch(2)
         self.set_content("◆", "", "")
+
+    def _emit_card_action(self, index: int):
+        self.action.emit(self.ACTIONS[index][0])
 
     def set_content(self, glyph: str, title: str, hint: str):
         self._glyph.setText(glyph)
