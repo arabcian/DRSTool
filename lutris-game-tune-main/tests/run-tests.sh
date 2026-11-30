@@ -261,6 +261,15 @@ rm -rf "${STATE_DIR}"
 ) && PASS=$((PASS + 1)) || { echo 'FAIL: session watcher moves its own pid'; FAIL=$((FAIL + 1)); }
 rm -rf "${STATE_DIR}" "${TMP}/good" "${TMP}/ugly"
 
+# --- cgroup trees with literal glob characters in excluded names ---
+cg="${TMP}/cg"
+skip="${cg}/skip[1]*?"
+mkdir -p "${skip}/children" "${cg}/skip1here"
+printf '11\n' > "${skip}/children/cgroup.procs"
+printf '22\n' > "${cg}/skip1here/cgroup.procs"
+eq "excluded cgroup subtree is skipped literally" 22 "$(collect_all_pids_under "${cg}" "${skip}")"
+eq "root below excluded cgroup is skipped" "" "$(collect_all_pids_under "${skip}/children" "${skip}")"
+
 # --- restore failures retain the only saved original value ---
 ensure_state_dir
 printf '42' > "${TMP}/restore-original"

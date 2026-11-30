@@ -1818,6 +1818,25 @@ build_process_map() {
     done
 }
 
+# Prune excluded trees before find walks them. -path treats its argument
+# as a glob, so quote pattern characters in the literal cgroup path.
+_find_cgroup_dirs() {
+    local root_dir="$1"; shift
+    local skip literal
+    local -a prune=()
+    for skip in "$@"; do
+        if [[ "${root_dir}" == "${skip}" || "${root_dir}" == "${skip}"/* ]]; then
+            return 0
+        fi
+        literal="${skip//\\/\\\\}"
+        literal="${literal//\*/\\*}"
+        literal="${literal//\?/\\?}"
+        literal="${literal//\[/\\[}"
+        prune+=(-path "${literal}" -prune -o)
+    done
+    find -P "${root_dir}" "${prune[@]}" -type d -print0 2>/dev/null
+}
+
 # Recursively collect every PID from ALL cgroup.procs files under a root
 # directory (the root cgroup's own cgroup.procs, plus every descendant
 # cgroup's cgroup.procs) — NOT just the top-level file. On systems where
@@ -1829,21 +1848,15 @@ build_process_map() {
 # (used to skip theGood/theUgly themselves when scanning from the root).
 collect_all_pids_under() {
     local root_dir="$1"; shift
-    local -a skip_dirs=("$@")
     local -A pids=()
-    local dir skip match pid
+    local dir pid
 
-    while read -r -d '' dir; do
-        match=0
-        for skip in "${skip_dirs[@]}"; do
-            [[ "${dir}" == "${skip}" || "${dir}" == "${skip}"/* ]] && { match=1; break; }
-        done
-        (( match )) && continue
+    while IFS= read -r -d '' dir; do
         [[ -r "${dir}/cgroup.procs" ]] || continue
         while read -r pid; do
             [[ -n "${pid}" ]] && pids[$pid]=1
         done < "${dir}/cgroup.procs" 2>/dev/null
-    done < <(find -P "${root_dir}" -type d -print0 2>/dev/null)
+    done < <(_find_cgroup_dirs "${root_dir}" "$@")
 
     printf '%s\n' "${!pids[@]}"
 }
@@ -1917,16 +1930,10 @@ is_pid_protected_by_name() {
 
 collect_all_pids_under_map() {
     local root_dir="$1"; shift
-    local -a skip_dirs=("$@")
     local -A pids=()
-    local dir skip match pid
+    local dir pid
 
-    while read -r -d '' dir; do
-        match=0
-        for skip in "${skip_dirs[@]}"; do
-            [[ "${dir}" == "${skip}" || "${dir}" == "${skip}"/* ]] && { match=1; break; }
-        done
-        (( match )) && continue
+    while IFS= read -r -d '' dir; do
         [[ -r "${dir}/cgroup.procs" ]] || continue
         while read -r pid; do
             if [[ -n "${pid}" ]]; then
@@ -1937,7 +1944,7 @@ collect_all_pids_under_map() {
                 CCD_PID_ORIGIN[$pid]="${dir}"
             fi
         done < "${dir}/cgroup.procs" 2>/dev/null
-    done < <(find -P "${root_dir}" -type d -print0 2>/dev/null)
+    done < <(_find_cgroup_dirs "${root_dir}" "$@")
 
     printf '%s\n' "${!pids[@]}"
 }

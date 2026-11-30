@@ -1978,34 +1978,12 @@ static bool find_queue(VkQueue queue, QueueData& out) {
     return true;
 }
 
-VK_LAYER_EXPORT VkResult VKAPI_CALL FLM_vkQueuePresentKHR(
-    VkQueue queue, const VkPresentInfoKHR* pPresentInfo)
+extern "C++" {
+template<bool SingleSwapchain = false>
+static VkResult present_swapchains(VkQueue queue, const VkPresentInfoKHR* pPresentInfo,
+                                   const QueueData& qdata, std::shared_ptr<SwapchainState>* states)
 {
-    maybe_reload();   // also covers the no-measurement-thread (limiter) case
-#ifdef FLM_PGO_INSTRUMENTED
-    flm_gcov_periodic_dump();
-#endif
-
-    QueueData qdata{};
-    if (!find_queue(queue, qdata)) {
-        // A present carries a swapchain owned by the queue's logical device.
-        // Recover dispatch from that verified ownership rather than guessing.
-        for (uint32_t i = 0; i < pPresentInfo->swapchainCount; ++i) {
-            auto st = find_sc_state(pPresentInfo->pSwapchains[i]);
-            if (!st) continue;
-            if (dispatch_key((void*)st->device) != dispatch_key((void*)queue) ||
-                (qdata.disp && qdata.device != st->device)) {
-                qdata = {}; break;
-            }
-            qdata.device = st->device; qdata.disp = st->disp;
-        }
-        if (!qdata.disp || !qdata.disp->QueuePresentKHR) {
-            FLM_LOG(LogLevel::ERR, "Unable to resolve queue dispatch safely");
-            return VK_ERROR_DEVICE_LOST; // no safe downstream dispatch exists
-        }
-    }
-
-    const uint32_t sc_count = pPresentInfo->swapchainCount;
+    const uint32_t sc_count = SingleSwapchain ? 1 : pPresentInfo->swapchainCount;
     const bool has_wait = qdata.disp->has_present_wait;
 
     // App's own VkPresentIdKHR (DXVK / vkd3d-proton pass one when they use
@@ -2025,14 +2003,16 @@ VK_LAYER_EXPORT VkResult VKAPI_CALL FLM_vkQueuePresentKHR(
     uint64_t area = 0;
     for (uint32_t i = 0; i < sc_count; ++i) {
         auto st = find_sc_state(pPresentInfo->pSwapchains[i]);
-        if (st && st->pace_allowed && st->device == qdata.device) {
+        if (!st || st->device != qdata.device) continue;
+        if (st->pace_allowed) {
             const uint64_t size = uint64_t(st->width) * st->height;
             if (size > area) { area = size; primary = i; }
         }
+        states[i] = std::move(st);
     }
-    for (uint32_t i = 0; i < sc_count; i++) {
-        auto st = find_sc_state(pPresentInfo->pSwapchains[i]);
-        if (!st || st->device != qdata.device) continue;
+    for (uint32_t i = 0; i < sc_count; ++i) {
+        const auto& st = states[i];
+        if (!st) continue;
 
         if (app_pid) {
             // Monotonic: an app that resets/reuses ids must never move the
@@ -2072,11 +2052,11 @@ VK_LAYER_EXPORT VkResult VKAPI_CALL FLM_vkQueuePresentKHR(
         modified.pNext                 = &present_id_info;
     }
     VkResult result = qdata.disp->QueuePresentKHR(queue, &modified);
+    const bool per_results_valid = result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR ||
+        result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_ERROR_SURFACE_LOST_KHR;
     for (uint32_t i = 0; i < sc_count; ++i) {
-        auto st = find_sc_state(pPresentInfo->pSwapchains[i]);
-        if (!st || st->device != qdata.device) continue;
-        const bool per_results_valid = result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR ||
-            result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_ERROR_SURFACE_LOST_KHR;
+        const auto& st = states[i];
+        if (!st) continue;
         const VkResult per = (pPresentInfo->pResults && per_results_valid)
             ? pPresentInfo->pResults[i] : result;
         if (per == VK_SUCCESS || per == VK_SUBOPTIMAL_KHR) {
@@ -2103,6 +2083,49 @@ VK_LAYER_EXPORT VkResult VKAPI_CALL FLM_vkQueuePresentKHR(
         }
     }
     return result;
+}
+} // extern "C++"
+
+VK_LAYER_EXPORT VkResult VKAPI_CALL FLM_vkQueuePresentKHR(
+    VkQueue queue, const VkPresentInfoKHR* pPresentInfo)
+{
+    maybe_reload();   // also covers the no-measurement-thread (limiter) case
+#ifdef FLM_PGO_INSTRUMENTED
+    flm_gcov_periodic_dump();
+#endif
+
+    QueueData qdata{};
+    if (!find_queue(queue, qdata)) {
+        // A present carries a swapchain owned by the queue's logical device.
+        // Recover dispatch from that verified ownership rather than guessing.
+        for (uint32_t i = 0; i < pPresentInfo->swapchainCount; ++i) {
+            auto st = find_sc_state(pPresentInfo->pSwapchains[i]);
+            if (!st) continue;
+            if (dispatch_key((void*)st->device) != dispatch_key((void*)queue) ||
+                (qdata.disp && qdata.device != st->device)) {
+                qdata = {}; break;
+            }
+            qdata.device = st->device; qdata.disp = st->disp;
+        }
+        if (!qdata.disp || !qdata.disp->QueuePresentKHR) {
+            FLM_LOG(LogLevel::ERR, "Unable to resolve queue dispatch safely");
+            return VK_ERROR_DEVICE_LOST; // no safe downstream dispatch exists
+        }
+    }
+
+    // Keep one owning reference per swapchain through the downstream call.
+    // The single-swapchain path needs only one slot, with no allocation.
+    const uint32_t sc_count = pPresentInfo->swapchainCount;
+    if (sc_count == 1) {
+        std::shared_ptr<SwapchainState> state;
+        return present_swapchains<true>(queue, pPresentInfo, qdata, &state);
+    }
+    if (sc_count <= FlmConst::STACK_PRESENT_IDS) {
+        std::shared_ptr<SwapchainState> states[FlmConst::STACK_PRESENT_IDS];
+        return present_swapchains(queue, pPresentInfo, qdata, states);
+    }
+    std::vector<std::shared_ptr<SwapchainState>> states(sc_count);
+    return present_swapchains(queue, pPresentInfo, qdata, states.data());
 }
 
 // ============================================================================
