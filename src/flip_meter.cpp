@@ -166,6 +166,7 @@
 #endif
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -245,8 +246,6 @@ namespace FlmConst {
     constexpr size_t   LOG_STDIO_BUF       = 64u << 10;
     // [V3-3] A WaitForPresentKHR that returns faster than this never blocked.
     constexpr int64_t  IMMEDIATE_NS        = 20'000LL;
-    // [V3-4] Only a genuine backlog triggers the fast-forward.
-    constexpr uint64_t FF_GAP              = 8;
     // [V3-7] Hitch = interval > max(1.5T, T + HITCH_ABS_NS), capped T + 30ms.
     constexpr int64_t  HITCH_ABS_NS        = 6'000'000LL;
     constexpr int64_t  HITCH_CAP_NS        = 30'000'000LL;
@@ -798,7 +797,8 @@ static void precise_wait_absolute(int64_t target) {
 struct InstanceDispatch {
     PFN_vkGetInstanceProcAddr                     GetInstanceProcAddr      = nullptr;
     PFN_vkDestroyInstance                         DestroyInstance          = nullptr;
-    PFN_vkGetPhysicalDeviceFeatures2              GetPhysicalDeviceFeatures2 = nullptr; // [item 2]
+    PFN_vkGetPhysicalDeviceFeatures2              GetPhysicalDeviceFeatures2 = nullptr;
+    PFN_vkEnumerateDeviceExtensionProperties      EnumerateDeviceExtensionProperties = nullptr;
 };
 
 struct DeviceDispatch {
@@ -806,11 +806,13 @@ struct DeviceDispatch {
     PFN_vkDestroyDevice               DestroyDevice               = nullptr;
     PFN_vkQueuePresentKHR             QueuePresentKHR             = nullptr;
     PFN_vkWaitForPresentKHR           WaitForPresentKHR           = nullptr;
+    PFN_vkGetPastPresentationTimingGOOGLE GetPastPresentationTiming = nullptr;
     PFN_vkCreateSwapchainKHR          CreateSwapchainKHR          = nullptr;
     PFN_vkDestroySwapchainKHR         DestroySwapchainKHR         = nullptr;
     PFN_vkGetDeviceQueue              GetDeviceQueue              = nullptr;
     PFN_vkGetDeviceQueue2             GetDeviceQueue2             = nullptr;
     bool                              has_present_wait            = false;
+    bool                              app_owns_present_ids       = false;
 };
 
 // [FIX-57] fwd decl — registry lives below, near the measurement thread.
@@ -819,6 +821,51 @@ static void csv_release_registered(const std::string& reg_key);
 // ============================================================================
 // SWAPCHAIN STATE
 // ============================================================================
+// A bounded SPSC queue holds completed display timestamps. Vulkan already
+// serializes the producer's access to each swapchain via vkQueuePresentKHR's
+// host synchronization rule. The measurement thread consumes batches and
+// never calls the GOOGLE timing API, which shares that rule.
+struct DisplayTiming {
+    static constexpr uint32_t batch_size = 16;
+    static constexpr uint32_t capacity = 4;
+    static constexpr uint32_t history_limit = 4096;
+    static constexpr int64_t fallback_ns = 2'000'000'000LL;
+    struct Batch {
+        std::array<int64_t, batch_size> timestamps{};
+        uint32_t count = 0;
+        uint64_t epoch = 0;
+        uint64_t sequence = 0;
+    };
+
+    std::array<Batch, capacity> queue;
+    std::atomic<uint32_t> read{0};
+    std::atomic<uint32_t> written{0};
+
+    uint32_t next_id = 1;
+    uint32_t recent_ids = 0;
+    int64_t no_records_since_ns = 0;
+    uint32_t missed_queries = 0;
+    std::atomic<bool> use_present_wait{false};
+    uint64_t sequence = 0;
+
+    bool push(Batch& batch) {
+        batch.sequence = ++sequence;  // gaps tell the estimator that data was dropped
+        const auto w = written.load(std::memory_order_relaxed);
+        if (w - read.load(std::memory_order_acquire) == capacity) return false;
+        queue[w % capacity] = batch;
+        written.store(w + 1, std::memory_order_release);
+        return true;
+    }
+
+    bool pop(Batch& batch) {
+        const auto r = read.load(std::memory_order_relaxed);
+        if (r == written.load(std::memory_order_acquire)) return false;
+        batch = queue[r % capacity];
+        read.store(r + 1, std::memory_order_release);
+        return true;
+    }
+};
+
 struct SwapchainState {
     VkDevice        device    = VK_NULL_HANDLE;
     VkSwapchainKHR  swapchain = VK_NULL_HANDLE;
@@ -827,15 +874,21 @@ struct SwapchainState {
     uint32_t         width  = 0;
     uint32_t         height = 0;
     bool             pace_allowed = true;
-    bool             is_fifo      = false;
+    std::atomic<VkPresentModeKHR> present_mode{VK_PRESENT_MODE_FIFO_KHR};
     bool             retired      = false;
 
     std::jthread    measure_thread;
+    std::unique_ptr<DisplayTiming> display_timing;
+
+    bool uses_display_timing() const {
+        return display_timing && !display_timing->use_present_wait.load(std::memory_order_relaxed);
+    }
 
     // Atomics grouped by WRITER thread (a reader never dirties a line).
     //
     // Line P — written by the present thread.
-    alignas(64) std::atomic<uint64_t> next_present_id{1};
+    alignas(64) uint64_t next_present_id = 1;
+                std::atomic<uint64_t> previous_present_id{0};
                 std::atomic<uint64_t> submitted_present_id{0}; // successful driver submission only
                 std::atomic<uint64_t> measurement_epoch{0};
                 std::atomic<bool>     measuring{false};
@@ -882,7 +935,7 @@ struct SwapchainState {
     int64_t slot_mean_ns    = FlmConst::DEFAULT_INTERVAL_NS;
     int     mfg_small_cnt   = 0;
     int     mfg_total_cnt   = 0;
-    // [V3-2] FIFO classifier
+    // FIFO classifier
     int64_t fifo_win[FlmConst::FIFO_WIN] = {};
     int     fifo_n          = 0;
     int     fifo_vrr_votes  = 0;
@@ -926,6 +979,17 @@ struct SwapchainState {
 
     // [V31-6] Join BEFORE touching the CSV: the thread owns it while it runs.
     ~SwapchainState() { stop_measurement(); csv_close(); }
+
+    bool is_fifo() const {
+        const auto mode = present_mode.load(std::memory_order_relaxed);
+        return mode == VK_PRESENT_MODE_FIFO_KHR || mode == VK_PRESENT_MODE_FIFO_RELAXED_KHR
+#ifdef VK_KHR_present_mode_fifo_latest_ready
+            || mode == VK_PRESENT_MODE_FIFO_LATEST_READY_KHR
+#elif defined(VK_EXT_present_mode_fifo_latest_ready)
+            || mode == VK_PRESENT_MODE_FIFO_LATEST_READY_EXT
+#endif
+            ;
+    }
 
     // [V3-7]
     static int64_t hitch_threshold(int64_t T) {
@@ -1270,7 +1334,8 @@ static void csv_open_lazy(SwapchainState* st) {
 }
 
 // One real flip interval. All of this used to be inline in the thread loop.
-static void process_interval(SwapchainState* st, int64_t tnow, int64_t interval_ns) {
+static void process_interval(SwapchainState* st, int64_t tnow, int64_t interval_ns,
+                             int64_t flip_ns) {
     // [V31-1] The gate saw a sustained hold and is letting frames through
     // unpaced: drop everything the floor shaped and rebuild T and the slot
     // mean from the natural cadence (warm=false → no clamp against old T).
@@ -1323,7 +1388,7 @@ static void process_interval(SwapchainState* st, int64_t tnow, int64_t interval_
             if (st->real_count < FlmConst::REAL_WINDOW) st->real_count++;
             st->real_median_recompute();
         }
-        if (st->is_fifo && !st->fifo_vrr.load(std::memory_order_relaxed))
+        if (st->is_fifo() && !st->fifo_vrr.load(std::memory_order_relaxed))
             fifo_classify(st, interval_ns);
     }
 
@@ -1393,7 +1458,7 @@ static void process_interval(SwapchainState* st, int64_t tnow, int64_t interval_
     const bool is_fake = m > 1 && warm && !is_hitch &&
         interval_ns < (T_prev * (m + 1)) / (2LL * m);
     if (st->csv_fp) {
-        st->csv_push(tnow, interval_ns, is_fake, is_hitch,
+        st->csv_push(flip_ns, interval_ns, is_fake, is_hitch,
                      st->present_seq.load(std::memory_order_relaxed), m, st->slot_mean_ns,
                      st->eff_ratio.load(std::memory_order_relaxed) > 0);
         st->csv_sync(tnow);
@@ -1424,7 +1489,7 @@ static void process_interval(SwapchainState* st, int64_t tnow, int64_t interval_
             st->stat_frames, avg_ms, p99_ms, max_ms, st->stat_fake, st->stat_hitch,
             st->eff_mfg.load(), st->eff_ratio.load(),
             (double)st->slot_interval_ns.load() / 1e6,
-            !st->is_fifo ? "" : (st->fifo_vrr.load() ? " fifo=vrr" : " fifo=fixed"));
+            !st->is_fifo() ? "" : (st->fifo_vrr.load() ? " fifo=vrr" : " fifo=fixed"));
         st->stat_sum_ns = st->stat_max_ns = 0;
         st->stat_frames = st->stat_fake = st->stat_hitch = 0;
         st->stat_ring_n = 0;
@@ -1432,19 +1497,62 @@ static void process_interval(SwapchainState* st, int64_t tnow, int64_t interval_
     }
 }
 
-// [V31-6] Raw pointer: the state outlives the thread (~SwapchainState joins
-// first), and the thread can never end up holding the last reference.
-static void measurement_thread_fn(std::stop_token stoken, SwapchainState* st) {
-    apply_thread_policies();
-    if (g_config.stats)
-        st->stat_ring = std::make_unique_for_overwrite<int64_t[]>(FlmConst::STAT_RING);
+static void reset_measurement_history(SwapchainState* st) {
+    st->fifo_n = st->fifo_vrr_votes = 0;
+    st->fifo_vrr.store(false, std::memory_order_relaxed);
+    st->detect_ready.store(false, std::memory_order_relaxed);
+    st->hitch_left.store(0, std::memory_order_relaxed);
+    st->probe_left = 0;
+    probe_end(st, 0);
+}
 
+static void measure_display_timing(std::stop_token stop, SwapchainState* st) {
+    DisplayTiming& timing = *st->display_timing;
+    uint64_t epoch = 0;
+    uint64_t sequence = 0;
+    int64_t last_timestamp = 0;
+    int64_t last_observed = 0;
+    for (;;) {
+        const uint32_t seq = st->submit_seq.load(std::memory_order_acquire);
+        if (stop.stop_requested() || timing.use_present_wait.load(std::memory_order_acquire)) break;
+        DisplayTiming::Batch batch;
+        if (!timing.pop(batch)) {
+            st->submit_seq.wait(seq, std::memory_order_acquire);
+            continue;
+        }
+        if (batch.epoch != st->measurement_epoch.load(std::memory_order_acquire)) continue;
+        const int64_t observed = now_ns();
+        if (batch.epoch != epoch ||
+            (last_observed != 0 && observed - last_observed > FlmConst::MEAS_FRESH_NS)) {
+            epoch = batch.epoch;
+            last_timestamp = 0;
+            st->reanchor_req.store(true, std::memory_order_relaxed);
+            reset_measurement_history(st);
+        }
+        last_observed = observed;
+        if (batch.sequence != sequence + 1) last_timestamp = 0;
+        sequence = batch.sequence;
+
+        std::sort(batch.timestamps.begin(), batch.timestamps.begin() + batch.count);
+        csv_open_lazy(st);
+        for (uint32_t i = 0; i < batch.count; ++i) {
+            const int64_t timestamp = batch.timestamps[i];
+            if (timestamp <= last_timestamp) continue;
+            if (last_timestamp != 0 && timestamp - last_timestamp <= FlmConst::MEAS_FRESH_NS)
+                process_interval(st, observed, timestamp - last_timestamp, timestamp);
+            last_timestamp = timestamp;
+            st->last_flip_ns.store(observed, std::memory_order_relaxed);
+        }
+    }
+}
+
+static void measure_present_wait(std::stop_token stoken, SwapchainState* st) {
     uint64_t wait_id = 1;
+    uint64_t last_completed_id = 0;
     uint64_t epoch = 0;
     int64_t  last_display_ns = 0;
     bool     last_valid      = false;
     int      immediate_run   = 0;
-    st->stat_last_ns = now_ns();
 
     for (;;) {
         // [V31-5] seq BEFORE the stop check and the id load: a present or a
@@ -1461,16 +1569,18 @@ static void measurement_thread_fn(std::stop_token stoken, SwapchainState* st) {
             epoch = current_epoch;
             last_valid = false;
             immediate_run = 0;
+            reset_measurement_history(st);
         }
         if (!st->measuring.load(std::memory_order_acquire) || wait_id > latest || latest == 0) {
             st->submit_seq.wait(seq, std::memory_order_acquire);
             continue;
         }
-        // App-owned IDs need not be consecutive. Never wait for an ID that
-        // was not actually submitted successfully; skip backlog conservatively.
+        // IDs can be sparse. Only break cadence when an earlier successful
+        // submission, rather than just an unused ID, was skipped.
         if (wait_id != latest) {
+            const uint64_t previous = st->previous_present_id.load(std::memory_order_relaxed);
+            if (last_completed_id != previous) last_valid = false;
             wait_id = latest;
-            last_valid = false;
         }
 
         const int64_t t0 = now_ns();
@@ -1502,6 +1612,7 @@ static void measurement_thread_fn(std::stop_token stoken, SwapchainState* st) {
             ++wait_id;
             continue;
         }
+        last_completed_id = wait_id;
         const int64_t tnow = now_ns();
         // [V3-3] Non-blocking return = this id flipped before we waited, its
         // real flip time is unknown. One of them: MAILBOX replaced the image
@@ -1517,12 +1628,23 @@ static void measurement_thread_fn(std::stop_token stoken, SwapchainState* st) {
         st->last_flip_ns.store(tnow, std::memory_order_relaxed);
         csv_open_lazy(st);   // [V3-12] after the old swapchain is gone
 
-        if (last_valid) process_interval(st, tnow, tnow - last_display_ns);
+        if (last_valid) process_interval(st, tnow, tnow - last_display_ns, tnow);
 
         last_display_ns = tnow;
         last_valid      = true;
         wait_id++;
     }
+
+}
+
+// The state outlives the worker. Teardown joins before releasing the swapchain.
+static void measurement_thread_fn(std::stop_token stop, SwapchainState* st) {
+    apply_thread_policies();
+    if (g_config.stats)
+        st->stat_ring = std::make_unique_for_overwrite<int64_t[]>(FlmConst::STAT_RING);
+    st->stat_last_ns = now_ns();
+    if (st->display_timing) measure_display_timing(stop, st);
+    if (!stop.stop_requested() && st->disp->has_present_wait) measure_present_wait(stop, st);
 
     st->csv_close();   // [V3-12] flush + close + registry release on the owner thread
     FLM_LOG(LogLevel::DEBUG, "Measurement thread stopped");
@@ -1566,6 +1688,9 @@ VK_LAYER_EXPORT VkResult VKAPI_CALL FLM_vkCreateInstance(
     if (!d.GetPhysicalDeviceFeatures2)
         d.GetPhysicalDeviceFeatures2 = (PFN_vkGetPhysicalDeviceFeatures2)gipa(*pInstance, "vkGetPhysicalDeviceFeatures2KHR");
 
+    d.EnumerateDeviceExtensionProperties = (PFN_vkEnumerateDeviceExtensionProperties)
+        gipa(*pInstance, "vkEnumerateDeviceExtensionProperties");
+
     std::unique_lock lk(g_inst_lock);
     g_inst_map[*pInstance]                       = d;
     g_instkey_map[dispatch_key((void*)*pInstance)] = *pInstance;  // [item 2]
@@ -1585,18 +1710,32 @@ VK_LAYER_EXPORT void VKAPI_CALL FLM_vkDestroyInstance(
     if (d.DestroyInstance) d.DestroyInstance(instance, pAllocator);
 }
 
-// [item 2] Does the driver actually support presentId + presentWait features?
-static bool query_present_features(VkPhysicalDevice gpu) {
+static InstanceDispatch instance_dispatch_for(VkPhysicalDevice gpu) {
     InstanceDispatch inst{};
-    {
-        std::shared_lock lk(g_inst_lock);
-        auto kit = g_instkey_map.find(dispatch_key((void*)gpu));
-        if (kit != g_instkey_map.end()) {
-            auto it = g_inst_map.find(kit->second);
-            if (it != g_inst_map.end()) inst = it->second;
-        }
+    std::shared_lock lk(g_inst_lock);
+    auto kit = g_instkey_map.find(dispatch_key((void*)gpu));
+    if (kit != g_instkey_map.end()) {
+        auto it = g_inst_map.find(kit->second);
+        if (it != g_inst_map.end()) inst = it->second;
     }
-    if (!inst.GetPhysicalDeviceFeatures2) return false; // can't query → safe side
+    return inst;
+}
+
+static bool supports_display_timing(VkPhysicalDevice gpu, const InstanceDispatch& inst) {
+    const auto enumerate = inst.EnumerateDeviceExtensionProperties;
+    if (!enumerate) return false;
+    uint32_t count = 0;
+    if (enumerate(gpu, nullptr, &count, nullptr) != VK_SUCCESS || count == 0) return false;
+    std::vector<VkExtensionProperties> extensions(count);
+    const auto result = enumerate(gpu, nullptr, &count, extensions.data());
+    if (result != VK_SUCCESS && result != VK_INCOMPLETE) return false;
+    return std::any_of(extensions.begin(), extensions.begin() + count, [](const auto& extension) {
+        return !strcmp(extension.extensionName, VK_GOOGLE_DISPLAY_TIMING_EXTENSION_NAME);
+    });
+}
+
+static bool query_present_features(VkPhysicalDevice gpu, const InstanceDispatch& inst) {
+    if (!inst.GetPhysicalDeviceFeatures2) return false;
 
     VkPhysicalDevicePresentIdFeaturesKHR   id_f{
         VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_FEATURES_KHR, nullptr, VK_FALSE};
@@ -1626,27 +1765,27 @@ VK_LAYER_EXPORT VkResult VKAPI_CALL FLM_vkCreateDevice(
     // crashes).
     VkLayerDeviceLink* next_link = chain->u.pLayerInfo;
 
-    // App's extension list
-    std::vector<const char*> exts(pCreateInfo->ppEnabledExtensionNames,
-                                  pCreateInfo->ppEnabledExtensionNames +
-                                  pCreateInfo->enabledExtensionCount);
-    bool app_has_id = false, app_has_wait = false;
-    for (auto& e : exts) {
-        if (!strcmp(e, VK_KHR_PRESENT_ID_EXTENSION_NAME))   app_has_id   = true;
-        if (!strcmp(e, VK_KHR_PRESENT_WAIT_EXTENSION_NAME)) app_has_wait = true;
-    }
+    const auto fn = (PFN_vkCreateDevice)gipa(VK_NULL_HANDLE, "vkCreateDevice");
+    if (!fn) return VK_ERROR_INITIALIZATION_FAILED;
 
-    // [item 2] Inject presentWait only when the driver genuinely supports it.
-    bool want_inject = query_present_features(gpu);
-    if (!want_inject)
-        FLM_LOG(LogLevel::INFO, "presentId/Wait not supported; PACER disabled (LIMITER still available)");
-
-    bool injected = false;
-    if (want_inject) {
-        if (!app_has_id)   exts.push_back(VK_KHR_PRESENT_ID_EXTENSION_NAME);
-        if (!app_has_wait) exts.push_back(VK_KHR_PRESENT_WAIT_EXTENSION_NAME);
-        injected = true;
+    std::vector<const char*> exts;
+    if (pCreateInfo->enabledExtensionCount > 0) {
+        exts.assign(pCreateInfo->ppEnabledExtensionNames, pCreateInfo->ppEnabledExtensionNames +
+                    pCreateInfo->enabledExtensionCount);
     }
+    const auto enabled = [&exts](const char* name) {
+        return std::any_of(exts.begin(), exts.end(),
+                           [name](const char* extension) { return !strcmp(extension, name); });
+    };
+    const bool app_has_id = enabled(VK_KHR_PRESENT_ID_EXTENSION_NAME);
+    const bool app_has_wait = enabled(VK_KHR_PRESENT_WAIT_EXTENSION_NAME);
+    const bool app_uses_swapchain = enabled(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
+    const auto inst = instance_dispatch_for(gpu);
+
+    // GOOGLE timing records are consumed by a query. Collect only from a
+    // private stream on devices where the application did not enable it.
+    const bool want_timing = app_uses_swapchain && !enabled(VK_GOOGLE_DISPLAY_TIMING_EXTENSION_NAME) &&
+        !enabled("VK_EXT_present_timing") && supports_display_timing(gpu, inst);
 
     // [FIX-14] Don't re-inject feature structs already present in pNext.
     // [V3-19] Also capture the VALUES the app set: a struct present with
@@ -1665,29 +1804,57 @@ VK_LAYER_EXPORT VkResult VKAPI_CALL FLM_vkCreateDevice(
         }
     }
 
+    const bool want_inject = app_uses_swapchain &&
+        (!chain_id_feat || app_id_on) && (!chain_wait_feat || app_wait_on) &&
+        query_present_features(gpu, inst);
+    if (want_inject) {
+        if (!app_has_id) exts.push_back(VK_KHR_PRESENT_ID_EXTENSION_NAME);
+        if (!app_has_wait) exts.push_back(VK_KHR_PRESENT_WAIT_EXTENSION_NAME);
+    }
+
     VkPhysicalDevicePresentIdFeaturesKHR   id_feat{
         VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_FEATURES_KHR, nullptr, VK_TRUE};
     VkPhysicalDevicePresentWaitFeaturesKHR wait_feat{
         VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_WAIT_FEATURES_KHR, nullptr, VK_TRUE};
 
     VkDeviceCreateInfo ci = *pCreateInfo;
-    ci.ppEnabledExtensionNames = exts.data();
-    ci.enabledExtensionCount   = (uint32_t)exts.size();
     const void* tail = ci.pNext;
     if (want_inject && !chain_wait_feat) { wait_feat.pNext = (void*)tail; tail = &wait_feat; }
     if (want_inject && !chain_id_feat)   { id_feat.pNext   = (void*)tail; tail = &id_feat; }
     ci.pNext = tail;
 
-    auto fn = (PFN_vkCreateDevice)gipa(VK_NULL_HANDLE, "vkCreateDevice");
-    if (!fn) return VK_ERROR_INITIALIZATION_FAILED;
-
-    VkResult res = fn(gpu, &ci, pAllocator, pDevice);
-    bool created_with_wait = injected && (res == VK_SUCCESS);
-    if (res != VK_SUCCESS && injected) {
-        FLM_LOG(LogLevel::WARN, "CreateDevice with presentWait failed (%d), falling back", (int)res);
-        chain->u.pLayerInfo = next_link;               // [FIX-13] restore
-        res = fn(gpu, pCreateInfo, pAllocator, pDevice);
-        created_with_wait = false;
+    const bool changed_wait = want_inject && (!app_has_id || !app_has_wait ||
+                                               !chain_id_feat || !chain_wait_feat);
+    const auto retryable = [](VkResult result) {
+        return result == VK_ERROR_EXTENSION_NOT_PRESENT || result == VK_ERROR_FEATURE_NOT_PRESENT ||
+               result == VK_ERROR_INITIALIZATION_FAILED;
+    };
+    VkResult res = VK_ERROR_EXTENSION_NOT_PRESENT;
+    bool created_with_display_timing = false;
+    bool created_with_wait = false;
+    if (want_timing) {
+        exts.push_back(VK_GOOGLE_DISPLAY_TIMING_EXTENSION_NAME);
+        ci.ppEnabledExtensionNames = exts.data();
+        ci.enabledExtensionCount = (uint32_t)exts.size();
+        res = fn(gpu, &ci, pAllocator, pDevice);
+        created_with_display_timing = res == VK_SUCCESS;
+        created_with_wait = created_with_display_timing && changed_wait;
+        exts.pop_back();
+        if (!created_with_display_timing) {
+            if (!retryable(res)) return res;
+            chain->u.pLayerInfo = next_link;
+        }
+    }
+    if (!created_with_display_timing) {
+        ci.ppEnabledExtensionNames = exts.data();
+        ci.enabledExtensionCount = (uint32_t)exts.size();
+        res = fn(gpu, changed_wait ? &ci : pCreateInfo, pAllocator, pDevice);
+        created_with_wait = changed_wait && res == VK_SUCCESS;
+        if (changed_wait && retryable(res)) {
+            FLM_LOG(LogLevel::WARN, "CreateDevice with presentWait failed (%d), falling back", (int)res);
+            chain->u.pLayerInfo = next_link;
+            res = fn(gpu, pCreateInfo, pAllocator, pDevice);
+        }
     }
     if (res != VK_SUCCESS) return res;
 
@@ -1696,25 +1863,27 @@ VK_LAYER_EXPORT VkResult VKAPI_CALL FLM_vkCreateDevice(
     d.DestroyDevice       = (PFN_vkDestroyDevice)gdpa(*pDevice, "vkDestroyDevice");
     d.QueuePresentKHR     = (PFN_vkQueuePresentKHR)gdpa(*pDevice, "vkQueuePresentKHR");
     d.WaitForPresentKHR   = (PFN_vkWaitForPresentKHR)gdpa(*pDevice, "vkWaitForPresentKHR");
+    if (created_with_display_timing) {
+        d.GetPastPresentationTiming = (PFN_vkGetPastPresentationTimingGOOGLE)
+            gdpa(*pDevice, "vkGetPastPresentationTimingGOOGLE");
+    }
     d.CreateSwapchainKHR  = (PFN_vkCreateSwapchainKHR)gdpa(*pDevice, "vkCreateSwapchainKHR");
     d.DestroySwapchainKHR = (PFN_vkDestroySwapchainKHR)gdpa(*pDevice, "vkDestroySwapchainKHR");
     d.GetDeviceQueue      = (PFN_vkGetDeviceQueue)gdpa(*pDevice, "vkGetDeviceQueue");
     d.GetDeviceQueue2     = (PFN_vkGetDeviceQueue2)gdpa(*pDevice, "vkGetDeviceQueue2");
 
-    // [item 1] Only use presentWait when it was safely enabled.
-    // On the fallback path the extension was NOT enabled; WaitForPresentKHR
-    // may be non-null but calling it is UB. created_with_wait guarantees this;
-    // also safe if the app itself enabled both.
-    // [V3-19] Effective feature state: the app's own value if it supplied the
-    // struct, otherwise ours (TRUE only if our injected create succeeded).
+    // A non-null dispatch pointer does not prove the extensions and features
+    // were enabled. Respect explicitly supplied app feature values.
     const bool id_on   = chain_id_feat   ? app_id_on   : created_with_wait;
     const bool wait_on = chain_wait_feat ? app_wait_on : created_with_wait;
     const bool ext_ok  = created_with_wait || (app_has_id && app_has_wait);
-    bool safe_wait = ext_ok && id_on && wait_on;
-    if (ext_ok && !safe_wait)
-        FLM_LOG(LogLevel::INFO, "presentId/presentWait feature is off in the application's "
-                "device features; PACER disabled (LIMITER still available)");
-    d.has_present_wait = (d.WaitForPresentKHR != nullptr) && safe_wait;
+    d.has_present_wait = d.WaitForPresentKHR && ext_ok && id_on && wait_on;
+    d.app_owns_present_ids = app_has_id && app_id_on;
+    if (app_uses_swapchain) {
+        FLM_LOG(LogLevel::INFO, "Measurement backend: %s",
+                d.GetPastPresentationTiming ? "VK_GOOGLE_display_timing" :
+                d.has_present_wait ? "VK_KHR_present_wait" : "none (limiter available)");
+    }
 
     std::unique_lock lk(g_dev_lock);
     g_dev_map[*pDevice] = d;
@@ -1804,18 +1973,12 @@ VK_LAYER_EXPORT VkResult VKAPI_CALL FLM_vkCreateSwapchainKHR(
     st->width = width;
     st->height = height;
     st->pace_allowed = width >= FlmConst::MIN_SC_WIDTH && height >= FlmConst::MIN_SC_HEIGHT;
-    st->is_fifo      = (pCreateInfo->presentMode == VK_PRESENT_MODE_FIFO_KHR ||
-                        pCreateInfo->presentMode == VK_PRESENT_MODE_FIFO_RELAXED_KHR
-#ifdef VK_KHR_present_mode_fifo_latest_ready
-                        || pCreateInfo->presentMode == VK_PRESENT_MODE_FIFO_LATEST_READY_KHR
-#elif defined(VK_EXT_present_mode_fifo_latest_ready)
-                        || pCreateInfo->presentMode == VK_PRESENT_MODE_FIFO_LATEST_READY_EXT
-#endif
-                        );
+    st->present_mode.store(pCreateInfo->presentMode, std::memory_order_relaxed);
 
     if (!st->pace_allowed) {
         FLM_LOG(LogLevel::DEBUG, "Small swapchain %ux%u — pacing skipped", width, height);
-    } else if (disp->has_present_wait) {
+    } else if (disp->GetPastPresentationTiming || disp->has_present_wait) {
+        if (disp->GetPastPresentationTiming) st->display_timing = std::make_unique<DisplayTiming>();
         st->measure_thread = std::jthread(measurement_thread_fn, st.get());
     }
 
@@ -2029,7 +2192,7 @@ static void apply_gate(SwapchainState* st, const PacingConfig& config, bool has_
     }
     st->limiter_next_ns = 0;
     if (!has_wait || !config.floor_enabled() ||
-        (st->is_fifo && config.mode != PaceMode::PRESENT &&
+        (st->is_fifo() && config.mode != PaceMode::PRESENT &&
          !st->fifo_vrr.load(std::memory_order_relaxed))) {
         st->last_present_ns = 0;
         return;
@@ -2074,6 +2237,58 @@ static bool find_queue(VkQueue queue, QueueData& out) {
     return true;
 }
 
+static void invalidate_measurement(SwapchainState* st) {
+    st->measurement_epoch.fetch_add(1, std::memory_order_release);
+    st->reanchor_req.store(true, std::memory_order_release);
+    st->last_flip_ns.store(0, std::memory_order_relaxed);
+    st->detect_ready.store(false, std::memory_order_relaxed);
+    st->fifo_vrr.store(false, std::memory_order_relaxed);
+    if (st->uses_display_timing()) {
+        st->display_timing->recent_ids = 0;
+        st->display_timing->no_records_since_ns = 0;
+        st->display_timing->missed_queries = 0;
+    }
+}
+
+static bool collect_display_timing(SwapchainState* st, bool can_fallback) {
+    DisplayTiming& timing = *st->display_timing;
+    VkPastPresentationTimingGOOGLE results[DisplayTiming::batch_size];
+    uint32_t count = DisplayTiming::batch_size;
+    const VkResult result = st->disp->GetPastPresentationTiming(st->device, st->swapchain,
+                                                                &count, results);
+    DisplayTiming::Batch batch;
+    if (result == VK_SUCCESS || result == VK_INCOMPLETE) {
+        for (uint32_t i = 0; i < std::min(count, DisplayTiming::batch_size); ++i) {
+            const auto& record = results[i];
+            // Distance is modulo 2^32. The sequence skips the reserved zero.
+            const uint32_t distance = timing.next_id - record.presentID -
+                (record.presentID > timing.next_id ? 1u : 0u);
+            if (record.presentID != 0 && distance > 0 && distance <= timing.recent_ids &&
+                record.actualPresentTime > 0 && record.actualPresentTime <= INT64_MAX)
+                batch.timestamps[batch.count++] = (int64_t)record.actualPresentTime;
+        }
+    }
+    // Require both elapsed time and repeated empty queries. A single empty
+    // query after alt-tab or a paused game should not switch backends.
+    if (batch.count > 0) {
+        timing.no_records_since_ns = 0;
+        timing.missed_queries = 0;
+    } else if (can_fallback) {
+        const int64_t t = now_ns();
+        if (timing.missed_queries == 0) timing.no_records_since_ns = t;
+        if (timing.missed_queries < FlmConst::WARMUP_FRAMES) ++timing.missed_queries;
+        if (timing.missed_queries == FlmConst::WARMUP_FRAMES &&
+            t - timing.no_records_since_ns >= DisplayTiming::fallback_ns) {
+            invalidate_measurement(st);
+            timing.use_present_wait.store(true, std::memory_order_release);
+            FLM_LOG(LogLevel::INFO, "No display timestamps; switching swapchain to VK_KHR_present_wait");
+            return true;
+        }
+    }
+    batch.epoch = st->measurement_epoch.load(std::memory_order_relaxed);
+    return batch.count > 0 && timing.push(batch);
+}
+
 extern "C++" {
 template<bool SingleSwapchain = false>
 static VkResult present_swapchains(VkQueue queue, const VkPresentInfoKHR* pPresentInfo,
@@ -2081,29 +2296,25 @@ static VkResult present_swapchains(VkQueue queue, const VkPresentInfoKHR* pPrese
 {
     const uint32_t sc_count = SingleSwapchain ? 1 : pPresentInfo->swapchainCount;
     const bool has_wait = qdata.disp->has_present_wait;
+    const bool has_timing = qdata.disp->GetPastPresentationTiming != nullptr;
     const auto config = pacing_config();
-    const bool capture = has_wait && (config.floor_enabled() || g_config.telemetry_enabled());
+    const bool can_measure = has_wait || has_timing;
+    const bool capture = can_measure && (config.floor_enabled() || g_config.telemetry_enabled());
 
-    // App's own VkPresentIdKHR (DXVK / vkd3d-proton pass one when they use
-    // presentWait themselves) — track it instead of injecting ours.
-    const VkPresentIdKHR* app_pid = nullptr;
-    for (auto* p = has_wait ? (const VkBaseInStructure*)pPresentInfo->pNext : nullptr; p; p = p->pNext)
-        if (p->sType == VK_STRUCTURE_TYPE_PRESENT_ID_KHR) { app_pid = (const VkPresentIdKHR*)p; break; }
-
-    uint64_t ids_stack[FlmConst::STACK_PRESENT_IDS];
-    std::vector<uint64_t> ids_heap;
-    uint64_t* present_ids = nullptr;
-    if (capture && !app_pid) {
-        if (sc_count > FlmConst::STACK_PRESENT_IDS) {
-            ids_heap.resize(sc_count, 0);
-            present_ids = ids_heap.data();
-        } else {
-            std::fill_n(ids_stack, sc_count, 0ULL);
-            present_ids = ids_stack;
-        }
+    const VkPresentIdKHR* app_ids = nullptr;
+    const VkSwapchainPresentModeInfoEXT* present_modes = nullptr;
+    for (auto* p = can_measure ? (const VkBaseInStructure*)pPresentInfo->pNext : nullptr;
+         p; p = p->pNext) {
+        if (p->sType == VK_STRUCTURE_TYPE_PRESENT_ID_KHR)
+            app_ids = (const VkPresentIdKHR*)p;
+        if (p->sType == VK_STRUCTURE_TYPE_SWAPCHAIN_PRESENT_MODE_INFO_EXT)
+            present_modes = (const VkSwapchainPresentModeInfoEXT*)p;
     }
 
-    bool any_id = false;
+    bool attach_ids = false;
+    bool attach_times = false;
+    bool needs_ids = false;
+    bool needs_times = false;
     uint32_t primary = sc_count;
     uint64_t area = 0;
     for (uint32_t i = 0; i < sc_count; ++i) {
@@ -2111,62 +2322,80 @@ static VkResult present_swapchains(VkQueue queue, const VkPresentInfoKHR* pPrese
         if (!st || !st->pace_allowed || st->device != qdata.device) continue;
         const uint64_t size = uint64_t(st->width) * st->height;
         if (size > area) { area = size; primary = i; }
+        if (capture && !st->retired) {
+            if (st->uses_display_timing()) needs_times = true;
+            else if (!app_ids && !qdata.disp->app_owns_present_ids) needs_ids = true;
+        }
         states[i] = std::move(st);
     }
+
+    uint64_t ids_stack[FlmConst::STACK_PRESENT_IDS];
+    VkPresentTimeGOOGLE times_stack[FlmConst::STACK_PRESENT_IDS];
+    std::vector<uint64_t> ids_heap;
+    std::vector<VkPresentTimeGOOGLE> times_heap;
+    uint64_t* ids = nullptr;
+    VkPresentTimeGOOGLE* times = nullptr;
+    if (needs_times) {
+        if (sc_count > FlmConst::STACK_PRESENT_IDS) {
+            times_heap.resize(sc_count);
+            times = times_heap.data();
+        } else {
+            std::fill_n(times_stack, sc_count, VkPresentTimeGOOGLE{});
+            times = times_stack;
+        }
+    }
+    if (needs_ids) {
+        if (sc_count > FlmConst::STACK_PRESENT_IDS) {
+            ids_heap.resize(sc_count);
+            ids = ids_heap.data();
+        } else {
+            std::fill_n(ids_stack, sc_count, 0ULL);
+            ids = ids_stack;
+        }
+    }
+
     for (uint32_t i = 0; i < sc_count; ++i) {
         const auto& st = states[i];
         if (!st) continue;
 
-        if (app_pid) {
-            // Monotonic: an app that resets/reuses ids must never move the
-            // expected id backwards (measurement would wait forever).
-            if (app_pid->pPresentIds && i < app_pid->swapchainCount) {
-                const uint64_t id = app_pid->pPresentIds[i];
-                if (id) {
-                    const uint64_t want = id + 1;
-                    uint64_t cur = st->next_present_id.load(std::memory_order_relaxed);
-                    while (want > cur &&
-                           !st->next_present_id.compare_exchange_weak(
-                               cur, want, std::memory_order_relaxed)) {}
-                }
-            }
-        }
-
         const bool measure = capture && !st->retired;
-        if (st->measuring.load(std::memory_order_relaxed) != measure) {
-            // Measurements and the period estimator must start from fresh flips
-            // after an unmeasured region.
-            st->measurement_epoch.fetch_add(1, std::memory_order_release);
-            st->reanchor_req.store(true, std::memory_order_release);
-            st->last_flip_ns.store(0, std::memory_order_relaxed);
-            st->detect_ready.store(false, std::memory_order_relaxed);
+        const bool mode_changed = present_modes && present_modes->pPresentModes &&
+            i < present_modes->swapchainCount &&
+            present_modes->pPresentModes[i] != st->present_mode.load(std::memory_order_relaxed);
+        if (mode_changed || st->measuring.load(std::memory_order_relaxed) != measure) {
+            invalidate_measurement(st.get());
+            st->last_present_ns = 0;
             st->measuring.store(measure, std::memory_order_release);
         }
 
-        // Single gate, largest eligible swapchain only.
         if (i == primary) {
             const int fc = st->frame_count.load(std::memory_order_relaxed);
-            if (fc >= FlmConst::WARMUP_FRAMES) apply_gate(st.get(), config, has_wait && !st->retired);
+            if (fc >= FlmConst::WARMUP_FRAMES)
+                apply_gate(st.get(), config, can_measure && !st->retired && !mode_changed);
         }
 
-        if (present_ids && measure) {
-            present_ids[i] = st->next_present_id.fetch_add(1, std::memory_order_relaxed);
-            any_id = true;
+        if (measure && st->uses_display_timing()) {
+            auto& timing = *st->display_timing;
+            times[i].presentID = timing.next_id++;
+            if (timing.next_id == 0) timing.next_id = 1;
+            if (timing.recent_ids < DisplayTiming::history_limit) ++timing.recent_ids;
+            attach_times = true;
+        } else if (measure && ids) {
+            ids[i] = st->next_present_id++;
+            attach_ids = true;
         }
-
     }
 
-    VkPresentIdKHR   present_id_info{};
+    VkPresentIdKHR present_id_info{VK_STRUCTURE_TYPE_PRESENT_ID_KHR, pPresentInfo->pNext,
+                                  sc_count, ids};
+    VkPresentTimesInfoGOOGLE present_times_info{VK_STRUCTURE_TYPE_PRESENT_TIMES_INFO_GOOGLE,
+        attach_ids ? (const void*)&present_id_info : pPresentInfo->pNext, sc_count, times};
     VkPresentInfoKHR modified;
     const VkPresentInfoKHR* downstream = pPresentInfo;
-    if (any_id) {
-        present_id_info.sType          = VK_STRUCTURE_TYPE_PRESENT_ID_KHR;
-        present_id_info.swapchainCount = sc_count;
-        present_id_info.pPresentIds    = present_ids;
-        present_id_info.pNext          = pPresentInfo->pNext;
-        modified                       = *pPresentInfo;
-        modified.pNext                 = &present_id_info;
-        downstream                     = &modified;
+    if (attach_ids || attach_times) {
+        modified = *pPresentInfo;
+        modified.pNext = attach_times ? (const void*)&present_times_info : &present_id_info;
+        downstream = &modified;
     }
     VkResult result = qdata.disp->QueuePresentKHR(queue, downstream);
     const bool per_results_valid = result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR ||
@@ -2177,28 +2406,36 @@ static VkResult present_swapchains(VkQueue queue, const VkPresentInfoKHR* pPrese
         const VkResult per = (pPresentInfo->pResults && per_results_valid)
             ? pPresentInfo->pResults[i] : result;
         if (per == VK_SUCCESS || per == VK_SUBOPTIMAL_KHR) {
+            if (present_modes && present_modes->pPresentModes && i < present_modes->swapchainCount)
+                st->present_mode.store(present_modes->pPresentModes[i], std::memory_order_relaxed);
             if (!g_config.csv_path.empty())
                 st->present_seq.fetch_add(1, std::memory_order_relaxed);
             if (i == primary) {
                 const int fc = st->frame_count.load(std::memory_order_relaxed);
                 if (fc < FlmConst::WARMUP_FRAMES) st->frame_count.store(fc + 1, std::memory_order_relaxed);
             }
-            if (capture && !st->retired) {
-                const uint64_t id = app_pid && app_pid->pPresentIds && i < app_pid->swapchainCount
-                    ? app_pid->pPresentIds[i] : (present_ids ? present_ids[i] : 0);
-                uint64_t current = st->submitted_present_id.load(std::memory_order_relaxed);
-                while (id > current && !st->submitted_present_id.compare_exchange_weak(
-                           current, id, std::memory_order_release, std::memory_order_relaxed)) {}
-                if (id <= current) continue;
+            if (!capture || st->retired) continue;
+            const uint64_t app_id = app_ids && app_ids->pPresentIds && i < app_ids->swapchainCount
+                ? app_ids->pPresentIds[i] : 0;
+            if (st->uses_display_timing()) {
+                const bool can_fallback = has_wait && (app_id != 0 || !qdata.disp->app_owns_present_ids);
+                if (collect_display_timing(st.get(), can_fallback)) {
+                    st->submit_seq.fetch_add(1, std::memory_order_release);
+                    st->submit_seq.notify_one();
+                }
+                continue;
             }
+            const uint64_t id = ids ? ids[i] : app_id;
+            const uint64_t last = st->submitted_present_id.load(std::memory_order_relaxed);
+            if (id <= last) continue;
+            st->previous_present_id.store(last, std::memory_order_relaxed);
+            st->submitted_present_id.store(id, std::memory_order_release);
         } else {
-            st->measurement_epoch.fetch_add(1, std::memory_order_release);
-            st->reanchor_req.store(true, std::memory_order_release);
-            st->last_flip_ns.store(0, std::memory_order_relaxed);
+            invalidate_measurement(st.get());
             st->limiter_next_ns = 0;
             st->last_present_ns = 0;
         }
-        if (capture && !st->retired) {
+        if (capture && !st->retired && !st->uses_display_timing()) {
             st->submit_seq.fetch_add(1, std::memory_order_release);
             st->submit_seq.notify_one();
         }
@@ -2324,7 +2561,7 @@ VK_LAYER_EXPORT VkResult VKAPI_CALL vkNegotiateLoaderLayerInterfaceVersion(
 //  ENABLE_LAYER_cpu_flip_meter=1   load the implicit layer
 //  FLM_MODE=auto|latency|present|cap|off   (default auto; hot-reloadable)
 //     auto    : FPS cap if FLM_TARGET_FPS>0, else floor pacer where it helps
-//               (presentWait + MAILBOX/IMMEDIATE, or FIFO with a VRR cadence)
+//               (timing backend + MAILBOX/IMMEDIATE, or FIFO with a VRR cadence)
 //     latency : like auto, looser floor + shorter hitch recovery
 //     present : like auto, but also paces FIFO swapchains classified fixed-rate
 //     cap     : limiter only (needs FLM_TARGET_FPS)   [alias: limiter]

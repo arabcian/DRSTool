@@ -43,6 +43,10 @@ jobs:
       - uses: actions/checkout@v4
       - name: Vulkan development headers
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends cmake g++ libvulkan-dev
+      - name: Mock Vulkan presentation timing
+        run: |
+          c++ -std=c++20 -pthread tests/native/flm_timing.cpp -o "${RUNNER_TEMP}/flm-timing-test"
+          "${RUNNER_TEMP}/flm-timing-test"
       - name: Sanitizer compile checks (does not assert GPU runtime correctness)
         run: bash scripts/test-flm-sanitizers.sh
 

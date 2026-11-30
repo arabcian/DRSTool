@@ -1275,7 +1275,7 @@
    "cat": "vk_flip_meter",
    "vtype": "enum",
    "default": "auto",
-   "desc": "v3.0: the layer configures itself — frame-generation multiplier, floor ratio, spin margin, hitch handling and FIFO fixed-refresh/VRR detection are all automatic. auto: FPS cap if FLM_TARGET_FPS>0, otherwise the floor pacer wherever it can help (presentWait + MAILBOX/IMMEDIATE, or FIFO whose measured cadence is VRR). latency: like auto with a looser floor and faster hitch recovery. present: like auto, but also paces FIFO swapchains judged fixed-refresh. cap: limiter only (needs FLM_TARGET_FPS). off: layer loaded but inactive (A/B baseline). The legacy FLM_PROFILE=vrr|mfg|latency|cap|off and FLM_MODE=limiter are still accepted as aliases. Hot-reloadable. Syntax: FLM_MODE=latency %command%",
+   "desc": "v3.0: the layer configures itself — frame-generation multiplier, floor ratio, spin margin, hitch handling and FIFO fixed-refresh/VRR detection are all automatic. auto: FPS cap if FLM_TARGET_FPS>0, otherwise the floor pacer wherever it can help (presentation timing + MAILBOX/IMMEDIATE, or FIFO whose measured cadence is VRR). latency: like auto with a looser floor and faster hitch recovery. present: like auto, but also paces FIFO swapchains judged fixed-refresh. cap: limiter only (needs FLM_TARGET_FPS). off: layer loaded but inactive (A/B baseline). The legacy FLM_PROFILE=vrr|mfg|latency|cap|off and FLM_MODE=limiter are still accepted as aliases. Hot-reloadable. Syntax: FLM_MODE=latency %command%",
    "options": [
     "auto",
     "latency",
@@ -1289,7 +1289,7 @@
    "cat": "vk_flip_meter",
    "vtype": "int",
    "default": "0",
-   "desc": ">0 = FPS cap (absolute-timeline limiter, no presentWait needed, works on every driver). 0 = natural cadence: the floor pacer smooths delivery without capping. Hot-reloadable. Syntax: FLM_TARGET_FPS=120 %command%",
+   "desc": ">0 = FPS cap (absolute-timeline limiter, no measurement backend needed, works on every driver). 0 = natural cadence: the floor pacer smooths delivery without capping. Hot-reloadable. Syntax: FLM_TARGET_FPS=120 %command%",
    "placeholder": "e.g. 120"
   },
   {

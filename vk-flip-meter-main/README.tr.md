@@ -20,14 +20,15 @@ ENABLE_LAYER_cpu_flip_meter=1 %command%
 
 | Durum | FLM'nin yaptığı |
 |---|---|
-| `FLM_TARGET_FPS` > 0 | **Limiter**: mutlak zaman çizelgeli FPS sınırı. presentWait gerekmez. |
+| `FLM_TARGET_FPS` > 0 | **Limiter**: mutlak zaman çizelgeli FPS sınırı. Ölçüm altyapısı olmadan da çalışır. |
 | VRR, MAILBOX/IMMEDIATE | **Floor pacer**: üretilmiş/erken kareleri bir öncekinden asgari aralık geçene kadar tutar; gerçek kareler ve VRR hız değişimleri dokunulmadan geçer. |
 | FIFO (vsync açık) | Kadans ölçülür. Sürekli aralıklar = VRR → pacing yapılır. Tazeleme katlarına kilitli aralıklar = sabit tazeleme → dokunulmaz. |
 | Küçük swapchain'ler (<640×480) | Yok sayılır (launcher, overlay). |
 
 Otomatik belirlenenler: frame generation çarpanı (1–4x), floor oranı (çarpan
 başına kapalı döngü), uyku/spin marjı, hitch eşiği ve toparlanma süresi,
-FIFO'da sabit tazeleme / VRR ayrımı.
+FIFO'da sabit tazeleme / VRR ayrımı. Oyun Vulkan present mode’u
+çalışırken değiştirirse katman önceki kadans tahminini sıfırlar.
 
 ## Yapılandırma
 
@@ -72,8 +73,12 @@ Başlangıç ayarları oyunu yeniden başlattığınızda devreye girer.
 Yapılandırma dosyasına `FLM_STATS=1` ve isteğe bağlı olarak
 `FLM_LOG_FILE=/tmp/flm.log` yazıp oyunu başlatın. `STATS` satırı tahmini MFG
 çarpanını, etkin taban oranını ve FIFO kararını gösterir. Taban oranı sıfırsa
-o swapchain’de floor pacer devre dışıdır. `VK_KHR_present_wait` desteği
-olmayan sürücüler FPS sınırını kullanabilir.
+o swapchain’de floor pacer devre dışıdır. `Measurement backend` günlük
+satırı ölçüm kaynağını gösterir. FLM, zamanlama kayıtlarını kendisi
+yönetebildiğinde `VK_GOOGLE_display_timing` üzerinden sürücünün sunum zaman
+damgalarını kullanır. Bu kayıtlar alınamazsa ve `VK_KHR_present_wait`
+kullanılabiliyorsa sunum zamanı beklemenin tamamlanmasından tahmin edilir.
+FPS sınırı her iki ölçüm yolu olmadan da çalışır.
 
 A/B karşılaştırması için `FLM_CSV` yolları farklı iki dosya kullanın. Referans
 dosyasına `FLM_MODE=off` yazın ve iki koşuda da aynı sahneyi ölçün. Shader

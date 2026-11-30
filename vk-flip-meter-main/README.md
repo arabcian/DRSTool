@@ -19,14 +19,15 @@ ENABLE_LAYER_cpu_flip_meter=1 %command%
 
 | Situation | What FLM does |
 |---|---|
-| `FLM_TARGET_FPS` > 0 | **Limiter**: absolute-timeline FPS cap. Needs no presentWait. |
+| `FLM_TARGET_FPS` > 0 | **Limiter**: absolute-timeline FPS cap. Works without a measurement backend. |
 | VRR, MAILBOX/IMMEDIATE | **Floor pacer**: generated/runt frames are held until a minimum spacing after the previous one; real frames and VRR rate changes pass untouched. |
 | FIFO (vsync on) | Cadence is measured. Continuous intervals = VRR → paced. Intervals locked to refresh multiples = fixed refresh → left alone. |
 | Tiny swapchains (<640×480) | Ignored (launchers, overlays). |
 
 Detected automatically: the frame-generation multiplier (1–4x), the floor
 ratio (closed loop, per multiplier), the sleep/spin margin, hitch threshold
-and recovery, fixed-refresh vs VRR on FIFO.
+and recovery, fixed-refresh vs VRR on FIFO. A live Vulkan present-mode
+change clears the previous cadence estimate so the new mode can be measured.
 
 ## Configuration
 
@@ -70,8 +71,12 @@ Startup keys apply when the game starts again.
 Put `FLM_STATS=1` and optionally `FLM_LOG_FILE=/tmp/flm.log` in the config
 file and launch the game. The `STATS` line shows the estimated MFG multiplier,
 effective floor ratio and FIFO verdict. A floor ratio of zero indicates that
-the floor pacer is inactive for the swapchain. Drivers without
-`VK_KHR_present_wait` can still use the FPS limiter.
+the floor pacer is inactive for the swapchain. The `Measurement backend`
+log line identifies the source. FLM prefers driver display timestamps from
+`VK_GOOGLE_display_timing` when FLM owns the timing stream. It can fall back
+to `VK_KHR_present_wait` when timing is unavailable. This fallback estimates
+presentation time from completion of the wait. The FPS limiter works without
+either backend.
 
 For A/B comparisons, use two config files with different `FLM_CSV` paths.
 Set `FLM_MODE=off` in the baseline file and use the same scene in both runs.
