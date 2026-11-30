@@ -10,7 +10,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from drstool_core import game_info, game_scan, launcher_paths
+from drstool_core import diagnostics, game_info, game_scan, launcher_paths
 
 
 class LauncherManifestCacheTests(unittest.TestCase):
@@ -47,6 +47,25 @@ class LauncherManifestCacheTests(unittest.TestCase):
                 config.write_text(original.replace("First", "Other"))
                 self.assertEqual(game_scan.scan_lutris()[0].folders, [base / "Other"])
                 self.assertEqual(parse.call_count, 2)
+
+
+class TransactionDiagnosticsTests(unittest.TestCase):
+    def test_only_newest_regular_journals_are_parsed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp)
+            game = data / "drstool" / "dll-backups" / "game"
+            for i in range(6):
+                journal = game / str(i) / "manifest.json"
+                journal.parent.mkdir(parents=True)
+                journal.write_text('{"state":"committed","entries":[{}]}')
+                os.utime(journal, (100 + i, 100 + i))
+            (game / "5" / "prefix-link.json").symlink_to(game / "0" / "manifest.json")
+            (game / "5" / "transaction.json").write_text("invalid json")
+            with mock.patch.object(diagnostics, "_manifest", wraps=diagnostics._manifest) as parse:
+                rows = diagnostics.transaction_status(data, max_entries=2)
+            self.assertEqual(parse.call_count, 2)
+            self.assertEqual([row["state"] for row in rows], ["unreadable", "committed"])
+            self.assertEqual([row["file_count"] for row in rows], [0, 1])
 
 
 class GameFileInventoryCacheTests(unittest.TestCase):

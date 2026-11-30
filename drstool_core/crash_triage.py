@@ -97,18 +97,24 @@ def triage(lines: Iterable[str], *,
                 if m:
                     fp[key] = m.group(1)
         if rule:
-            f = found.setdefault(rule["id"], {k: rule[k] for k in ("id", "kind", "title", "hint", "suspects")}
-                                 | {"count": 0, "first_line": n, "sample": line.strip()[:300]})
-            f["count"] += 1
-            x = parse_xid(line) if rule["id"].startswith("xid") else None
-            if x and x not in xids:
-                xids.append(x)
-            if rule["kind"] == "fatal" and not context:
-                context = list(recent) + [(n, line.strip()[:300])]
+            rule_id = rule["id"]
+            finding = found.get(rule_id)
+            if finding is None:
+                finding = {k: rule[k] for k in ("id", "kind", "title", "hint", "suspects")}
+                finding.update(count=0, first_line=n, sample=line.strip()[:300])
+                found[rule_id] = finding
+            finding["count"] += 1
+            if rule_id.startswith("xid"):
+                x = parse_xid(line)
+                if x and x not in xids:
+                    xids.append(x)
             if rule["kind"] == "noise":
                 continue
-        if line.strip():
-            recent.append((n, line.strip()[:300]))
+        stripped = line.strip()
+        if rule and rule["kind"] == "fatal" and not context:
+            context = list(recent) + [(n, stripped[:300])]
+        if stripped:
+            recent.append((n, stripped[:300]))
     first, last = _ts(first), _ts(last)
     if first and last:
         fp["duration_s"] = str(int((last - first).total_seconds()))

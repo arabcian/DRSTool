@@ -4,6 +4,7 @@ Only counts/statuses are shown for profiles, transactions and game prefixes;
 paths, individual profile contents and executable launch flags are not exported.
 """
 from __future__ import annotations
+import heapq
 import importlib.util
 import json
 import os
@@ -11,8 +12,10 @@ import platform
 import hashlib
 from datetime import datetime, timezone
 import shutil
+import stat
 from pathlib import Path
 
+from .recovery_center import _manifest
 from .support_bundle import _redact_obj
 
 
@@ -26,18 +29,7 @@ def _safe_count(path: Path, suffix: str = '') -> int:
         return 0
 
 
-def transaction_status(data_home: Path, *, max_entries: int = 20, max_dirs: int = 2000) -> list[dict]:
-    """Read the newest transaction journals without revealing game paths.
-
-    Only the bounded application backup tree is traversed; symlinks are never
-    followed and raw journal content is not included in any report.
-    """
-    if max_entries <= 0 or max_dirs <= 0:
-        return []
-    root = data_home / 'drstool' / 'dll-backups'
-    if not root.is_dir() or root.is_symlink():
-        return []
-    records: list[tuple[float, dict]] = []
+def _journal_candidates(root: Path, max_dirs: int):
     visited = 0
     try:
         for game in root.iterdir():
@@ -52,38 +44,48 @@ def transaction_status(data_home: Path, *, max_entries: int = 20, max_dirs: int 
                 if not backup.is_dir() or backup.is_symlink():
                     continue
                 for manifest in backup.iterdir():
-                    if manifest.name != 'manifest.json' and not (
-                            manifest.name == 'transaction.json' or
-                            (manifest.name.startswith('prefix-') and manifest.name.endswith('.json'))):
-                        continue
-                    if not manifest.is_file() or manifest.is_symlink():
+                    if manifest.name not in ('manifest.json', 'transaction.json') and not (
+                            manifest.name.startswith('prefix-') and manifest.name.endswith('.json')):
                         continue
                     try:
-                        stat = manifest.stat()
-                        if stat.st_size > 1024 * 1024:
-                            raise ValueError('oversized transaction journal')
-                        with manifest.open(encoding='utf-8') as stream:
-                            data = json.load(stream)
-                        if not isinstance(data, dict):
-                            raise ValueError('not a transaction journal')
-                        state = str(data.get('state', 'unknown'))[:64]
-                        entries = data.get('entries')
-                        count = len(entries) if isinstance(entries, list) else 0
-                    except (OSError, ValueError, UnicodeError, TypeError):
-                        stat = manifest.stat()
-                        state, count = 'unreadable', 0
-                    identifier = hashlib.sha256(str(manifest.relative_to(root)).encode()).hexdigest()[:10]
-                    records.append((stat.st_mtime, {
-                        'id': identifier,
-                        'kind': 'prefix' if manifest.name.startswith('prefix-') else 'game-dll',
-                        'updated_utc': datetime.fromtimestamp(stat.st_mtime, timezone.utc).isoformat(),
-                        'state': state, 'file_count': count,
-                        'needs_attention': state in ('prepared', 'recovery-needed', 'unreadable'),
-                    }))
+                        info = manifest.lstat()
+                    except OSError:
+                        continue
+                    if stat.S_ISREG(info.st_mode):
+                        yield manifest, info
     except OSError:
         pass
-    records.sort(key=lambda record: record[0], reverse=True)
-    return [record for _, record in records[:max_entries]]
+
+
+def transaction_status(data_home: Path, *, max_entries: int = 20, max_dirs: int = 2000) -> list[dict]:
+    """Read the newest transaction journals without revealing game paths."""
+    if max_entries <= 0 or max_dirs <= 0:
+        return []
+    root = data_home / 'drstool' / 'dll-backups'
+    if not root.is_dir() or root.is_symlink():
+        return []
+    newest = heapq.nlargest(max_entries, _journal_candidates(root, max_dirs),
+                           key=lambda item: item[1].st_mtime)
+    records = []
+    for manifest, info in newest:
+        try:
+            if info.st_size > 1024 * 1024:
+                raise ValueError('oversized transaction journal')
+            data = _manifest(manifest, limit=1024 * 1024)
+            state = str(data.get('state', 'unknown'))[:64]
+            entries = data.get('entries')
+            count = len(entries) if isinstance(entries, list) else 0
+        except (OSError, ValueError, TypeError):
+            state, count = 'unreadable', 0
+        identifier = hashlib.sha256(str(manifest.relative_to(root)).encode()).hexdigest()[:10]
+        records.append({
+            'id': identifier,
+            'kind': 'prefix' if manifest.name.startswith('prefix-') else 'game-dll',
+            'updated_utc': datetime.fromtimestamp(info.st_mtime, timezone.utc).isoformat(),
+            'state': state, 'file_count': count,
+            'needs_attention': state in ('prepared', 'recovery-needed', 'unreadable'),
+        })
+    return records
 
 
 def gather(*, home: Path | None = None, env: dict | None = None, si=None) -> dict:
