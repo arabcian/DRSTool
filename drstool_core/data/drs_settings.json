@@ -1242,7 +1242,7 @@
   "type": "enum",
   "default": "0x0",
   "desc": "DLSS-SR Preset",
-  "detailed_desc": "Forces a specific DLSS Super Resolution neural network preset. Presets are purpose-built variants of the DLSS model that trade off temporal stability, sharpness, and ghosting differently:\n  A — Legacy default for Perf/Balanced/Quality. Good anti-ghosting for games missing motion vectors.\n  B — Legacy default for Ultra Performance mode.\n  C — Prefers current-frame data; less ghosting but less stable.\n  D — Favors temporal stability; was the modern default before E.\n  E — Current recommended default for Perf/Balanced/Quality (DLSS 3.7+). Better detail, sharpness, and reduced smearing vs D.\n  F — Current recommended default for Ultra Performance and DLAA (DLSS 3.7+).\n  'Latest' (0xFFFFFF) — always use the recommended preset for each mode.\nPresets K–O require DLSS 4.5+. When in doubt use 'Latest'.",
+  "detailed_desc": "Forces a specific DLSS Super Resolution neural network preset. Presets are purpose-built variants of the DLSS model that trade off temporal stability, sharpness, and ghosting differently:\n  A — Legacy default for Perf/Balanced/Quality. Good anti-ghosting for games missing motion vectors.\n  B — Legacy default for Ultra Performance mode.\n  C — Prefers current-frame data; less ghosting but less stable.\n  D — Favors temporal stability; was the modern default before E.\n  E — Current recommended default for Perf/Balanced/Quality (DLSS 3.7+). Better detail, sharpness, and reduced smearing vs D.\n  F — Current recommended default for Ultra Performance and DLAA (DLSS 3.7+).\n  'Latest' (0xFFFFFF) — always use the recommended preset for each mode.\nPresets K–O require DLSS 4.5+. When in doubt use 'Latest'.\nFor a game using DLSS Super Resolution, set DXVK_NVAPI_DRS_SETTINGS=0x10E41DF3=0x00FFFFFF to select Latest. The dedicated DXVK_NVAPI_DRS_ variable for this setting takes precedence if also set.",
   "values": [
    {
     "name": "Off",
@@ -1321,7 +1321,7 @@
   "type": "enum",
   "default": "0x0",
   "desc": "DLSS-RR Preset",
-  "detailed_desc": "Forces a specific neural network preset for DLSS Ray Reconstruction. Same preset alphabet as DLSS-SR (see DLSS-SR Preset). RR presets control how aggressively the denoiser reconstructs ray-traced detail — higher letter presets generally prioritize temporal stability and reduced flickering in complex RT lighting. Recommended: 'Latest' (0xFFFFFF) to always get NVIDIA's current best model for RR.",
+  "detailed_desc": "Forces a specific neural network preset for DLSS Ray Reconstruction. Same preset alphabet as DLSS-SR (see DLSS-SR Preset). RR presets control how aggressively the denoiser reconstructs ray-traced detail — higher letter presets generally prioritize temporal stability and reduced flickering in complex RT lighting. Recommended: 'Latest' (0xFFFFFF) to always get NVIDIA's current best model for RR.\nFor a game using DLSS Ray Reconstruction, set DXVK_NVAPI_DRS_SETTINGS=0x10E41DF7=0x00FFFFFF to select Latest. The dedicated DXVK_NVAPI_DRS_ variable for this setting takes precedence if also set.",
   "values": [
    {
     "name": "Off",

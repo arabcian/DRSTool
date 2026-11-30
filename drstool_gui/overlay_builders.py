@@ -86,11 +86,15 @@ MANGOHUD_OPTS: List[tuple] = [
     ("refresh_rate", "bool", "", "Info", "Display refresh rate"),
     ("hdr", "bool", "", "Info", "HDR state"),
     ("fsr", "bool", "", "Info", "FSR state (gamescope)"),
+    ("hide_fsr_sharpness", "bool", "", "Info", "Hide the sharpness value in the FSR indicator under gamescope"),
+    ("debug", "bool", "", "Performance", "Graph application frame times and latency under gamescope"),
     ("arch", "bool", "", "Info", "Process architecture"),
     ("time", "bool", "", "Info", "Clock"),
     ("time_format", "str", "%T", "Info", "strftime format of the clock"),
     ("version", "bool", "", "Info", "MangoHud version"),
     ("battery", "bool", "", "Info", "Battery status"),
+    ("battery_time", "bool", "", "Info", "Show remaining battery time with the battery indicator"),
+    ("device_battery", "str", "", "Info", "Show battery levels for selected peripherals, e.g. gamepad,mouse"),
     ("battery_watt", "bool", "", "Info", "Battery power draw"),
     ("engine_color", "color", "eb5b5b", "Info", "Engine colour (RRGGBB)"),
     ("wine_color", "color", "eb5b5b", "Info", "Wine colour (RRGGBB)"),
@@ -131,7 +135,7 @@ MANGOHUD_OPTS: List[tuple] = [
 # Options with their own position in MangoHud's HudElements::sort_elements.
 # Other switches, such as gpu_temp and frametime, configure an existing indicator.
 MANGOHUD_INDICATORS = frozenset({
-    "arch", "battery", "core_load", "cpu_stats", "display_server", "engine_version",
+    "arch", "battery", "core_load", "debug", "device_battery", "cpu_stats", "display_server", "engine_version",
     "exec_name", "fps", "fps_only", "frame_timing", "fsr", "gamemode", "gpu_name",
     "gpu_stats", "hdr", "io_read", "io_write", "present_mode", "procmem", "ram",
     "refresh_rate", "resolution", "show_fps_limit", "throttling_status", "time",

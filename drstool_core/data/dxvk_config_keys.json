@@ -952,5 +952,38 @@
    "False"
   ],
   "[dxvk-gplasync-lowlatency] Allocate only minImageCount swap chain images (double buffering) instead of minImageCount + 1: up to about one frame less latency."
+ ],
+ [
+  "dxvk.numShaderCompilerThreads",
+  "num",
+  "0",
+  "[DXVK-Sarek] Set the number of shader compiler threads. Use 0 for automatic selection or a positive integer for a fixed count. DXVK_ALL_CORES=1 overrides this setting."
+ ],
+ [
+  "ddraw.forcePOW2Textures",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[DXVK-Sarek] Set True to advertise power-of-two texture dimensions only. Try this if an older DirectDraw game relies on that capability flag. Default: False."
+ ],
+ [
+  "ddraw.ignoreGammaRamp",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[DXVK-Sarek] Set True to ignore application gamma ramps when troubleshooting game-controlled brightness or colour. Default: False."
+ ],
+ [
+  "ddraw.legacyDeviceNames",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[DXVK-Sarek] Set True to report legacy Direct3D device names for games that match the exact name. Default: False."
  ]
 ]

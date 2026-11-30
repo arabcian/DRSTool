@@ -110,7 +110,7 @@
   "flag": "--filter",
   "cat": "Upscaling",
   "kind": "enum",
-  "desc": "Upscaler filter. fsr = AMD FidelityFX Super Resolution 1.0. nis = NVIDIA Image Scaling v1.0.3.",
+  "desc": "Upscaler filter. fsr = AMD FidelityFX Super Resolution 1.0. nis = NVIDIA Image Scaling v1.0.3. sgsr = Snapdragon Game Super Resolution 1 with RCAS sharpening. Select sgsr or use -F sgsr.",
   "short": "-F",
   "options": [
    "linear",

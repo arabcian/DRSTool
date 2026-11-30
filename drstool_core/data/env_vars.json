@@ -2246,7 +2246,7 @@
    "cat": "Proton",
    "vtype": "enum",
    "default": "",
-   "desc": "[Proton-CachyOS | Proton-GE (alias PROTON_ENABLE_PIPEWIRE)] Use the native winepipewire.drv audio driver (enabled by default). Set 0 to fall back to winepulse.drv.",
+   "desc": "[Proton-CachyOS | GE-Proton] Use the native Wine PipeWire audio driver. Proton-CachyOS enables it by default. Set 0 to opt out. In GE-Proton it is opt-in: set 1 (or PROTON_ENABLE_PIPEWIRE=1). An explicit WINE_AUDIO_DRIVER takes precedence.",
    "options": [
     "0",
     "1"
@@ -2670,6 +2670,22 @@
    "default": "",
    "desc": "Per-DLL override list controlling whether Wine uses its own built-in implementation or a native Windows DLL placed in the prefix, e.g. for staging in a DXVK/VKD3D DLL manually, or forcing a component to 'disabled' to work around a broken native/builtin implementation. Comma-separated 'dllname=mode' pairs; mode is n (native), b (builtin), n,b or b,n (try both, first listed wins), or empty (disabled).",
    "placeholder": "e.g. d3d11,dxgi=n;winemenubuilder.exe=d"
+  },
+  {
+   "name": "WINEPREFIX",
+   "cat": "Wine",
+   "vtype": "string",
+   "default": "",
+   "desc": "For standalone Wine, set an absolute directory path to select the Wine prefix. When unset, Wine uses ~/.wine. Steam Proton manages its prefix through Steam compatibility data.",
+   "placeholder": "/path/to/wine-prefix"
+  },
+  {
+   "name": "WINE_AUDIO_DRIVER",
+   "cat": "Wine",
+   "vtype": "string",
+   "default": "",
+   "desc": "[GE-Proton | Proton-CachyOS] Choose Wine audio drivers in priority order. Use pulse for PulseAudio alone, or pipewire,pulse,alsa to try native PipeWire first, then PulseAudio and ALSA. Available drivers depend on the build.",
+   "placeholder": "pipewire,pulse,alsa"
   }
  ],
  "DXVK_NVAPI_ENV_VARS": [
