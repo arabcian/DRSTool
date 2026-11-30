@@ -712,23 +712,30 @@ namespace FlmSpin {
     // present call with nothing to stop it. Cheap insurance.
     constexpr int64_t SPIN_CAP_NS    = 2'000'000LL;
 }
-static std::atomic<int64_t> g_os_ring[FlmSpin::RING];   // zero-init
-static std::atomic<int>     g_os_idx{0};                // one present thread in practice;
-static std::atomic<int>     g_os_cnt{0};                // atomics keep the rare multi-
-                                                        // present-thread case UB-free
-static std::atomic<int64_t> g_spin_margin{FlmSpin::DEFAULT_MARGIN};   // cached p75-derived margin (ns)
+struct SpinEstimator {
+    int64_t samples[FlmSpin::RING]{};
+    int next = 0;
+    int count = 0;
+    int64_t margin = FlmSpin::DEFAULT_MARGIN;
+};
 
-// Push one oversleep sample and refresh the cached margin. Cost: 16-element
-// copy + nth_element — negligible next to the clock_nanosleep it follows.
-static void spin_margin_update(int64_t os) {
-    int idx = g_os_idx.load(std::memory_order_relaxed);
-    g_os_ring[idx].store(os, std::memory_order_relaxed);
-    g_os_idx.store((idx + 1) % FlmSpin::RING, std::memory_order_relaxed);
-    int cnt = g_os_cnt.load(std::memory_order_relaxed);
-    if (cnt < FlmSpin::RING) g_os_cnt.store(++cnt, std::memory_order_relaxed);
+static thread_local SpinEstimator spin_estimator;
+
+// Refresh on every warm-up sample, then once per four successful sleeps.
+// Each presenting thread learns the oversleep from its own scheduling.
+static void spin_margin_update(int64_t oversleep) {
+    auto& estimator = spin_estimator;
+    estimator.samples[estimator.next] = oversleep;
+    estimator.next = (estimator.next + 1) % FlmSpin::RING;
+    if (estimator.count < FlmSpin::RING) {
+        ++estimator.count;
+    } else if (estimator.next % 4 != 0) {
+        return;
+    }
+
     int64_t tmp[FlmSpin::RING];
-    const int n = cnt;
-    for (int i = 0; i < n; i++) tmp[i] = g_os_ring[i].load(std::memory_order_relaxed);
+    const int n = estimator.count;
+    std::copy_n(estimator.samples, n, tmp);
     const int k = (n * 3) / 4;          // p75
     std::nth_element(tmp, tmp + k, tmp + n);
     int64_t p75 = tmp[k];
@@ -741,9 +748,7 @@ static void spin_margin_update(int64_t os) {
     // toward the estimate in proportion to how much evidence we actually have.
     if (n < FlmSpin::RING)
         want = (want * n + FlmSpin::DEFAULT_MARGIN * (FlmSpin::RING - n)) / FlmSpin::RING;
-    g_spin_margin.store(std::clamp<int64_t>(want,
-                                            FlmSpin::MARGIN_MIN, FlmSpin::MARGIN_MAX),
-                        std::memory_order_relaxed);
+    estimator.margin = std::clamp(want, FlmSpin::MARGIN_MIN, FlmSpin::MARGIN_MAX);
 }
 
 static void precise_wait_absolute(int64_t target) {
@@ -756,7 +761,7 @@ static void precise_wait_absolute(int64_t target) {
         slack_set = true;
         prctl(PR_SET_TIMERSLACK, FlmConst::TIMER_SLACK_NS, 0UL, 0UL, 0UL);
     }
-    const int64_t spin = g_spin_margin.load(std::memory_order_relaxed);   // p75-derived, always adaptive
+    const int64_t spin = spin_estimator.margin;   // p75-derived, always adaptive
     for (;;) {
         int64_t left = target - now_ns();
         if (left <= spin) break;
@@ -776,8 +781,7 @@ static void precise_wait_absolute(int64_t target) {
             FLM_LOG(LogLevel::DEBUG, "clock_nanosleep failed (%d) — spin fallback", rc);
             break;
         }
-        const int64_t os = now_ns() - wake;   // signal interrupt → negative → skip
-        if (os > 0) spin_margin_update(os);
+        if (rc == 0) spin_margin_update(std::max<int64_t>(0, now_ns() - wake));
     }
     // [FIX-67] Bounded busy-wait.
     const int64_t spin_deadline = now_ns() + FlmSpin::SPIN_CAP_NS;
@@ -1934,7 +1938,7 @@ static void gate_floor(SwapchainState* st, const PacingConfig& config, int64_t t
     // slot, otherwise floor → measured interval → slot → floor ratchets the
     // frame rate down one overshoot per cycle (Alan Wake 2: stuck at 45 FPS).
     {
-        const int64_t delta = g_spin_margin.load(std::memory_order_relaxed) +
+        const int64_t delta = spin_estimator.margin +
                               FlmConst::RATCHET_MARGIN_NS;
         const int64_t cap = std::max<int64_t>(slot - delta, slot / 2);
         if (floor > cap) {
