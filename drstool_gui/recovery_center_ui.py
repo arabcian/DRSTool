@@ -82,19 +82,19 @@ class RecoveryCenterWidget(QWidget):
         if not store.load_error:
             self.refresh()
             return
-        if QMessageBox.question(self, 'Recover Game Links',
-                'Restore the last valid backup? Recent changes may be lost. The damaged original will be preserved.',
+        if QMessageBox.question(self, tr('Recover Game Links'),
+                tr('Restore the last valid backup? Recent changes may be lost. The damaged original will be preserved.'),
                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
             return
         try:
             path = store.recover_backup(only_if_corrupt=True)
         except (OSError, ValueError) as ex:
-            QMessageBox.warning(self, 'Recovery failed', str(ex))
+            QMessageBox.warning(self, tr('Recovery failed'), str(ex))
             self.refresh()
             return
         LINKS.changed.emit()
         self.refresh()
-        QMessageBox.information(self, 'Recovery complete', f'Original preserved at:\n{path}')
+        QMessageBox.information(self, tr('Recovery complete'), f'Original preserved at:\n{path}')
 
     def _selected(self):
         row = self.table.currentRow()
@@ -117,6 +117,6 @@ class RecoveryCenterWidget(QWidget):
         elif target in ('DLL Manager', 'Tool Manager') and hasattr(w, 'navigate_to'):
             w.navigate_to({'kind': 'tool', 'key': target})
         else:
-            QMessageBox.information(self, 'Manual recovery',
-                                    'This item does not have a safe automatic restore action. '
-                                    'Use Open location to examine the original backup before doing anything.')
+            QMessageBox.information(self, tr('Manual recovery'),
+                                    tr('This item does not have a safe automatic restore action. '
+                                    'Use Open location to examine the original backup before doing anything.'))

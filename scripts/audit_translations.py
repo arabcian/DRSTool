@@ -33,6 +33,9 @@ def audit(root: Path) -> dict:
                 continue
             candidates = node.args[:2 if name in ('addTab','addItem') else 1]
             for arg in candidates:
+                if (isinstance(arg, ast.Call) and isinstance(arg.func, ast.Name)
+                        and arg.func.id == 'tr' and arg.args):
+                    arg = arg.args[0]
                 elements = arg.elts if isinstance(arg, (ast.List, ast.Tuple)) else [arg]
                 for element in elements:
                     if isinstance(element, ast.Constant) and isinstance(element.value,str) and element.value.strip():

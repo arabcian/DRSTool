@@ -209,7 +209,7 @@ class CommunityTipsWidget(QWidget):
             self._status.setText("Tick the settings you want to try first.")
             return
         if QMessageBox.warning(
-                self, "Apply community settings",
+                self, tr("Apply community settings"),
                 "Apply these user-reported settings?\n\n" + "\n".join(f"  {k}={v}" for k, v in pick) +
                 "\n\nThey are unverified and may break the game or lower performance. Test them one at a time.",
                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:

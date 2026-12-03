@@ -6,6 +6,7 @@ import shlex
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
+from .i18n import tr
 from .catalog_data import GPU_ARCHS
 from .gamescope import GamescopeFlagsWidget
 from .lookup import (
@@ -325,7 +326,7 @@ def op_label(o: dict) -> tuple:
         shown = _fmt_drs_value(s, o["value"]) if s else o["value"]
         if shown != o["value"]:
             shown = f"{shown}  [{o['value']}]"
-        return name, shown, (s.detailed_desc or s.desc) if s else "Passed through unchanged."
+        return name, shown, tr(s.detailed_desc or s.desc) if s else tr("Passed through unchanged.")
     if k in ("env", "env_unset"):
         ev = env_def(o["key"])
         return (o["key"], "remove" if k == "env_unset" else o["value"],

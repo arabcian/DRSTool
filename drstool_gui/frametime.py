@@ -233,7 +233,7 @@ class FrametimeWidget(QWidget):
 
     def _open(self, k: int):
         start = str(self._qs.value("frametime/last_dir", str(Path.home())))
-        p, _ = QFileDialog.getOpenFileName(self, "Open frametime log", start,
+        p, _ = QFileDialog.getOpenFileName(self, tr("Open frametime log"), start,
                                            "Logs (*.csv *.log *.txt);;All files (*)")
         if not p:
             return
@@ -291,7 +291,7 @@ class FrametimeWidget(QWidget):
         p = self._pending_captures.pop(k)
         th = _FrametimeLoadThread(k, p)
         self._capture_loader = TASKS.retain(th)
-        self._status.setText(f"Loading {Path(p).name}…")
+        self._status.setText(tr("Loading {name}…").format(name=Path(p).name))
         th.finished.connect(self._finish_capture_load)
         th.start()
 

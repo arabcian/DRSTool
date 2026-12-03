@@ -2,7 +2,9 @@
 Type=Application
 Name=DRSTool
 GenericName=NVIDIA DRS / Proton configurator
+GenericName[tr]=NVIDIA DRS / Proton yapılandırma aracı
 Comment=Configure dxvk-nvapi DRS settings, Proton/DXVK/VKD3D variables and gamescope for Linux games
+Comment[tr]=Linux oyunları için dxvk-nvapi DRS ayarlarını, Proton/DXVK/VKD3D değişkenlerini ve gamescope’u yapılandırın
 Exec=drstool
 Icon=drstool
 Terminal=false

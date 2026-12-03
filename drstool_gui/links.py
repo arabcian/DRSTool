@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QMessageBox
 
 from drstool_core import game_links
 
+from .i18n import tr
 from .state import canon_flat, state_as_profile, state_from_profile
 
 
@@ -73,7 +74,7 @@ class _LinkHub(QObject):
         try:
             res = fn(*a, **kw)
         except (OSError, ValueError) as exc:
-            QMessageBox.warning(None, "Game Links", str(exc))
+            QMessageBox.warning(None, tr("Game Links"), str(exc))
             return None
         self.changed.emit()
         return res
@@ -91,7 +92,7 @@ class _LinkHub(QObject):
         try:
             added = self.store.add_perf(key, run)
         except (OSError, ValueError) as exc:
-            QMessageBox.warning(None, "Game Links", str(exc))
+            QMessageBox.warning(None, tr("Game Links"), str(exc))
             return False
         if added:
             self.changed.emit()

@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 
 from drstool_core.catalog import DATA_DIR
 
+from .i18n import tr
 from .catalog_data import LOG_ENV_ON
 from .tasks import TASKS
 from .theme import T
@@ -265,7 +266,7 @@ class LogViewerWidget(QWidget):
             self._scan_logs()
 
     def _browse(self):
-        p, _ = QFileDialog.getOpenFileName(self, "Open log", str(Path.home()), "Logs (*.log *.txt);;All files (*)")
+        p, _ = QFileDialog.getOpenFileName(self, tr("Open log"), str(Path.home()), "Logs (*.log *.txt);;All files (*)")
         if p:
             self.open_path(Path(p), "browsed")
 

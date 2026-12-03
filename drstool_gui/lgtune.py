@@ -1018,7 +1018,7 @@ QPlainTextEdit{
         install_sh = self._BUNDLED_SRC / "install.sh"
         if not install_sh.is_file():
             QMessageBox.warning(
-                self, "Bundled source not found",
+                self, tr("Bundled source not found"),
                 f"install.sh not found at:\n  {install_sh}\n\n"
                 "Make sure the lutris-game-tune-main/ directory is present "
                 "next to DRSTool.py (it is part of the DRSTool repository)."
@@ -1032,7 +1032,7 @@ QPlainTextEdit{
         cur = lgtune_mode()
         new = "setuid" if cur == "polkit" else "polkit"
         if QMessageBox.question(
-                self, "Switch install mode",
+                self, tr("Switch install mode"),
                 f"Re-install lutris-game-tune in {new} mode?\n\n"
                 + ("PRE/POST will go through pkexec; Lutris games configured by DRSTool need one more "
                    "Apply on the Lutris tab to pick up the new command." if new == "polkit" else
@@ -1044,10 +1044,10 @@ QPlainTextEdit{
 
     def _on_uninstall(self):
         reply = QMessageBox.question(
-            self, "Confirm uninstall",
-            "Uninstall lutris-game-tune?\n\n"
+            self, tr("Confirm uninstall"),
+            tr("Uninstall lutris-game-tune?\n\n"
             "/etc/lutris-game-tune.conf will be kept (your settings are preserved).\n"
-            "The wrapper binary and lib directory will be removed.",
+            "The wrapper binary and lib directory will be removed."),
             QMessageBox.Yes | QMessageBox.No
         )
         if reply != QMessageBox.Yes:

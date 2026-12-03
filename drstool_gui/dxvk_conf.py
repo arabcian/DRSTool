@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
 )
 
 from drstool_core.validate import check_dir
+from .i18n import tr
 from .base import _atomic_write, _backup_file
 from .field_check import watch
 from .env_widgets import EnvVarEditorWidget
@@ -125,7 +126,7 @@ class DxvkConfWidget(QWidget):
                               else _slugify(re.sub(r"\s*\[\d+\]$", "", self._steam.currentText())))
 
     def _browse(self):
-        p = QFileDialog.getExistingDirectory(self, "Game folder", self._dir.text() or str(Path.home()))
+        p = QFileDialog.getExistingDirectory(self, tr("Game folder"), self._dir.text() or str(Path.home()))
         if p:
             self._dir.setText(p)
 

@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
 
 from drstool_core.models import GamescopeFlagDef
 
+from .i18n import tr
 from .base import _as_dict
 from .catalog_data import GAMESCOPE_FLAGS
 from .widgets import _NO_SCROLL_FILTER
@@ -150,7 +151,7 @@ class GamescopeFlagsWidget(QWidget):
                 label_txt = gf.name + (f"  ({gf.short})" if gf.short else "")
                 lbl = QLabel(label_txt)
                 lbl.setStyleSheet("color:#dde1e8; font-size:12px;")
-                lbl.setToolTip(gf.desc)
+                lbl.setToolTip(tr(gf.desc))
 
                 if gf.kind == "toggle":
                     ctrl = QCheckBox()
@@ -176,7 +177,7 @@ class GamescopeFlagsWidget(QWidget):
                         ctrl.setPlaceholderText(gf.placeholder)
                     ctrl.textChanged.connect(lambda _=None: self._emit_changed())
 
-                ctrl.setToolTip(gf.desc)
+                ctrl.setToolTip(tr(gf.desc))
                 if gf.kind != "toggle":
                     ctrl.setStyleSheet(
                         "QLineEdit,QComboBox{background:#181d28; border:1px solid #3a4256; "

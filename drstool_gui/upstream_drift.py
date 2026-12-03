@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
 
 from drstool_core import net
 
+from .i18n import tr
 from .base import APP_ID
 from .catalog_data import (
     ALL_ENV_VARS, ALL_SETTINGS, DXVK_CONFIG_KEY_NAMES, DXVK_KEY_GROUPS, GAMESCOPE_FLAGS,
@@ -1079,7 +1080,7 @@ class UserCatalogDialog(QDialog):
     def _edit(self):
         sel = self._selected()
         if len(sel) != 1 or sel[0][0] == "src":
-            QMessageBox.information(self, "User catalog", "Select one catalog entry (sources can only be deleted).")
+            QMessageBox.information(self, "User catalog", tr("Select one catalog entry (sources can only be deleted)."))
             return
         target, rec = sel[0]
         dlg = DriftAddDialog([_uc_form(target, rec)], self, edit=True)
@@ -1099,12 +1100,12 @@ class UserCatalogDialog(QDialog):
             self._save()
 
     def _export(self):
-        path, _f = QFileDialog.getSaveFileName(self, "Export user catalog", "user_catalog.json", "JSON (*.json)")
+        path, _f = QFileDialog.getSaveFileName(self, tr("Export user catalog"), "user_catalog.json", "JSON (*.json)")
         if path:
             Path(path).write_text(json.dumps(self._data, indent=2, ensure_ascii=False), encoding="utf-8")
 
     def _import(self):
-        path, _f = QFileDialog.getOpenFileName(self, "Import user catalog", "", "JSON (*.json)")
+        path, _f = QFileDialog.getOpenFileName(self, tr("Import user catalog"), "", "JSON (*.json)")
         if not path:
             return
         try:
@@ -1159,7 +1160,7 @@ class DriftSourceDialog(QDialog):
     def _accept(self):
         repo = self._repo.text().strip().strip("/")
         if not re.fullmatch(r"[\w.-]+(/[\w.-]+)+", repo):
-            QMessageBox.warning(self, "Add drift source", "Repository must look like owner/repo.")
+            QMessageBox.warning(self, "Add drift source", tr("Repository must look like owner/repo."))
             return
         title = self._title.text().strip() or repo.rsplit("/", 1)[-1]
         self.record = {"key": "user-" + _slugify(repo), "title": title, "host": self._host.currentText(),

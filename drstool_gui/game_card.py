@@ -468,7 +468,7 @@ class _Tile(QFrame):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(14, 12, 14, 12)
         lay.setSpacing(5)
-        lay.addWidget(caption(title))
+        lay.addWidget(caption(tr(title)))
         self.value = QLabel("…")
         self.value.setStyleSheet(f"color:{T['text']}; font-size:16px; font-weight:700; background:transparent;")
         self.value.setWordWrap(True)
@@ -489,11 +489,11 @@ class _Tile(QFrame):
         lay.addLayout(self.buttons)
 
     def add_button(self, text: str, fn, kind: str = "default", tip: str = "") -> QPushButton:
-        b = QPushButton(text)
+        b = QPushButton(tr(text))
         b.setCursor(Qt.PointingHandCursor)
         b.setStyleSheet(btn_ss(kind, "sm"))
         if tip:
-            b.setToolTip(tip)
+            b.setToolTip(tr(tip))
         b.clicked.connect(fn)
         self.buttons.addWidget(b)
         return b
@@ -555,10 +555,10 @@ class GameCardWidget(QWidget):
         self._sub.setStyleSheet(f"color:{T['muted']}; font-size:11px; font-family:{T['mono']};")
         tv.addWidget(self._sub)
         head.addLayout(tv, 1)
-        self._reload_btn = QPushButton("↻ Refresh")
+        self._reload_btn = QPushButton(tr("↻ Refresh"))
         self._reload_btn.setStyleSheet(btn_ss("ghost", "sm"))
         self._reload_btn.setCursor(Qt.PointingHandCursor)
-        self._reload_btn.setToolTip("Read the game's files, logs and captures again")
+        self._reload_btn.setToolTip(tr("Read the game's files, logs and captures again"))
         self._reload_btn.clicked.connect(self.reload)
         head.addWidget(self._reload_btn, 0, Qt.AlignTop)
         self._folder_btn = QPushButton("Open folder")
@@ -595,24 +595,24 @@ class GameCardWidget(QWidget):
         self.t_ft.add_button("Pick capture…", self._pick_capture, "ghost",
                              "Use this MangoHud / FLM_CSV file for the game (the newest capture wins)")
         self._ft_open = self.t_ft.add_button("Open in Frametime", self._open_frametime, "ghost")
-        self.t_ft.add_button("Compare runs…", self._compare_performance, "ghost",
-                             "Compare repeated captures grouped by profile, scene and runtime")
+        self.t_ft.add_button(tr("Compare runs…"), self._compare_performance, "ghost",
+                             tr("Compare repeated captures grouped by profile, scene and runtime"))
 
         self.t_advisor = _Tile("Launch advisor")
-        self.t_advisor.set("Read-only checks", "Run the preflight, pacing and component-version checks without changing game settings.")
-        self.t_advisor.add_button("Preflight", self._advice_preflight, "default")
-        self.t_advisor.add_button("Pacing…", self._advice_pacing, "ghost")
-        self.t_advisor.add_button("Versions…", self._advice_versions, "ghost")
+        self.t_advisor.set(tr("Read-only checks"), tr("Run the preflight, pacing and component-version checks without changing game settings."))
+        self.t_advisor.add_button(tr("Preflight"), self._advice_preflight, "default")
+        self.t_advisor.add_button(tr("Pacing…"), self._advice_pacing, "ghost")
+        self.t_advisor.add_button(tr("Versions…"), self._advice_versions, "ghost")
 
-        self.t_sessions = _Tile("Recorded sessions")
-        self.t_sessions.add_button("Recent sessions…", self._show_sessions, "ghost",
-                                   "Read-only session history created by drstool --record")
-        self.t_sessions.add_button("Mark good session…", self._mark_good_session, "ghost")
-        self.t_sessions.add_button("Compare with last good…", self._compare_good_session, "ghost")
-        self.t_sessions.add_button("Kernel events…", self._show_kernel_events, "ghost",
-                                   "Correlate visible kernel errors with the latest recorded session (read-only)")
-        self.t_sessions.add_button("Export diagnosis…", self._export_diagnosis, "default",
-                                   "Write a private diagnostic ZIP for this game; log and journal are opt-in")
+        self.t_sessions = _Tile(tr("Recorded sessions"))
+        self.t_sessions.add_button(tr("Recent sessions…"), self._show_sessions, "ghost",
+                                   tr("Read-only session history created by drstool --record"))
+        self.t_sessions.add_button(tr("Mark good session…"), self._mark_good_session, "ghost")
+        self.t_sessions.add_button(tr("Compare with last good…"), self._compare_good_session, "ghost")
+        self.t_sessions.add_button(tr("Kernel events…"), self._show_kernel_events, "ghost",
+                                   tr("Correlate visible kernel errors with the latest recorded session (read-only)"))
+        self.t_sessions.add_button(tr("Export diagnosis…"), self._export_diagnosis, "default",
+                                   tr("Write a private diagnostic ZIP for this game; log and journal are opt-in"))
         self.t_sessions.add_button("Recovery Center", lambda: self._open_tool("Recovery Center"), "ghost")
 
         self.t_log = _Tile("Last log errors")
@@ -747,8 +747,8 @@ class GameCardWidget(QWidget):
         name = self.link().get('profile')
         prof = self.sm.get_profiles().get(name) if name else None
         if not isinstance(prof, dict):
-            QMessageBox.information(self, 'Launch advisor',
-                                    'Link a saved profile to this game before running the checks.')
+            QMessageBox.information(self, tr('Launch advisor'),
+                                    tr('Link a saved profile to this game before running the checks.'))
             return None
         return state_payload(state_from_profile(prof))
 
@@ -772,13 +772,13 @@ class GameCardWidget(QWidget):
             return
         rt = self._info.get('runtime') or {}
         r = evaluate_preflight(payload, prefix=str(self.game.prefix or ''), runtime=rt)
-        lines = [f'Launch preflight: {r["status"]}',
-                 'No launch command is supplied by the game card; launcher executable is unverified.',
-                 'Checks never alter system or game files.', '']
+        lines = [tr('Launch preflight: {status}').format(status=r["status"]),
+                 tr('No launch command is supplied by the game card; launcher executable is unverified.'),
+                 tr('Checks never alter system or game files.'), '']
         for issue in r['findings']:
             lines += [f'[{issue["severity"].upper()}] {issue["code"]}: {issue["message"]}',
                       f'  Evidence: {issue["evidence"]}', f'  Verify: {issue["verify"]}', '']
-        self._advice_show('Game launch preflight', '\n'.join(lines))
+        self._advice_show(tr('Game launch preflight'), '\n'.join(lines))
 
     def _advice_pacing(self):
         payload = self._advice_payload()
@@ -794,16 +794,16 @@ class GameCardWidget(QWidget):
         layout.addWidget(note)
         form = QFormLayout()
         edits = {}
-        for key, label in (('base_fps', 'Measured base FPS'), ('refresh_hz', 'Panel refresh (Hz)'),
-                           ('vrr_min', 'VRR min (Hz)'), ('vrr_max', 'VRR max (Hz)')):
+        for key, label in (('base_fps', tr('Measured base FPS')), ('refresh_hz', tr('Panel refresh (Hz)')),
+                           ('vrr_min', tr('VRR min (Hz)')), ('vrr_max', tr('VRR max (Hz)'))):
             edit = QLineEdit(dialog)
             edit.setPlaceholderText('Unknown')
             edits[key] = edit
-            form.addRow(label, edit)
+            form.addRow(tr(label), edit)
         mode = QComboBox(dialog)
-        mode.addItems(['Unknown', 'FIFO_KHR', 'FIFO_LATEST_READY_KHR', 'MAILBOX_KHR',
+        mode.addItems([tr('Unknown'), 'FIFO_KHR', 'FIFO_LATEST_READY_KHR', 'MAILBOX_KHR',
                        'IMMEDIATE_KHR', 'FIFO_RELAXED_KHR'])
-        form.addRow('Observed swapchain present mode', mode)
+        form.addRow(tr('Observed swapchain present mode'), mode)
         layout.addLayout(form)
         view = QPlainTextEdit(dialog)
         view.setReadOnly(True)
@@ -821,7 +821,7 @@ class GameCardWidget(QWidget):
             kwargs = {key: number(key) for key in edits}
             r = evaluate_pacing(payload, **kwargs, present_mode=mode.currentText()
                                 if mode.currentIndex() else '')
-            lines = ['Read-only pacing report', '', 'Configured limiters: '
+            lines = [tr('Read-only pacing report'), '', tr('Configured limiters: ')
                      + str(next((x['value'] for x in r['observations']
                                  if x['key'] == 'configured_caps'), {})), '']
             for item in r['findings']:
@@ -829,7 +829,7 @@ class GameCardWidget(QWidget):
             estimate = next((x['value'] for x in r['observations']
                              if x['key'] == 'estimated_display_fps'), None)
             if estimate is not None:
-                lines += [f'Hypothetical output: {estimate:.1f} FPS (not a measurement)']
+                lines += [tr('Hypothetical output: {fps:.1f} FPS (not a measurement)').format(fps=estimate)]
             view.setPlainText('\n'.join(lines))
         actions = QHBoxLayout()
         run = QPushButton('Analyze', dialog)
@@ -847,35 +847,35 @@ class GameCardWidget(QWidget):
         payload = self._advice_payload()
         if payload is None:
             return
-        dxvk, ok = QInputDialog.getText(self, 'DXVK version',
-                                       'Known DXVK version (e.g. 2.7 or 3.0); leave empty if unknown:')
+        dxvk, ok = QInputDialog.getText(self, tr('DXVK version'),
+                                       tr('Known DXVK version (e.g. 2.7 or 3.0); leave empty if unknown:'))
         if not ok:
             return
-        build, ok = QInputDialog.getItem(self, 'DXVK build origin',
-                                         'Identify build only if known (forks are not upstream):',
+        build, ok = QInputDialog.getItem(self, tr('DXVK build origin'),
+                                         tr('Identify build only if known (forks are not upstream):'),
                                          ['unknown', 'upstream', 'fork'], 0, False)
         if not ok:
             return
-        proton, ok = QInputDialog.getText(self, 'Proton version',
-                                         'Known Proton version (optional):')
+        proton, ok = QInputDialog.getText(self, tr('Proton version'),
+                                         tr('Known Proton version (optional):'))
         if not ok:
             return
         proton_build = 'unknown'
         if proton:
-            proton_build, ok = QInputDialog.getItem(self, 'Proton origin', 'Build origin:',
+            proton_build, ok = QInputDialog.getItem(self, tr('Proton origin'), tr('Build origin:'),
                                                      ['unknown', 'upstream', 'fork'], 0, False)
             if not ok:
                 return
         r = evaluate_compatibility(payload,
                                    versions={'dxvk': dxvk, 'proton': proton},
                                    builds={'dxvk': build, 'proton': proton_build})
-        lines = [f'Version compatibility: {r["summary"]}',
-                 'Evidence: built-in catalog, not a live upstream check.',
-                 'Unknown means unverified, NOT supported or unsupported.', '']
+        lines = [tr('Version compatibility: {summary}').format(summary=r["summary"]),
+                 tr('Evidence: built-in catalog, not a live upstream check.'),
+                 tr('Unknown means unverified, NOT supported or unsupported.'), '']
         for item in r['items']:
             lines += [f'[{item["status"].upper()}] {item["key"]}: {item["reason"]}',
                       f'  Evidence: {item.get("source") or "no version metadata"}', '']
-        self._advice_show('Version-aware profile settings', '\n'.join(lines))
+        self._advice_show(tr('Version-aware profile settings'), '\n'.join(lines))
 
     def _render_profile(self, *_):
         if self.game is None:
@@ -1029,25 +1029,25 @@ class GameCardWidget(QWidget):
             self.t_sessions.set('unavailable', _esc(sessions['error']), T['warn'])
             return
         if not isinstance(sessions, list) or not sessions:
-            self.t_sessions.set('No recordings',
+            self.t_sessions.set(tr('No recordings'),
                 'Use drstool --record PROFILE -- COMMAND (Steam launch options supported). '
                 'A game key is inferred for Steam or supplied with --game-key.', T['muted'])
             return
         most = sessions[0]
-        rows = [('Last session', _when(most.get('started_at') or 0), ''),
-                ('Exit', most.get('status', '?') +
+        rows = [(tr('Last session'), _when(most.get('started_at') or 0), ''),
+                (tr('Exit'), most.get('status', '?') +
                  (f" (code {most['exit_code']})" if most.get('exit_code') is not None else ''),
                  T['danger'] if most.get('status') in ('launch_failed', 'nonzero_exit', 'signaled', 'interrupted') else '')]
         if most.get('scene'):
-            rows.append(('Scene', most['scene'], ''))
-        self.t_sessions.set(f'{len(sessions)} recent', _rows_html(rows))
+            rows.append((tr('Scene'), most['scene'], ''))
+        self.t_sessions.set(tr('{count} recent').format(count=len(sessions)), _rows_html(rows))
 
     def _show_sessions(self):
         if self.game is None:
             return
         ss = self._info.get('sessions') or []
         if not isinstance(ss, list) or not ss:
-            QMessageBox.information(self, 'Game sessions', 'No recorded session for this game yet.')
+            QMessageBox.information(self, tr('Game sessions'), tr('No recorded session for this game yet.'))
             return
         lines = []
         for e in ss[:12]:
@@ -1057,21 +1057,21 @@ class GameCardWidget(QWidget):
                          + (f" · {e.get('scene')}" if e.get('scene') else '')
                          + f"\n  profile: {e.get('profile')} [{str(e.get('profile_fp') or '')[:8]}]"
                          + f"\n  id: {e.get('id')}")
-        QMessageBox.information(self, 'Game sessions', '\n\n'.join(lines))
+        QMessageBox.information(self, tr('Game sessions'), '\n\n'.join(lines))
 
     def _mark_good_session(self):
         if self.game is None:
             return
         key = self.game.key
         store = SessionStore()
-        title = 'Mark good session'
+        title = tr('Mark good session')
         sessions = [e for e in store.recent(game_key=key) if e.get('status') == 'completed']
         if not sessions:
-            QMessageBox.information(self, title, 'No completed recording for this game.')
+            QMessageBox.information(self, title, tr('No completed recording for this game.'))
             return
         choices = [f"{_when(e.get('started_at') or 0)} · {e.get('profile') or '?'} · {e['id'][:8]}"
                    for e in sessions]
-        choice, accepted = QInputDialog.getItem(self, title, 'Select a session that worked well:',
+        choice, accepted = QInputDialog.getItem(self, title, tr('Select a session that worked well:'),
                                                 choices, 0, False)
         if not accepted:
             return
@@ -1080,27 +1080,27 @@ class GameCardWidget(QWidget):
         except (OSError, ValueError) as ex:
             QMessageBox.warning(self, title, _esc(str(ex)))
             return
-        QMessageBox.information(self, title, 'Reference session saved for this game.')
+        QMessageBox.information(self, title, tr('Reference session saved for this game.'))
 
     def _compare_good_session(self):
         if self.game is None:
             return
         key = self.game.key
         store = SessionStore()
-        title = 'Compare with last good session'
+        title = tr('Compare with last good session')
         try:
             reference = store.reference(key)
         except (OSError, ValueError) as ex:
             QMessageBox.warning(self, title, _esc(str(ex)))
             return
         if reference is None:
-            QMessageBox.information(self, title, 'Mark a completed session as good first.')
+            QMessageBox.information(self, title, tr('Mark a completed session as good first.'))
             return
         started = reference.get('started_at') or 0
         latest = max(store.recent(game_key=key),
                      key=lambda e: e.get('started_at') or 0, default=None)
         if latest is None or (latest.get('started_at') or 0) <= started:
-            QMessageBox.information(self, title, 'No newer recording for this game.')
+            QMessageBox.information(self, title, tr('No newer recording for this game.'))
             return
         lines = [f"Reference: {_when(started)}",
                  f"Latest: {_when(latest['started_at'])} · {latest.get('status', '?')}", '']
@@ -1118,8 +1118,8 @@ class GameCardWidget(QWidget):
             return
         ss = self._info.get('sessions') or []
         if not isinstance(ss, list) or not ss:
-            QMessageBox.information(self, 'Kernel events',
-                                    'No recorded game session. Start with drstool --record to associate events.')
+            QMessageBox.information(self, tr('Kernel events'),
+                                    tr('No recorded game session. Start with drstool --record to associate events.'))
             return
         worker = _KernelEventsWorker(self.game.key, ss[0], self)
         self._threads = [t for t in self._threads if t.isRunning()] + [worker]
@@ -1131,7 +1131,7 @@ class GameCardWidget(QWidget):
         if self.game is None or self.game.key != game_key:
             return
         if report['status'] != 'ok':
-            QMessageBox.warning(self, 'Kernel events',
+            QMessageBox.warning(self, tr('Kernel events'),
                                 'Kernel events could not be read: ' + str(report.get('reason', 'unknown')))
             return
         lines = ['Temporal correlation only — not proof that this game caused an event.', '']
@@ -1142,14 +1142,14 @@ class GameCardWidget(QWidget):
                          + str(e['message'])[:250])
         if not report['events']:
             lines.append('No matching events in the available journal window.')
-        QMessageBox.information(self, 'Kernel event correlation', '\n'.join(lines))
+        QMessageBox.information(self, tr('Kernel event correlation'), '\n'.join(lines))
 
     def _export_diagnosis(self):
         if self.game is None:
             return
         from drstool_core.game_report import default_report_path
         suggested = default_report_path(game_key=self.game.key)
-        path, _ = QFileDialog.getSaveFileName(self, 'Export game diagnostic report',
+        path, _ = QFileDialog.getSaveFileName(self, tr('Export game diagnostic report'),
                                               str(Path.home() / suggested.name),
                                               'ZIP archives (*.zip)')
         if not path:
@@ -1157,11 +1157,11 @@ class GameCardWidget(QWidget):
         if not path.endswith('.zip'):
             path += '.zip'
         if Path(path).exists():
-            QMessageBox.warning(self, 'Diagnostic report', 'Destination already exists. Choose a new name.')
+            QMessageBox.warning(self, tr('Diagnostic report'), tr('Destination already exists. Choose a new name.'))
             return
-        ask = QMessageBox.question(self, 'Include kernel events?',
-                                   'Read kernel errors from the system journal around the last recorded session? '
-                                   'This is optional; entries can contain hardware identifiers.',
+        ask = QMessageBox.question(self, tr('Include kernel events?'),
+                                   tr('Read kernel errors from the system journal around the last recorded session? '
+                                   'This is optional; entries can contain hardware identifiers.'),
                                    QMessageBox.Yes | QMessageBox.No | QMessageBox.Cancel,
                                    QMessageBox.No)
         if ask == QMessageBox.Cancel:
@@ -1170,9 +1170,9 @@ class GameCardWidget(QWidget):
         log_path = (self._info.get('log') or {}).get('path')
         include_log = False
         if log_path:
-            ask_log = QMessageBox.question(self, 'Include game log?',
-                                           'Include a redacted excerpt (up to 128 KiB) of the latest game log? '
-                                           'Review the ZIP before sharing.',
+            ask_log = QMessageBox.question(self, tr('Include game log?'),
+                                           tr('Include a redacted excerpt (up to 128 KiB) of the latest game log? '
+                                           'Review the ZIP before sharing.'),
                                            QMessageBox.Yes | QMessageBox.No | QMessageBox.Cancel,
                                            QMessageBox.No)
             if ask_log == QMessageBox.Cancel:
@@ -1189,9 +1189,9 @@ class GameCardWidget(QWidget):
         if self.game is None or self.game.key != game_key:
             return
         if error:
-            QMessageBox.warning(self, 'Diagnostic report', f'Export failed: {error}')
+            QMessageBox.warning(self, tr('Diagnostic report'), tr('Export failed: {error}').format(error=error))
         else:
-            QMessageBox.information(self, 'Diagnostic report',
+            QMessageBox.information(self, tr('Diagnostic report'),
                                     f'Report saved to:\n{dest}\n\nReview its contents before sharing.')
 
     def _compare_performance(self):
@@ -1216,7 +1216,7 @@ class GameCardWidget(QWidget):
             if cmp['possible_regression']:
                 lines.append('Possible regression: ' + ', '.join(cmp['regressed_metrics']))
         lines.extend(['', 'This is descriptive; matching labels cannot prove identical test scenes.'])
-        QMessageBox.information(self, 'Game performance trend', '\n'.join(lines))
+        QMessageBox.information(self, tr('Game performance trend'), '\n'.join(lines))
 
     def _fixes(self) -> list:
         """Libraries the last log asks for that the prefix does not have yet -> [(verb, why)]."""
@@ -1338,7 +1338,7 @@ class GameCardWidget(QWidget):
         from PySide6.QtGui import QCursor
         from PySide6.QtWidgets import QMenu
         if self.game is None or self.game.prefix is None:
-            toast("This game has no Wine prefix", "info")
+            toast(tr("This game has no Wine prefix"), "info")
             return
         m = QMenu(self)
         for label, act in (("winecfg", "winecfg"), ("Registry editor (regedit)", "regedit"),
@@ -1384,7 +1384,7 @@ class GameCardWidget(QWidget):
         pfx = self.game.prefix
         aside = pfx.with_name(f"{pfx.name}.drstool-reset-{time.strftime('%Y%m%d-%H%M%S')}")
         if QMessageBox.question(
-                self, "Reset prefix",
+                self, tr("Reset prefix"),
                 f"Move the prefix aside so the launcher creates a fresh one on the next start?\n\n"
                 f"{pfx}\n→ {aside.name}\n\nSaves inside the prefix stay in the moved folder; "
                 "rename it back to undo.", QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
@@ -1415,8 +1415,8 @@ class GameCardWidget(QWidget):
         p, _ = QFileDialog.getOpenFileName(self, f"Frametime capture of {self.game.name}", start,
                                            "Logs (*.csv *.log *.txt);;All files (*)")
         if p:
-            scene, accepted = QInputDialog.getText(self, 'Benchmark scene',
-                'Scene/test label (leave empty if unknown). Use the same label only for identical tests:')
+            scene, accepted = QInputDialog.getText(self, tr('Benchmark scene'),
+                tr('Scene/test label (leave empty if unknown). Use the same label only for identical tests:'))
             if not accepted:
                 return
             LINKS.set_field(self.game.key, 'frametime_scene', scene.strip()[:160], name=self.game.name)
@@ -1461,7 +1461,7 @@ class GameCardWidget(QWidget):
             return
         v = self._appid.text().strip()
         if v and not v.isdigit():
-            toast("A Steam appid is a number", "warn")
+            toast(tr("A Steam appid is a number"), "warn")
             return
         if v != (self.link().get("appid") or ""):
             LINKS.set_field(self.game.key, "appid", v, name=self.game.name)
@@ -1549,7 +1549,7 @@ class GameCardWidget(QWidget):
         if g is None or not text:
             return
         if not text.isdigit():
-            toast("A Steam appid is a number", "warn")
+            toast(tr("A Steam appid is a number"), "warn")
             return
         if not game_info.steam_appid(g) and text != str(self.link().get("appid") or ""):
             LINKS.set_field(g.key, "appid", text, name=g.name)

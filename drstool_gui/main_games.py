@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (
     QDialog, QMessageBox,
 )
 
+from .i18n import tr
 from .game_card import LinkedGamesDialog
 from .links import game_key_for_target, LINKS, plain_title, profile_fp, state_fp
 from .toasts import toast
@@ -46,7 +47,7 @@ class GameLinksMixin:
             msg += ("\n\nThe editor has unsaved changes"
                     f" to “{self.settings_manager.get_current_profile()}”. They are replaced "
                     "(Ctrl+Z brings them back).")
-        if QMessageBox.question(self, "Load profile", msg, QMessageBox.Ok | QMessageBox.Cancel,
+        if QMessageBox.question(self, tr("Load profile"), msg, QMessageBox.Ok | QMessageBox.Cancel,
                                 QMessageBox.Ok) != QMessageBox.Ok:
             return False
         return self.load_profile_by_name(profile)
@@ -82,7 +83,7 @@ class GameLinksMixin:
         if not items:
             return []
         if profile and profile not in self.settings_manager.get_profiles():
-            QMessageBox.warning(self, "Write to game", f"Profile “{profile}” does not exist any more.")
+            QMessageBox.warning(self, tr("Write to game"), f"Profile “{profile}” does not exist any more.")
             return []
         loaded = False                               # the editor already holds `profile`
         if profile and ask_source and not self._editor_matches(profile):
@@ -100,14 +101,14 @@ class GameLinksMixin:
             if confirm:
                 names = "\n".join(f"  • {n}" for _k, n, _t in items)
                 if QMessageBox.question(
-                        self, "Write to game",
+                        self, tr("Write to game"),
                         f"Write “{profile}” to:\n\n{names}\n\nA timestamped backup of each file is kept.",
                         QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes) != QMessageBox.Yes:
                     return []
             if not loaded and not self._confirm_load_for_write(profile):
                 return []
         elif confirm and QMessageBox.question(
-                self, "Write to game",
+                self, tr("Write to game"),
                 "No profile is linked — write the editor's current configuration to:\n\n"
                 + "\n".join(f"  • {n}" for _k, n, _t in items) + "\n\nA timestamped backup is kept.",
                 QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes) != QMessageBox.Yes:
@@ -122,14 +123,14 @@ class GameLinksMixin:
             toast(f"Wrote {what} to {len(results)} game(s)", "ok", 6000)
         else:
             QMessageBox.warning(
-                self, "Write to game",
+                self, tr("Write to game"),
                 f"Wrote {what} to {len(results) - len(bad)} of {len(results)} game(s).\n\n"
                 + "\n".join(f"{'✔' if ok else '✖'} {n}: {m}" for n, ok, m in results))
         return results
 
     def load_profile_for_game(self, name: str):
         if self._dirty and QMessageBox.question(
-                self, "Load profile",
+                self, tr("Load profile"),
                 f"Load “{name}”? The editor's unsaved changes are replaced (Ctrl+Z brings them back).",
                 QMessageBox.Ok | QMessageBox.Cancel, QMessageBox.Ok) != QMessageBox.Ok:
             return

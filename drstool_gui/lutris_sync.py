@@ -422,7 +422,7 @@ class LutrisSyncWidget(QWidget):
 
     def _browse_games_dir(self):
         chosen = QFileDialog.getExistingDirectory(
-            self, "Lutris games folder", str(self._games_dir)
+            self, tr("Lutris games folder"), str(self._games_dir)
         )
         if chosen:
             self._games_dir = Path(chosen)
@@ -596,17 +596,17 @@ class LutrisSyncWidget(QWidget):
         try:
             data = yaml.load(self._current_yaml_text, Loader=_YAML_LOADER) or {}
         except Exception as e:
-            QMessageBox.critical(self, "Parse failed", f"Could not parse YAML: {e}")
+            QMessageBox.critical(self, tr("Parse failed"), f"Could not parse YAML: {e}")
             return
         sysdict = data.get("system") or {}
         if not isinstance(sysdict, dict):
             sysdict = {}
 
         reply = QMessageBox.question(
-            self, "Load from Lutris config",
-            "This replaces the gamescope flags, env vars and lutris-game-tune "
+            self, tr("Load from Lutris config"),
+            tr("This replaces the gamescope flags, env vars and lutris-game-tune "
             "settings currently in DRSTool with whatever is in this game's YAML.\n\n"
-            "Save a profile first if you want to keep the current state. Continue?",
+            "Save a profile first if you want to keep the current state. Continue?"),
             QMessageBox.Yes | QMessageBox.No,
         )
         if reply != QMessageBox.Yes:
@@ -997,7 +997,7 @@ class LutrisSyncWidget(QWidget):
             return False
         entry = self._games[index]
         if self._chk_lgtune.isChecked() and not self._lgtune_available():
-            self._status_label.setText("Game Tune session supervisor is missing or not executable.")
+            self._status_label.setText(tr("Game Tune session supervisor is missing or not executable."))
             return False
         all_env = self._collect_all_env()
         system_keys, env_vars, warnings = self._split_gamescope(all_env)
@@ -1006,14 +1006,14 @@ class LutrisSyncWidget(QWidget):
             with open(entry.path, "r", encoding="utf-8") as f:
                 original_text = f.read()
             if expected_text is not None and original_text != expected_text:
-                self._status_label.setText("Lutris config changed after preview. Preview it again.")
+                self._status_label.setText(tr("Lutris config changed after preview. Preview it again."))
                 return False
             ownership = self._owned(entry.path)
             new_text, sys_changed, env_changed, sys_removed, env_removed = self._merge_yaml(
                 original_text, system_keys, env_vars, ownership
             )
         except Exception as e:
-            QMessageBox.critical(self, "Merge failed", f"Could not merge: {e}")
+            QMessageBox.critical(self, tr("Merge failed"), f"Could not merge: {e}")
             return False
 
         # A removal-only round is still a real change. The old guard bailed
@@ -1033,7 +1033,7 @@ class LutrisSyncWidget(QWidget):
                        f"{', '.join(sorted(env_removed))}") if env_removed else ""
         warn_line = ("\n\n⚠ " + "\n⚠ ".join(warnings)) if warnings else ""
         reply = QMessageBox.Yes if not confirm else QMessageBox.question(
-            self, "Write Lutris config",
+            self, tr("Write Lutris config"),
             f"Write {total} change(s) into:\n{entry.path}"
             f"{sys_line}{env_line}{del_line}{envdel_line}{warn_line}\n\n"
             "A timestamped backup will be created first.",
@@ -1048,13 +1048,13 @@ class LutrisSyncWidget(QWidget):
             with open(entry.path, "r", encoding="utf-8") as f:
                 fresh = f.read()
         except Exception as e:
-            QMessageBox.critical(self, "Write failed", f"Could not re-read {entry.path}: {e}")
+            QMessageBox.critical(self, tr("Write failed"), f"Could not re-read {entry.path}: {e}")
             return False
         if fresh != original_text:
             self._current_yaml_text = fresh
             self._update_preview()
             QMessageBox.warning(
-                self, "File changed on disk",
+                self, tr("File changed on disk"),
                 f"{entry.path.name} was modified while the confirmation dialog was open.\n"
                 "Nothing was written. The preview has been refreshed — review it and apply again.")
             return False
@@ -1090,11 +1090,11 @@ class LutrisSyncWidget(QWidget):
             except OSError as ex:
                 # The YAML write succeeded; a sidecar failure must be
                 # reported accurately and not misrepresented as a failed save.
-                QMessageBox.warning(self, 'Ownership record unavailable',
+                QMessageBox.warning(self, tr('Ownership record unavailable'),
                                     f'Lutris YAML was updated, but DRSTool could not save its ownership record: {ex}\n'
                                     'Future updates will preserve untracked values rather than delete them.')
         except Exception as e:
-            QMessageBox.critical(self, "Write failed", f"Could not write {entry.path}: {e}")
+            QMessageBox.critical(self, tr("Write failed"), f"Could not write {entry.path}: {e}")
             return False
 
         self._current_yaml_text = new_text

@@ -504,7 +504,7 @@ class CacheManagerWidget(QWidget):
         return uniq
 
     def _add_folder(self):
-        d = QFileDialog.getExistingDirectory(self, "Cache folder to track", str(Path.home()))
+        d = QFileDialog.getExistingDirectory(self, tr("Cache folder to track"), str(Path.home()))
         if d:
             lst = self._extra_folders()
             if d not in lst:
@@ -532,14 +532,14 @@ class CacheManagerWidget(QWidget):
         ok = [n for n in nodes if _safe_cache_path(n["path"], extra)]
         refused = len(nodes) - len(ok)
         if not ok:
-            QMessageBox.warning(self, "Clear caches", "Nothing selected is a recognised cache location.")
+            QMessageBox.warning(self, tr("Clear caches"), tr("Nothing selected is a recognised cache location."))
             return
         size = sum(n["size"] for n in ok)
         preview = "\n".join(f"  • {n['path']}  ({_fmt_bytes(n['size'])})" for n in ok[:12])
         if len(ok) > 12:
             preview += f"\n  … and {len(ok) - 12} more"
         if QMessageBox.question(
-                self, "Clear caches",
+                self, tr("Clear caches"),
                 f"Delete the contents of {len(ok)} location(s), freeing about {_fmt_bytes(size)}?\n\n{preview}"
                 + (f"\n\n{refused} location(s) skipped (not recognised as caches)." if refused else "")
                 + "\n\nGames rebuild their caches on the next run (one-time stutter).") != QMessageBox.Yes:
@@ -572,7 +572,7 @@ class CacheManagerWidget(QWidget):
             summary += " Cleanup cancelled; remaining files were left intact."
         if errors:
             details = "\n".join(errors[:15])
-            QMessageBox.warning(self, "Cache cleanup incomplete",
+            QMessageBox.warning(self, tr("Cache cleanup incomplete"),
                                 summary + f"\n\n{len(errors)} error(s):\n" + details)
         else:
             self._total.setText(summary)

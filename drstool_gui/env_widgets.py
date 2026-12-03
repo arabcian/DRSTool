@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
 
 from drstool_core.models import EnvVarDef
 
+from .i18n import tr
 from .catalog_data import (
     ALL_ENV_VARS, DXVK_CONFIG_KEY_NAMES, DXVK_CONFIG_KEYS, DXVK_KEY_GROUPS, ENV_CATEGORY_ORDER,
     grouped_names, LOG_ENV_OFF, LOG_ENV_ON, LOG_ENV_UNSET_OFF, LOG_VKD3D_CONFIG_FLAGS,
@@ -477,7 +478,7 @@ QLineEdit:hover{ background:#1f2430; }
             self._value_label.hide()
             self._clear_btn.hide()
 
-        self._desc_label.setText(ev.desc)
+        self._desc_label.setText(tr(ev.desc))
         self._desc_label.setMinimumHeight(0)
         self._desc_label.updateGeometry()
         self.layout().activate()

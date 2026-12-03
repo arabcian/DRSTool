@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 
 from drstool_core.launcher_paths import steam_persona_name
 
+from .i18n import tr
 from .base import (
     _atomic_write, _atomic_write_bytes, _backup_file, _CORE_ERR, _proc_running, _run, game_scan,
     steam_shortcuts,
@@ -146,9 +147,9 @@ class ShortcutWidget(QWidget):
 
     def _browse(self, edit: QLineEdit, folder: bool):
         if folder:
-            p = QFileDialog.getExistingDirectory(self, "Working directory", edit.text() or str(Path.home()))
+            p = QFileDialog.getExistingDirectory(self, tr("Working directory"), edit.text() or str(Path.home()))
         else:
-            p, _ = QFileDialog.getOpenFileName(self, "Select file", edit.text() or str(Path.home()))
+            p, _ = QFileDialog.getOpenFileName(self, tr("Select file"), edit.text() or str(Path.home()))
         if p:
             edit.setText(p)
 
@@ -202,7 +203,7 @@ class ShortcutWidget(QWidget):
         sp = self._script_dir() / f"{slug}.sh"
         dp = self._desktop_dir() / f"drstool-{slug}.desktop"
         if (sp.exists() or dp.exists()) and QMessageBox.question(
-                self, "Overwrite launcher", f"{dp.name} already exists. Overwrite it?",
+                self, tr("Overwrite launcher"), f"{dp.name} already exists. Overwrite it?",
                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
             return
         # .desktop values are line-based: a CR/LF in the name or icon would start a new
@@ -235,7 +236,7 @@ class ShortcutWidget(QWidget):
         if not dp:
             return
         slug = dp.stem[len("drstool-"):]
-        if QMessageBox.question(self, "Remove launcher", f"Delete {dp.name} and its script?",
+        if QMessageBox.question(self, tr("Remove launcher"), f"Delete {dp.name} and its script?",
                                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
             return
         for p in (dp, self._script_dir() / f"{slug}.sh"):
@@ -544,9 +545,9 @@ class SteamShortcutsWidget(QWidget):
 
     def _browse(self, edit: QLineEdit, folder: bool):
         if folder:
-            p = QFileDialog.getExistingDirectory(self, "Start folder", edit.text() or str(Path.home()))
+            p = QFileDialog.getExistingDirectory(self, tr("Start folder"), edit.text() or str(Path.home()))
         else:
-            p, _ = QFileDialog.getOpenFileName(self, "Select file", edit.text() or str(Path.home()))
+            p, _ = QFileDialog.getOpenFileName(self, tr("Select file"), edit.text() or str(Path.home()))
         if p:
             edit.setText(p)
             if edit is self._exe and not self._name.text().strip():
@@ -607,8 +608,8 @@ class SteamShortcutsWidget(QWidget):
     # -- actions ----------------------------------------------------------
     def _steam_busy(self) -> bool:
         if _proc_running("steam", "steamwebhelper"):
-            QMessageBox.warning(self, "Add to Steam", "Steam is running. Close Steam first — it keeps its own "
-                                "copy of the shortcuts and would overwrite this change when it exits.")
+            QMessageBox.warning(self, "Add to Steam", tr("Steam is running. Close Steam first — it keeps its own "
+                                "copy of the shortcuts and would overwrite this change when it exits."))
             return True
         return False
 
@@ -710,7 +711,7 @@ class SteamShortcutsWidget(QWidget):
         name = self._existing.currentText()
         if appid is None or self._vdf_path() is None:
             return
-        if QMessageBox.question(self, "Remove from Steam", f"Remove “{name}” from the Steam library?",
+        if QMessageBox.question(self, tr("Remove from Steam"), f"Remove “{name}” from the Steam library?",
                                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
             return
         if self._steam_busy():

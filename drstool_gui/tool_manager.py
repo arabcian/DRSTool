@@ -30,6 +30,7 @@ from drstool_core.file_transactions import atomic_write_json, file_lock
 from drstool_core import launcher_paths, net
 from drstool_core.catalog import DATA_DIR
 
+from .i18n import tr
 from .base import _atomic_write, _backup_file, _proc_running
 from .ngx import ngx_human
 from .steam_utils import STEAM_COMPAT_PATH, vdf_get_app_value, vdf_set_app_value
@@ -1011,7 +1012,7 @@ class ToolManagerWidget(QWidget):
 
     def _on_launcher(self, idx: int):
         if self._lc.itemData(idx) is None:                      # "Custom folder …"
-            d = QFileDialog.getExistingDirectory(self, "Install tools into", str(Path.home()))
+            d = QFileDialog.getExistingDirectory(self, tr("Install tools into"), str(Path.home()))
             if d:
                 l = TMLauncher("custom", "Custom folder", Path(d))
                 self._extra = [x for x in self._extra if x.root != l.root] + [l]
@@ -1104,7 +1105,7 @@ class ToolManagerWidget(QWidget):
         note = ("The existing installation will be replaced after a verified stage."
                 if replacing is not None else "An additional tool installation will be created.")
         answer = QMessageBox.question(
-            self, "Review tool installation",
+            self, tr("Review tool installation"),
             f"Tool: {t.name}\nVersion: {v.label}\nLauncher: {l.label}\n"
             f"Destination: {dest}\nArchive: {v.name or 'CI artifact'}\n"
             f"Checksum: {'SHA-512 published' if v.csum else 'not published; HTTPS only'}\n\n"
@@ -1217,7 +1218,7 @@ class ToolManagerWidget(QWidget):
         if l is None or not sel:
             return
         names = "\n".join(f"  • {e.path.name}" for e in sel[:15]) + (f"\n  … and {len(sel) - 15} more" if len(sel) > 15 else "")
-        if QMessageBox.question(self, "Remove tools",
+        if QMessageBox.question(self, tr("Remove tools"),
                                 f"Delete {len(sel)} folder(s) from {sel[0].path.parent}?\n\n{names}\n\n"
                                 "Games that use them fall back to another tool.") != QMessageBox.Yes:
             return
@@ -1234,11 +1235,11 @@ class ToolManagerWidget(QWidget):
         if l is None or len(sel) != 1:
             return
         if _proc_running("steam", "steamwebhelper"):
-            QMessageBox.warning(self, "Steam is running",
-                                "Close Steam first — it rewrites config.vdf on exit and would discard the change.")
+            QMessageBox.warning(self, tr("Steam is running"),
+                                tr("Close Steam first — it rewrites config.vdf on exit and would discard the change."))
             return
         internal = _tm_steam_internal(sel[0].path)
-        if QMessageBox.question(self, "Steam default",
+        if QMessageBox.question(self, tr("Steam default"),
                                 f"Make “{internal}” the default Steam Play tool for all games?\n"
                                 "(config.vdf is backed up first.)") != QMessageBox.Yes:
             return
@@ -1248,4 +1249,4 @@ class ToolManagerWidget(QWidget):
             toast(f"Steam default: {internal}", "ok")
         except (OSError, ValueError) as ex:
             self._say(f"✘ {ex}")
-            QMessageBox.critical(self, "Steam default", str(ex))
+            QMessageBox.critical(self, tr("Steam default"), str(ex))

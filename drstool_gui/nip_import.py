@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QMessageBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
+from .i18n import tr
 from .lookup import canonical_drs_key, canonical_drs_value, drs_lookup
 from .theme import T
 from .tool_ui import _tool_btn
@@ -122,7 +123,7 @@ class NipImportWidget(QWidget):
 
     def _open(self):
         path, _ = QFileDialog.getOpenFileName(
-            self, "NVIDIA Profile Inspector export", str(Path.home()), "Profile Inspector (*.nip);;All files (*)")
+            self, tr("NVIDIA Profile Inspector export"), str(Path.home()), "Profile Inspector (*.nip);;All files (*)")
         if path:
             self.load_file(Path(path))
 
@@ -219,8 +220,8 @@ class NipImportWidget(QWidget):
             return
         replace = self._mode.currentIndex() == 1
         if replace and QMessageBox.question(
-                self, "Replace settings",
-                "Clear all current DRS settings in the editor before applying?") != QMessageBox.Yes:
+                self, tr("Replace settings"),
+                tr("Clear all current DRS settings in the editor before applying?")) != QMessageBox.Yes:
             return
         new = {} if replace else self.sm.get_settings_list()
         for k, v in pairs:

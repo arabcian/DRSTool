@@ -6,11 +6,13 @@ import sys
 import time
 from typing import Optional
 
+from PySide6.QtCore import QLibraryInfo, QTranslator
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from drstool_core import applog
 
+from .i18n import current_language, tr
 from .app_dialogs import UXFilter
 from .base import APP_ID, APP_TITLE, apply_wayland_app_id, ICON_PATH
 from .cli import _cli_parse, _cli_wants, cli_exec, cli_run
@@ -58,7 +60,7 @@ def main():
         _err["showing"] = True
         try:
             QMessageBox.critical(
-                None, "Internal error",
+                None, tr("Internal error"),
                 "".join(traceback.format_exception_only(exc_type, exc_value)),
             )
         except Exception:
@@ -79,6 +81,10 @@ def main():
     app = QApplication(sys.argv)
     if scale_env:
         os.environ.pop("QT_SCALE_FACTOR", None)   # do not leak into the games / tools we start
+    if current_language() == 'tr':
+        translator = QTranslator(app)
+        if translator.load('qtbase_tr', QLibraryInfo.path(QLibraryInfo.TranslationsPath)):
+            app.installTranslator(translator)
     app.setStyle("Fusion")
     app.setApplicationName(APP_TITLE)
     app.setApplicationDisplayName(APP_TITLE)

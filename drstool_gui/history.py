@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .i18n import tr
 from .base import _fmt_bytes
 from .extra_tools import ExtraToolsWidget
 from .lookup import _SETTING_BY_ID
@@ -279,7 +280,7 @@ class HistoryWidget(QWidget):
             return
         name = it.data(Qt.UserRole)
         if QMessageBox.question(
-                self, "Restore profile",
+                self, tr("Restore profile"),
                 f'Replace the live profile "{name}" with the snapshot version?\n'
                 "The current state is kept as a new snapshot first.") != QMessageBox.Yes:
             return
@@ -289,7 +290,7 @@ class HistoryWidget(QWidget):
         if not self._snap_data:
             return
         if QMessageBox.question(
-                self, "Restore snapshot",
+                self, tr("Restore snapshot"),
                 f"Replace ALL live profiles with this snapshot ({len(self._snap_data)} profile(s))?\n"
                 "The current state is kept as a new snapshot first.") != QMessageBox.Yes:
             return
@@ -372,7 +373,7 @@ class HistoryWidget(QWidget):
         self._file_selected()
 
     def _pick_other_file(self):
-        path, _ = QFileDialog.getOpenFileName(self, "File whose backups to browse", str(Path.home()))
+        path, _ = QFileDialog.getOpenFileName(self, tr("File whose backups to browse"), str(Path.home()))
         if path:
             i = self._file_combo.findData(path)
             if i < 0:
@@ -433,7 +434,7 @@ class HistoryWidget(QWidget):
             return
         bak: Path = sel[0].data(Qt.UserRole)
         if QMessageBox.question(
-                self, "Restore backup",
+                self, tr("Restore backup"),
                 f"Restore {bak.name}\ninto {f}?\n\nThe current file is saved as a new .bak first.") != QMessageBox.Yes:
             return
         try:
@@ -456,7 +457,7 @@ class HistoryWidget(QWidget):
                     pass
                 raise
         except Exception as e:
-            QMessageBox.critical(self, "Restore failed", str(e))
+            QMessageBox.critical(self, tr("Restore failed"), str(e))
             return
         self._bak_status.setText(f"Restored {bak.name}")
         self._file_selected()

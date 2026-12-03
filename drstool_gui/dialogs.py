@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QTreeWidget, QTreeWidgetItem, QVBoxLayout,
 )
 
+from .i18n import tr
 from .base import _CORE_ERR, share_code
 from .diag_panels import _SEV_STYLE
 from .history import ProfileDiffTable
@@ -314,7 +315,7 @@ class PlanDialog(QDialog):
         if self._mode_box.currentIndex() == 1:
             rem = sum(1 for r in state_diff(self._cur, res) if r[3] is None)
             if rem and QMessageBox.question(
-                    self, "Replace configuration",
+                    self, tr("Replace configuration"),
                     f"Replace mode removes {rem} item(s) that are not in this import.\n"
                     "(You can undo it with Ctrl+Z.)\n\nContinue?") != QMessageBox.Yes:
                 return
@@ -410,7 +411,7 @@ class RecipeGallery(QDialog):
             QMessageBox.information(self, "Recipes", "The editor has no changes against "
                                     + (f"“{name}”." if name else "an empty configuration."))
             return
-        title, ok = QInputDialog.getText(self, "Save recipe", f"{len(ops)} change(s). Recipe name:")
+        title, ok = QInputDialog.getText(self, tr("Save recipe"), f"{len(ops)} change(s). Recipe name:")
         if ok and title.strip():
             save_user_recipe(title.strip(), f"{len(ops)} setting(s) saved from the editor"
                              + (f" (relative to “{name}”)" if name else ""), ops)
@@ -639,7 +640,7 @@ class ShareImportDialog(QDialog):
         if prof is None or not name:
             return
         if name in self._sm.get_profiles():
-            if QMessageBox.question(self, "Import shared profile", f'Replace the existing profile "{name}"?',
+            if QMessageBox.question(self, tr("Import shared profile"), f'Replace the existing profile "{name}"?',
                                     QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
                 return
             self._sm.restore_profile(name, prof)

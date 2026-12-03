@@ -35,6 +35,7 @@ from drstool_core import safe_archive, file_transactions as tx
 from drstool_core import net
 from drstool_core.catalog import DATA_DIR
 
+from .i18n import tr
 from .base import _CORE_ERR, _proc_running, APP_ID, dll_ops, game_scan, pe_version, user_cache_dir
 from .ngx import (
     _ngx_accent, _NgxWorker, ngx_human, ngx_is_sl, ngx_target_name, ngx_title, ngx_ver_str,
@@ -885,7 +886,7 @@ class DllRestoreDialog(QDialog):
                 folders = list(self._st.game.folders)        # where the launcher says the game is now
                 if dll_ops.unlocated(where, folders):
                     d = QFileDialog.getExistingDirectory(
-                        self, "The game folder moved — where is it now?",
+                        self, tr("The game folder moved — where is it now?"),
                         str(folders[0] if folders else Path.home()))
                     if d:
                         folders.insert(0, Path(d))
@@ -1148,7 +1149,7 @@ class DllManagerWidget(QWidget):
             return
         st = self._tricks_target_state()
         if st is None:
-            toast("Check one game or highlight one of the checked rows to select its Wine prefix", "info")
+            toast(tr("Check one game or highlight one of the checked rows to select its Wine prefix"), "info")
             return
         if st.game.prefix is None:
             toast(f"{st.game.name} has no Wine prefix (native game?) — nothing to install into", "warn")
@@ -1341,7 +1342,7 @@ class DllManagerWidget(QWidget):
         st = self._states.get(it.data(0, Qt.UserRole))
         if st is not None and it.checkState(0) == Qt.Checked and st.dlls.anti_cheat \
                 and not getattr(self, "_bulk", False):
-            if QMessageBox.question(self, "Anti-cheat", f"{st.game.name} ships "
+            if QMessageBox.question(self, tr("Anti-cheat"), f"{st.game.name} ships "
                                     f"{', '.join(st.dlls.anti_cheat)}. Anti-cheat software may refuse to start "
                                     "the game or flag the account when DLLs are changed. Select it anyway?",
                                     QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
@@ -1484,7 +1485,7 @@ class DllManagerWidget(QWidget):
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(target)))
 
     def _add_folder(self):
-        d = QFileDialog.getExistingDirectory(self, "Game folder or Wine prefix", str(Path.home()))
+        d = QFileDialog.getExistingDirectory(self, tr("Game folder or Wine prefix"), str(Path.home()))
         if not d:
             return
         cur = self._custom()
@@ -1514,7 +1515,7 @@ class DllManagerWidget(QWidget):
             return
         base = self._qs.value("ngx/base_dir", "") or \
             (QStandardPaths.writableLocation(QStandardPaths.DownloadLocation) or str(Path.home()))
-        d = QFileDialog.getExistingDirectory(self, "Save the DLLs into…", str(base))
+        d = QFileDialog.getExistingDirectory(self, tr("Save the DLLs into…"), str(base))
         if not d:
             return
         self._qs.setValue("ngx/base_dir", d)

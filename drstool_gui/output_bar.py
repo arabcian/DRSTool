@@ -332,10 +332,10 @@ class OutputBarWidget(QWidget):
         reply = QMessageBox.question(
             self,
             "Reset All Settings",
-            "Do you want to reset all settings to default?\n\n"
+            tr("Do you want to reset all settings to default?\n\n"
             "This will remove all configured settings, clear GPU architecture "
             "selection, and clear all DXVK/VKD3D-Proton env vars.\n\n"
-            "(Undo with Ctrl+Z.)",
+            "(Undo with Ctrl+Z.)"),
             QMessageBox.Yes | QMessageBox.No,
             QMessageBox.No
         )

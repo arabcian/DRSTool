@@ -253,15 +253,15 @@ QPlainTextEdit{
             lines.extend(f"{key}={value}" for key, value in settings.items())
             atomic_write(path, "\n".join(lines) + "\n")
         except (OSError, RuntimeError, ValueError) as e:
-            self._log(f"ERROR: could not write {path_str}: {e}")
+            self._log(tr("ERROR: could not write {path}: {error}").format(path=path_str, error=e))
             return
 
-        self._log(f"Wrote {len(settings)} FLM setting(s) to {path.absolute()}.")
+        self._log(tr("Wrote {count} FLM setting(s) to {path}.").format(count=len(settings), path=path.absolute()))
         cfg = values.get("FLM_CONFIG")
         if cfg and Path(cfg).absolute() != path.absolute():
-            self._log(f"FLM_CONFIG on the Env Vars tab points to {cfg}.")
+            self._log(tr("FLM_CONFIG on the Env Vars tab points to {path}.").format(path=cfg))
         elif not cfg and path.absolute() != default_flm_conf_path().absolute():
-            self._log(f"For this file, launch the game with FLM_CONFIG={path.absolute()}.")
+            self._log(tr("For this file, launch the game with FLM_CONFIG={path}.").format(path=path.absolute()))
 
     # ── build / install pipeline ─────────────────────────────────────────────
 
@@ -271,7 +271,7 @@ QPlainTextEdit{
 
         if not (Path(src) / "CMakeLists.txt").is_file():
             QMessageBox.warning(
-                self, "Bundled source not found",
+                self, tr("Bundled source not found"),
                 f"CMakeLists.txt not found at:\n  {src}\n\n"
                 "Make sure the vk-flip-meter-main/ directory is present "
                 "next to DRSTool.py (it is part of the DRSTool repository)."
@@ -288,7 +288,7 @@ QPlainTextEdit{
         self._console.clear()
         self._log(f"==> Source: {src}")
         self._log(f"==> Configuring  (generator={generator}, FLM_NATIVE_BUILD={native}, prefix={prefix})")
-        self._set_busy(True, "Configuring (cmake configure)...")
+        self._set_busy(True, tr("Configuring (cmake configure)..."))
         self._phase = "configure"
 
         # FLM_LIB_PATH is injected so the manifest template gets the correct
@@ -326,7 +326,7 @@ QPlainTextEdit{
     def _on_verify_clicked(self):
         self._console.clear()
         self._log("==> vulkaninfo --summary | grep -i flip_meter")
-        self._set_busy(True, "Verifying...")
+        self._set_busy(True, tr("Verifying..."))
         self._phase = "verify"
         cmd = "vulkaninfo --summary 2>/dev/null | grep -i flip_meter || echo 'flip_meter not found — check whether the layer is loaded / vulkaninfo is installed.'"
         self._run_process("bash", ["-c", cmd], use_pkexec=False)
@@ -373,7 +373,7 @@ QPlainTextEdit{
             # program exits 127 as well).
             if self._phase == "install" and pkexec_auth_failed(exit_code, self._out_buf):
                 self._log("Authorization cancelled/denied — installation aborted (build output kept).")
-                self._set_busy(False, "Install cancelled (pkexec authorization).")
+                self._set_busy(False, tr("Install cancelled (pkexec authorization)."))
                 return
             self._log(f"ERROR: step '{self._phase}' failed (exit code {exit_code}).")
             self._set_busy(False, f"Error: step '{self._phase}' failed.")
@@ -381,7 +381,7 @@ QPlainTextEdit{
 
         if self._phase == "configure":
             self._log("==> Building...")
-            self._set_busy(True, "Building (cmake --build)...")
+            self._set_busy(True, tr("Building (cmake --build)..."))
             self._phase = "build"
             nproc = str(os.cpu_count() or 4)
             self._run_process("cmake", ["--build", self._build_dir, "-j", nproc], use_pkexec=False)
@@ -399,7 +399,7 @@ QPlainTextEdit{
 
         elif self._phase == "stage":
             self._log("==> Requesting pkexec authorization for install (root required)...")
-            self._set_busy(True, "Waiting for pkexec password...")
+            self._set_busy(True, tr("Waiting for pkexec password..."))
             self._phase = "install"
             # root only copies the two staged files, through a fixed script.
             stage = Path(self._build_dir) / "stage"
@@ -414,7 +414,7 @@ QPlainTextEdit{
             self._log(f"    Layer installed to: {self._prefix_used}/{self._libdir_used}/libvk_flip_meter.so")
             self._log("    Manifest: share/vulkan/implicit_layer.d/VkLayer_cpu_flip_meter.json")
             self._log("    Verify: vulkaninfo --summary | grep -i flip_meter")
-            self._set_busy(False, "Installation complete.")
+            self._set_busy(False, tr("Installation complete."))
 
         elif self._phase == "verify":
             self._set_busy(False, "Ready.")

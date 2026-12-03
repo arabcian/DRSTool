@@ -678,7 +678,7 @@ class LauncherSyncWidget(QWidget):
             self._status.setText("✔ " + msg)
             if isinstance(self.backend, SteamBackend) and self.backend.undo_transaction:
                 txn = self.backend.undo_transaction
-                toast(msg, "ok", 12000, ("Undo", lambda: self._undo_steam(txn)))
+                toast(msg, "ok", 12000, (tr("Undo"), lambda: self._undo_steam(txn)))
             else:
                 offer_undo(msg)
             self.applied.emit(self._target(e))
@@ -701,9 +701,9 @@ class LauncherSyncWidget(QWidget):
             undo_dir = txn.parent / f'{time.time_ns()}-{os.getpid()}'
             apply_file_transaction(changes, undo_dir)
         except (OSError, ValueError, RuntimeError) as ex:
-            toast(f'Steam Undo: {ex}', 'warn', 7000)
+            toast(tr("Steam Undo: {error}").format(error=ex), 'warn', 7000)
         else:
-            toast(f'Restored {len(changes)} Steam file(s) from backup', 'ok', 5000)
+            toast(tr("Restored {count} Steam file(s) from backup").format(count=len(changes)), 'ok', 5000)
         self.refresh_preview()
 
     def _target(self, e: LEntry) -> dict:
@@ -880,7 +880,7 @@ class LaunchLineWidget(QWidget):
         self._status.setText(f'Copied. The game reads the saved profile "{name}" at every start.')
 
     def _save_script(self):
-        path, _ = QFileDialog.getSaveFileName(self, "Save launcher script",
+        path, _ = QFileDialog.getSaveFileName(self, tr("Save launcher script"),
                                               str(Path.home() / "drstool-launch.sh"), "Shell script (*.sh)")
         if not path:
             return

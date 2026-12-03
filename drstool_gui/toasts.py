@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QFrame, QHBoxLayout, QLabel, QMainWindow, QPushButton, QStatusBar, QToolButton,
 )
 
+from .i18n import tr
 from .base import _PENDING_BAKS
 from .theme import animations_on, btn_ss, T
 
@@ -87,12 +88,12 @@ class _Toast(QFrame):
         x.setText("✕")
         x.setCursor(Qt.PointingHandCursor)
         x.setFocusPolicy(Qt.NoFocus)
-        x.setAccessibleName("Dismiss notification")
+        x.setAccessibleName(tr("Dismiss notification"))
         x.setStyleSheet(f"QToolButton{{border:none;color:{T['muted']};padding:2px 5px;background:transparent;}}"
                         f"QToolButton:hover{{color:{T['text']};}}")
         x.clicked.connect(self.dismiss)
         lay.addWidget(x, 0, Qt.AlignTop)
-        self.setAccessibleName("Notification")
+        self.setAccessibleName(tr("Notification"))
         self.setAccessibleDescription(text)
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)

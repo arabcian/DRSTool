@@ -1017,10 +1017,10 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         if dlg.restart_requested:
             self._restart_now()
         elif dlg.needs_restart:
-            toast("Appearance saved \u2014 it applies after a restart", "ok", 9000,
+            toast(tr("Appearance saved \u2014 it applies after a restart"), "ok", 9000,
                   ("Restart now", self._restart_now))
         else:
-            toast("Settings saved", "ok")
+            toast(tr("Settings saved"), "ok")
 
     def _restart_now(self):
         self._restart_pending = True
@@ -1115,8 +1115,8 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         for w in (self._undo_btn, self._redo_btn, self._recipes_btn, self._profile_chip):
             w.setFocusPolicy(Qt.TabFocus)
         self._menu_btn.setFocusPolicy(Qt.TabFocus)
-        self._menu_btn.setAccessibleName("Menu: appearance, shortcuts, tasks")
-        self._search.setAccessibleName("Filter the current list")
+        self._menu_btn.setAccessibleName(tr("Menu: appearance, shortcuts, tasks"))
+        self._search.setAccessibleName(tr("Filter the current list"))
         for lw, nm in ((self._settings_list, "DRS settings list"), (self._env_widget, "Environment variables list"),
                        (self._arch_list, "GPU architecture list"), (self._flm_sidebar, "Extra tools list"),
                        (self._games_list.list, "Games list")):
@@ -1213,7 +1213,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         if self._dirty:
             name = self.settings_manager.get_current_profile() or ""
             box = QMessageBox.question(
-                self, "Unsaved changes",
+                self, tr("Unsaved changes"),
                 f'Profile "{name}" has unsaved changes.\n\nSave them before closing?',
                 QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel,
                 QMessageBox.Save)
@@ -1267,11 +1267,11 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
             # Refuse to destroy still-running QThreads, but let the user retry.
             self._closing_for_tasks = False
             self.show()
-            QMessageBox.warning(self, "Background task still running",
-                                "A background operation has not stopped yet. "
+            QMessageBox.warning(self, tr("Background task still running"),
+                                tr("A background operation has not stopped yet. "
                                 "The window remains open to avoid corrupting files or "
                                 "terminating a QThread while it is running. "
-                                "Try closing again after the operation finishes.")
+                                "Try closing again after the operation finishes."))
             return
         QTimer.singleShot(150, self._poll_pending_close)
 
@@ -1498,17 +1498,17 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         """'Sorun bildir': one anonymised zip with system info, DRSTool's debug log and the saved profiles."""
         default = Path.home() / f"drstool-report-{time.strftime('%Y%m%d-%H%M%S')}.zip"
         answer = QMessageBox.question(
-            self, "Support bundle privacy preview",
-            "The bundle can include:\n\n"
+            self, tr("Support bundle privacy preview"),
+            tr("The bundle can include:\n\n"
             "• System and GPU/driver information\n"
             "• Saved profile settings (without known credentials)\n"
             "• Diagnostic debug logs (automatically redacted)\n\n"
             "Please inspect the zip contents before sharing; no automated scrubber can "
-            "guarantee removal of all sensitive information. Continue?",
+            "guarantee removal of all sensitive information. Continue?"),
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
         if answer != QMessageBox.Yes:
             return
-        path, _ = QFileDialog.getSaveFileName(self, "Create support bundle", str(default), "Zip archive (*.zip)")
+        path, _ = QFileDialog.getSaveFileName(self, tr("Create support bundle"), str(default), "Zip archive (*.zip)")
         if not path:
             return
         try:
@@ -1636,4 +1636,4 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         # Profile persistence failures are silent data-loss risks (the user
         # thinks they clicked "Save" and it worked) — a status bar blip
         # isn't enough visibility for that, so use a modal warning.
-        QMessageBox.warning(self, "Profile Save Failed", message)
+        QMessageBox.warning(self, tr("Profile Save Failed"), message)

@@ -2,13 +2,25 @@
 
 # DRSTool
 
-> ⚠️ **Riski size aittir.** DRSTool GPU sürücü ayarlarını ve isteğe bağlı olarak sistem ayarlarını değiştirir. Kullanmadan önce [DISCLAIMER.md](DISCLAIMER.md) dosyasını okuyun.
+> ⚠️ **Riski size aittir.** DRSTool GPU sürücü ayarlarını ve isteğe bağlı olarak sistem ayarlarını değiştirir. Kullanmadan önce [Sorumluluk reddi](DISCLAIMER.tr.md) dosyasını okuyun.
 
 **DRSTool**, [dxvk-nvapi](https://github.com/jp7677/dxvk-nvapi) ve NVIDIA DRS (Driver Registry Settings) profilini yapılandırmak için PySide6 (Qt6) tabanlı bir arayüzdür. Ayrıca Wine, Proton, DXVK, VKD3D-Proton, Gamescope ve NVIDIA'ya özgü ayarlar için ortam değişkeni üreticileri içerir. Sonucu doğrudan bir Lutris, Steam, Heroic veya Bottles oyun yapılandırmasına, bir `dxvk.conf` dosyasına ya da bağımsız bir başlatıcıya yazabilir; ayarların gerçekten işe yaradığını doğrulamak için tanılama araçları (linter, canlı süreç kontrolü, log görüntüleyici, frametime analizi) içerir.
 
-English version: [README.md](README.md)
+İngilizce sürüm: [README.md](README.md)
 
 ![DRSTool](assets/drstool.png)
+
+## Başlatma danışmanı
+
+Oyun kartındaki **Başlatma danışmanı** üç salt okunur araç sunar. Başlatma öncesi denetim engelleyici sorunları arar, kare zamanlaması raporu VRR ve MFG davranışını değerlendirir, uyumluluk denetimi ise ayarları bilinen çalışma zamanı sürümleriyle karşılaştırır. Sürümü veya derleme kaynağı bilinmeyen bir çalışma zamanı için uyumsuzluk kararı verilmez. Araçlar ayarları otomatik olarak değiştirmez ve komut satırından JSON raporu üretir.
+
+```bash
+drstool --preflight "Gaming" -- /path/to/game-launcher
+drstool --pacing-report "Gaming" --base-fps 65 --refresh 240 --vrr-min 72 --vrr-max 240
+drstool --compat-check "Gaming" --dxvk-version 3.0 --dxvk-build upstream
+```
+
+`--preflight`, doğrulanmış engellerde ve `--strict` seçildiğinde uyarılarda 1 çıkış kodu döndürür. `--compat-check`, bir ayar verilen sürüm ve derleme kaynağı bilgisiyle açıkça uyumsuzsa 1 döndürür. `--pacing-report`, FLM ve GPU ayarlarına dokunmaz. Kare üretimi çarpanı ile ekrana sunulan FPS, bir FPS sınırından çıkarılmaz.
 
 ## Bileşenler
 
@@ -274,20 +286,24 @@ DRS ayarları, GPU mimarileri, ortam değişkenleri, Gamescope bayrakları, `dxv
 
 `drstool_gui/` her sayfa ya da özellik için bir modül içerir ve modüller yalnızca aşağıya doğru import eder: en altta `base`, `theme`, `widgets`; sonra uygulamanın bildikleri (`catalog_data`, `lookup`, `sysinfo`, `state`, `lint`, `launch_import`); sonra sayfalar (`settings_manager`, `setting_editor`, `env_widgets`, `profiles`, `launchers`, Extra Tools sayfaları …); en üstte `main_window`, `cli` ve `app`. Her modül, ne içerdiğini söyleyen bir docstring ile başlar. Üst düzey import'un döngü oluşturacağı birkaç fonksiyon (`lookup.env_def`, `state._gs_flag_name`, `launch_import.parse_launch_text` / `op_label`, `steam_utils.steam_compat_tools` / `steam_install_dirs`) bir sayfa sınıfını fonksiyonun içinde import eder.
 
+### Oyun oturumlarını kaydetme ve performans geçmişi
+
+Oyunu ön planda çalıştırarak bir oturum kaydetmek için `drstool --record PROFILE -- COMMAND` komutunu kullanın. Steam başlatma seçeneklerinde aynı işlem için `drstool --run PROFILE --record -- %command%` yazın. Son oturumları `drstool --sessions` ile listeleyin. Etiketli ölçümleri `drstool --perf-report steam:APPID` komutuyla veya **Oyunlar** kartındaki karşılaştırma düğmesiyle inceleyin. Canlı süreç denetimi, düzenleyicideki veya profildeki etkin değişkenlerin ve sürecin aldığı ortamın kaynağını gösterir. Kayıt için `--record` seçeneği gerekir.
+
 ## Lisans
 
 MIT. Ayrıntılar için [LICENSE](LICENSE).
 
 ## Sorumluluk reddi
 
-Bu proje yapay zekâ desteğiyle geliştirilmiştir ve garanti verilmeden sunulmaktadır. Tam metin için [DISCLAIMER.md](DISCLAIMER.md) dosyasına bakın.
+Bu proje yapay zekâ desteğiyle geliştirilmiştir ve garanti verilmeden sunulmaktadır. Tam metin için [Sorumluluk reddi](DISCLAIMER.tr.md) dosyasına bakın.
 
 ## Oyun tanı raporları ve kurtarma envanteri (2026.11.19.3)
 
 Kayıtlı oyun oturumlarına yakın NVIDIA Xid/AER/OOM olaylarını görmek için `drstool --kernel-events steam:1091500`, daha önce kaydedilmiş yedekleri salt okunur listelemek için `drstool --recovery-list`, oyun bazlı yerel tanı ZIP'i oluşturmak için `drstool --game-report steam:1091500 --out ~/game-report.zip` kullanılabilir. Kernel olaylarının yakın zamanda görünmesi tek başına nedensellik kanıtı değildir. `--include-kernel` ve `--log` isteğe bağlıdır; raporu başkalarıyla paylaşmadan önce inceleyin.
 
-Arayüzde **Games → Recorded sessions** ve **Extra Tools → Recovery Center** bölümlerinden erişilir. Uygulama ayrıntıları için [GELISTIRMELER_F06_F08_F11_TR.md](GELISTIRMELER_F06_F08_F11_TR.md) dosyasına bakın.
+Arayüzde **Oyunlar → Kayıtlı oturumlar** bölümünden çekirdek olaylarını inceleyebilir ve tanılama raporu dışa aktarabilirsiniz. Yedek envanterini **Ek Araçlar → Kurtarma Merkezi** bölümünde görebilirsiniz.
 
-### Bayesian Crash Lab modeli
+### Çökme Laboratuvarının Bayesçi modeli
 
-Genişletilmiş hipotezler, süreye duyarlı planlayıcı, doğrulama kuralları ve oturum geçişi için [Bayesian model geliştirme notları](BAYESIAN_UPGRADE_TR.md).
+Model, olası çökme nedenlerini gözlemlere göre değerlendirir. Planlayıcı, deneme süresini hesaba katarak sonraki testi önerir. Doğrulama kuralları ve oturum biçimi güncellenmiştir.

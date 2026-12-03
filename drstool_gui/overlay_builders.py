@@ -336,7 +336,7 @@ class MangoHudBuilder(QWidget):
             b = (_tool_btn(label, bg="#26330f", border="#4a7300", fg="#cfe9a0", bold=True) if primary
                  else _tool_btn(label))
             if primary:
-                b.setToolTip("Set MANGOHUD_CONFIG in the Environment tab")
+                b.setToolTip(tr("Set MANGOHUD_CONFIG in the Environment tab"))
             elif fn == self._save:
                 b.setToolTip("Writes a MangoHud.conf and sets MANGOHUD_CONFIGFILE to it in the Environment tab")
             b.clicked.connect(fn)
@@ -486,7 +486,7 @@ class MangoHudBuilder(QWidget):
             lbl.setVisible(g in shown_groups)
 
     def _load_file(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Load MangoHud config",
+        path, _ = QFileDialog.getOpenFileName(self, tr("Load MangoHud config"),
                                               str(Path.home() / ".config/MangoHud"), "Config (*.conf);;All (*)")
         if not path:
             return
@@ -727,7 +727,7 @@ class VkBasaltBuilder(QWidget):
         self._prev.setPlainText(self.conf_text())
 
     def _load_file(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Load vkBasalt config",
+        path, _ = QFileDialog.getOpenFileName(self, tr("Load vkBasalt config"),
                                               str(Path.home() / ".config/vkBasalt"), "Config (*.conf);;All (*)")
         if not path:
             return

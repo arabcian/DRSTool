@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
 from drstool_core.models import Setting
 from drstool_core.validate import check_hex
 
+from .i18n import tr
 from .field_check import watch
 from .lookup import _parse_int_any
 from .settings_manager import SettingsManager
@@ -173,7 +174,7 @@ class SettingEditorWidget(QWidget):
         else:
             self._value_label.hide()
 
-        desc_text = s.detailed_desc if s.detailed_desc else s.desc
+        desc_text = tr(s.detailed_desc or s.desc)
         self._desc_label.setText(desc_text)
         # Detailed descriptions vary a lot in length (a one-line desc vs. a
         # multi-sentence detailed_desc), which changes how many lines the
