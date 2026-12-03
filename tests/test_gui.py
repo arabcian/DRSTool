@@ -526,6 +526,28 @@ class GuiTests(unittest.TestCase):
         for _ in range(n):
             cls.app.processEvents()
 
+    def test_turkish_help_and_widget_chrome(self):
+        from drstool_gui.cli import _cli_parse
+        from drstool_gui.logs import LogViewerWidget
+        from drstool_gui.winetricks_dialog import WinetricksDialog
+
+        with mock.patch.dict(os.environ, {"DRSTOOL_LANG": "tr"}):
+            dialog = WinetricksDialog(self.pfx, "Test Game")
+            self.assertEqual(dialog.windowTitle(), "Windows kitaplıkları — Test Game")
+            self.assertIn("Oyunlar için önerilenler", dialog._view.itemText(0))
+            self.assertEqual(dialog._tree.headerItem().text(0), "Kitaplık")
+            logs = LogViewerWidget()
+            logs._scan_logs()
+            self.assertEqual(logs._combo.itemText(0), "Günlük seç…")
+            self.assertEqual(logs._rules.horizontalHeaderItem(2).text(), "İpucu")
+            printed = io.StringIO()
+            with contextlib.redirect_stdout(printed), self.assertRaises(SystemExit) as stopped:
+                _cli_parse(["--help"])
+            self.assertEqual(stopped.exception.code, 0)
+            self.assertIn("kullanım: drstool", printed.getvalue())
+            self.assertIn("kayıtlı profilleri listele", printed.getvalue())
+            self.assertIn("--list-profiles", printed.getvalue())
+
     def test_env_sidebar_filter_discards_deleted_items(self):
         from drstool_gui.env_widgets import EnvVarsWidget
         from PySide6.QtCore import Qt

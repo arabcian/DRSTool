@@ -173,7 +173,7 @@ class EnvVarsWidget(QListWidget):
         self._displayed_values = self._values.copy()
         self.setProperty("filterText", filter_text)      # SidebarDelegate marks the match
         filter_lower = filter_text.lower()
-        language = current_language() if filter_text else "en"
+        language = current_language()
 
         for cat_label, env_list in self._all_categories():
             if filter_text:
@@ -200,7 +200,7 @@ class EnvVarsWidget(QListWidget):
             n_set = sum(1 for ev in matching if ev.name in self._values)
             if show_gs and self._gamescope_on:
                 n_set += 1
-            header = make_header_item(cat_label, n_set)
+            header = make_header_item(translate(cat_label, language), n_set)
             self.addItem(header)
 
             if show_gs:
@@ -419,8 +419,8 @@ QLineEdit:hover{ background:#1f2430; }
         header.addWidget(self._value_label, 0, Qt.AlignVCenter)
         self._value_label.hide()
 
-        self._clear_btn = QPushButton("Clear")
-        self._clear_btn.setToolTip("Remove this variable from the launch string")
+        self._clear_btn = QPushButton(tr("Clear"))
+        self._clear_btn.setToolTip(tr("Remove this variable from the launch string"))
         self._clear_btn.setCursor(Qt.PointingHandCursor)
         self._clear_btn.clicked.connect(self._on_clear)
         self._clear_btn.setStyleSheet(btn_ss("danger", "sm"))
@@ -436,7 +436,7 @@ QLineEdit:hover{ background:#1f2430; }
         layout.addWidget(self._desc_label)
 
         layout.addSpacing(4)
-        self._value_caption = caption("Value")
+        self._value_caption = caption(tr("Value"))
         layout.addWidget(self._value_caption)
 
         self._control_widget, self._control_layout, control_scroll = _make_scrollable_control_area()
@@ -468,8 +468,8 @@ QLineEdit:hover{ background:#1f2430; }
         cur = self._list_widget.get_value(ev.name) if self._list_widget else ""
 
         self._name_label.setText(ev.name)
-        self._cat_label.setText(ev.cat)
-        self._crumb.setText(f"ENVIRONMENT  \u203a  {ev.cat.upper()}")
+        self._cat_label.setText(tr(ev.cat))
+        self._crumb.setText(f"{tr('Environment').upper()}  \u203a  {tr(ev.cat).upper()}")
         self._value_caption.setText({"enum": "CHOOSE ONE", "flags": "TOGGLE FLAGS",
                                      "vkd3d_config": "TOGGLE FLAGS", "dxvk_config": "DXVK.CONF KEYS"}
                                     .get(ev.vtype, "VALUE"))
@@ -619,7 +619,7 @@ QLineEdit:hover{ background:#1f2430; }
                 _fw = vkd3d_flag_unavailable(flag)
                 if _fw and flag not in active:
                     btn.setEnabled(False)
-                    btn.setToolTip("Not supported here: " + _fw)
+                    btn.setToolTip(tr("Not supported here: ") + _fw)
                 btn.setFixedHeight(30)
                 btn.toggled.connect(lambda checked, f=flag: self._on_vkd3d_flag_toggled())
                 self._vkd3d_btns[flag] = btn
@@ -645,8 +645,8 @@ QLineEdit:hover{ background:#1f2430; }
 
         self._control_layout.addWidget(host)
         if self._vkd3d_extra:
-            note = QLabel("Kept as-is (not a current upstream flag — no effect unless your "
-                          "vkd3d-proton build/fork knows it): " + ", ".join(self._vkd3d_extra))
+            note = QLabel(tr("Kept as-is (not a current upstream flag — no effect unless your "
+                          "vkd3d-proton build/fork knows it): ") + ", ".join(self._vkd3d_extra))
             note.setWordWrap(True)
             note.setStyleSheet("color:#c9a227; font-size:10px;")
             self._control_layout.addWidget(note)
@@ -728,7 +728,7 @@ QLineEdit:hover{ background:#1f2430; }
                 _kw = dxvk_cfg_unavailable(key)
                 if _kw and not val:
                     w.setEnabled(False)
-                    w.setToolTip("Not supported here: " + _kw)
+                    w.setToolTip(tr("Not supported here: ") + _kw)
                 d = QLabel(tr(desc))
                 d.setObjectName("cfgDesc")
                 d.setWordWrap(True)
@@ -759,7 +759,7 @@ QLineEdit:hover{ background:#1f2430; }
         if pending:
             QTimer.singleShot(0, build_next)
 
-        hint = QLabel("Other entries (any other dxvk.conf key, ; separated):")
+        hint = QLabel(tr("Other entries (any other dxvk.conf key, ; separated):"))
         hint.setStyleSheet("color:#7b8496; font-size:10px; font-weight:600;")
         self._control_layout.addWidget(hint)
         self._dxvkcfg_extra = QLineEdit("; ".join(extras))
@@ -844,7 +844,7 @@ QLineEdit:hover{ background:#1f2430; }
         self._control_layout.addLayout(grid)
 
         if param_options:
-            hint = QLabel("Also available (type manually, comma-separated): " + ", ".join(param_options))
+            hint = QLabel(tr("Also available (type manually, comma-separated): ") + ", ".join(param_options))
             hint.setStyleSheet("color:#3a4a5a; font-size:10px; font-family:monospace;")
             hint.setWordWrap(True)
             self._control_layout.addWidget(hint)
@@ -853,7 +853,7 @@ QLineEdit:hover{ background:#1f2430; }
         # were kept in the value but invisible and uneditable.
         extra_edit = QLineEdit(",".join(self._flag_extra_tokens))
         extra_edit.setStyleSheet(self._EDIT_SS)
-        extra_edit.setPlaceholderText("e.g. scale=2" if param_options else "other tokens, comma-separated")
+        extra_edit.setPlaceholderText(tr("e.g. scale=2") if param_options else tr("other tokens, comma-separated"))
         extra_edit.setFixedHeight(32)
         extra_edit.textChanged.connect(self._on_extra_flags_changed)
         self._control_layout.addWidget(extra_edit)

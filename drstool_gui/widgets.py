@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QSizePolicy, QStyle, QStyledItemDelegate, QVBoxLayout, QWidgetItem, QWidget,
 )
 
+from .i18n import tr
 from .base import APP_TITLE
 from .theme import _tc, ACCENT_RGB, animations_on, APPEARANCE, DENSITY_ROWS, T
 
@@ -258,7 +259,7 @@ def make_list_item(text: str, key, is_set: bool = False, value: str = "",
     item.setData(ROLE_FAV, fav)
     item.setData(ROLE_UNAVAIL, unavail)
     if unavail:
-        item.setToolTip("Not supported here: " + unavail)
+        item.setToolTip(tr("Not supported here: ") + unavail)
     return item
 
 
@@ -320,7 +321,7 @@ class ElidedLabel(QLabel):
 
     def setText(self, text: str):          # noqa: N802
         self._full = text or ""
-        self.setToolTip(self._full + ("\n\nClick to copy" if self._copyable and self._full else ""))
+        self.setToolTip(self._full + (tr("\n\nClick to copy") if self._copyable and self._full else ""))
         self._refresh()
 
     def text(self) -> str:
@@ -748,11 +749,11 @@ def _pack2_title(text: str, sub: str = "") -> QWidget:
     v = QVBoxLayout(w)
     v.setContentsMargins(0, 0, 0, 0)
     v.setSpacing(2)
-    t = QLabel(text)
+    t = QLabel(tr(text))
     t.setStyleSheet(f"color:{T['text']}; font-size:15px; font-weight:700;")
     v.addWidget(t)
     if sub:
-        d = QLabel(sub)
+        d = QLabel(tr(sub))
         d.setWordWrap(True)
         d.setStyleSheet(f"color:{T['muted']}; font-size:12px;")
         v.addWidget(d)
@@ -771,7 +772,7 @@ def _table_qss() -> str:
 
 
 def _title_label(text: str) -> QLabel:
-    t = QLabel(text)
+    t = QLabel(tr(text))
     t.setStyleSheet(f"color:{T['text']}; font-size:15px; font-weight:700;")
     return t
 

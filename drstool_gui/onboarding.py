@@ -32,12 +32,12 @@ class OnboardingDialog(QDialog):
         fits = [r.title for r in all_recipes() if not recipe_requirement(r, info)]
         lay = QVBoxLayout(self)
         txt = QLabel(
-            f"<b>GPU:</b> {gpu}" + (f" · driver {info.nv_driver}" if info.nv_driver else "")
-            + f"<br><b>Session:</b> {info.session or '?'}"
-            + f"<br><b>Launchers:</b> {', '.join(found) or 'none found'}"
-            + "<br><br><b>Recipes that fit this machine:</b><br>• " + "<br>• ".join(fits[:8])
-            + "<br><br>Pick settings in the editor or start from a recipe, save it as a profile, "
-              "then write it to a game from the Games tab or a launcher tab.")
+            f"<b>GPU:</b> {gpu}" + (tr(' · driver {value_1}').format(value_1=info.nv_driver) if info.nv_driver else "")
+            + tr('<br><b>Session:</b> {value_1}').format(value_1=info.session or '?')
+            + tr('<br><b>Launchers:</b> {value_1}').format(value_1=', '.join(found) or 'none found')
+            + tr("<br><br><b>Recipes that fit this machine:</b><br>• ") + "<br>• ".join(fits[:8])
+            + tr("<br><br>Pick settings in the editor or start from a recipe, save it as a profile, "
+              "then write it to a game from the Games tab or a launcher tab."))
         txt.setWordWrap(True)
         lay.addWidget(txt)
         row = QHBoxLayout()

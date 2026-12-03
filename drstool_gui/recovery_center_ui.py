@@ -15,11 +15,11 @@ class RecoveryCenterWidget(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         lay = QVBoxLayout(self)
-        heading = QLabel('Recovery Center — existing backups and interrupted operations')
+        heading = QLabel(tr('Recovery Center — existing backups and interrupted operations'))
         heading.setStyleSheet(f"color:{T['text']}; font-size:15px; font-weight:700;")
         lay.addWidget(heading)
-        desc = QLabel('Inventory only. Restore operations run through Profile History / DLL Manager / '
-                      'Tool Manager, which apply their own safety checks. Prefix archives require manual inspection.')
+        desc = QLabel(tr('Inventory only. Restore operations run through Profile History / DLL Manager / '
+                      'Tool Manager, which apply their own safety checks. Prefix archives require manual inspection.'))
         desc.setWordWrap(True)
         lay.addWidget(desc)
         self.table = QTableWidget(0, 4)
@@ -43,7 +43,7 @@ class RecoveryCenterWidget(QWidget):
             row.addWidget(btn)
         row.addStretch(1)
         lay.addLayout(row)
-        self.links_restore = QPushButton('Recover Game Links backup')
+        self.links_restore = QPushButton(tr('Recover Game Links backup'))
         self.links_restore.setStyleSheet(btn_ss('ghost', 'sm'))
         self.links_restore.clicked.connect(self.recover_game_links)
         row.insertWidget(row.count() - 1, self.links_restore)
@@ -68,12 +68,12 @@ class RecoveryCenterWidget(QWidget):
             store = LINKS.store
             store.reload()
             self.links_restore.setEnabled(bool(store.load_error) and store.path.with_suffix(store.path.suffix + '.bak').is_file())
-            self.notice.setText(f"{len(self._entries)} item(s). Selecting a backup does not restore it."
-                                + (' Game Links data is unreadable; the original is preserved.' if store.load_error else ''))
+            self.notice.setText(tr('{value_1} item(s). Selecting a backup does not restore it.').format(value_1=len(self._entries))
+                                + (tr(' Game Links data is unreadable; the original is preserved.') if store.load_error else ''))
         except (OSError, ValueError) as ex:
             self._entries = []
             self.table.setRowCount(0)
-            self.notice.setText(f'Could not read backup inventory: {ex}')
+            self.notice.setText(tr('Could not read backup inventory: {value_1}').format(value_1=ex))
 
     def recover_game_links(self):
         from .links import LINKS
@@ -94,7 +94,7 @@ class RecoveryCenterWidget(QWidget):
             return
         LINKS.changed.emit()
         self.refresh()
-        QMessageBox.information(self, tr('Recovery complete'), f'Original preserved at:\n{path}')
+        QMessageBox.information(self, tr('Recovery complete'), tr('Original preserved at:\n{value_1}').format(value_1=path))
 
     def _selected(self):
         row = self.table.currentRow()

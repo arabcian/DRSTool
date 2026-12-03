@@ -114,18 +114,18 @@ class SettingEditorWidget(QWidget):
         self._id_label = QLabel()
         self._id_label.setStyleSheet(EDITOR_ID_SS)
         self._id_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        self._id_label.setToolTip("DRS setting ID")
+        self._id_label.setToolTip(tr("DRS setting ID"))
         header.addWidget(self._id_label, 0, Qt.AlignVCenter)
 
         self._value_label = QLabel()
         self._value_label.setStyleSheet(EDITOR_VALUE_SS)
         self._value_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        self._value_label.setToolTip("Value written to DXVK_NVAPI_DRS_SETTINGS")
+        self._value_label.setToolTip(tr("Value written to DXVK_NVAPI_DRS_SETTINGS"))
         header.addWidget(self._value_label, 0, Qt.AlignVCenter)
         self._value_label.hide()
 
-        self._remove_btn = QPushButton("Remove")
-        self._remove_btn.setToolTip("Remove this setting from the launch string")
+        self._remove_btn = QPushButton(tr("Remove"))
+        self._remove_btn.setToolTip(tr("Remove this setting from the launch string"))
         self._remove_btn.setCursor(Qt.PointingHandCursor)
         self._remove_btn.clicked.connect(self._remove_setting)
         self._remove_btn.setStyleSheet(btn_ss("danger", "sm"))
@@ -143,7 +143,7 @@ class SettingEditorWidget(QWidget):
         layout.addWidget(self._desc_label)
 
         layout.addSpacing(4)
-        self._value_caption = caption("Value")
+        self._value_caption = caption(tr("Value"))
         layout.addWidget(self._value_caption)
 
         self._control_widget, self._control_layout, control_scroll = _make_scrollable_control_area()
@@ -163,8 +163,8 @@ class SettingEditorWidget(QWidget):
         s = self._current_setting
         cur = self._current_value
 
-        self._name_label.setText(s.name)
-        self._crumb.setText(f"DRS SETTINGS  \u203a  {s.cat.upper()}")
+        self._name_label.setText(tr(s.name))
+        self._crumb.setText(f"{tr('DRS Settings').upper()}  \u203a  {tr(s.cat).upper()}")
         self._value_caption.setText({"enum": "CHOOSE ONE", "hex-preset": "PRESETS",
                                      "bitfield": "FLAGS", "numeric": "VALUE"}.get(s.type, "VALUE"))
         self._id_label.setText(s.id)
@@ -363,7 +363,8 @@ QSpinBox:hover{
         spin.valueChanged.connect(lambda v: self._set_numeric(s.id, v))
         hbox.addWidget(spin)
 
-        range_label = QLabel(f"Range: {s.min}–{s.max}")
+        range_label = QLabel(tr('Range: {value_1}–{value_2}').format(value_1=s.min,
+                                value_2=s.max))
         range_label.setStyleSheet("font-family: monospace; font-size: 11px; color: #7b8496;")
         hbox.addWidget(range_label)
 
@@ -399,7 +400,7 @@ QPushButton:checked{{background:rgba(118,185,0,0.12);border-color:{T['accent']};
         grid = QGridLayout()
         grid.setSpacing(6)
 
-        dec_label = QLabel("Decimal:")
+        dec_label = QLabel(tr("Decimal:"))
         dec_label.setStyleSheet("font-size: 11px; color: #7b8496;")
         grid.addWidget(dec_label, 0, 0)
 
@@ -432,7 +433,7 @@ QSpinBox:hover{
         dec_spin.valueChanged.connect(lambda v: self._set_dec_hex(s.id, v))
         grid.addWidget(dec_spin, 0, 1)
 
-        hex_label = QLabel("Hex: 0x")
+        hex_label = QLabel(tr("Hex: 0x"))
         hex_label.setStyleSheet("font-size: 11px; color: #7b8496;")
         grid.addWidget(hex_label, 0, 2)
 
@@ -541,7 +542,7 @@ QPushButton:hover{
         val_layout = QHBoxLayout()
         val_layout.setSpacing(8)
 
-        calc_label = QLabel("Combined Value:")
+        calc_label = QLabel(tr("Combined Value:"))
         calc_label.setStyleSheet("font-size: 11px; color: #7b8496; font-family: monospace;")
         val_layout.addWidget(calc_label)
 

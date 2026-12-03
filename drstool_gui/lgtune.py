@@ -488,12 +488,12 @@ class LgtuneWidget(QWidget):
         scroll.setWidget(inner)
         root.addWidget(scroll, 1)
 
-        header = QLabel("lutris-game-tune — System-wide Game Tuner")
+        header = QLabel(tr("lutris-game-tune — System-wide Game Tuner"))
         header.setStyleSheet("color:#eceff4; font-size:18px; font-weight:700;")
         layout.addWidget(header)
 
         # ── How it works / usage ─────────────────────────────────────────────
-        usage_group = QGroupBox("How lutris-game-tune works")
+        usage_group = QGroupBox(tr("How lutris-game-tune works"))
         usage_group.setStyleSheet(_TOOL_GROUP_SS)
         usage_layout = QVBoxLayout(usage_group)
         usage_layout.setSpacing(8)
@@ -552,7 +552,7 @@ class LgtuneWidget(QWidget):
         layout.addWidget(usage_group)
 
         # ── Installation status + installer ──────────────────────────────────
-        install_group = QGroupBox("Installation")
+        install_group = QGroupBox(tr("Installation"))
         install_group.setStyleSheet(_TOOL_GROUP_SS)
         install_layout = QVBoxLayout(install_group)
         install_layout.setSpacing(8)
@@ -565,7 +565,7 @@ class LgtuneWidget(QWidget):
         # Bundled source path banner (read-only)
         src_row = QHBoxLayout()
         src_row.setSpacing(6)
-        src_lbl = QLabel("📁 Source:")
+        src_lbl = QLabel(tr("📁 Source:"))
         src_lbl.setStyleSheet("color:#8f9bb0; font-size:12px; font-weight:600;")
         # A pipx / distro path is long: elide it instead of widening the page.
         self._lgt_src_lbl = ElidedLabel(str(self._BUNDLED_SRC), elide=Qt.ElideMiddle)
@@ -573,7 +573,7 @@ class LgtuneWidget(QWidget):
             "color:#76b900; font-size:12px; font-family:monospace;"
         )
         lgt_src_ok = (self._BUNDLED_SRC / "install.sh").is_file()
-        self._lgt_src_status = QLabel("✔ found" if lgt_src_ok else "✘ not found")
+        self._lgt_src_status = QLabel(tr("✔ found") if lgt_src_ok else tr("✘ not found"))
         self._lgt_src_status.setStyleSheet(
             f"color:{'#76b900' if lgt_src_ok else '#c04040'}; "
             "font-size:12px; font-weight:700;"
@@ -587,13 +587,13 @@ class LgtuneWidget(QWidget):
         btn_row = QHBoxLayout()
         btn_row.setSpacing(6)
         self._install_btn = _tool_btn(
-            "Install (pkexec)", "#76b900", "#76b900", "#0c0e12", bold=True
+            tr("Install (pkexec)"), "#76b900", "#76b900", "#0c0e12", bold=True
         )
         self._install_btn.clicked.connect(self._on_install)
-        self._uninstall_btn = _tool_btn("Uninstall (pkexec)", "#3a1010", "#7a2020", "#e07070")
+        self._uninstall_btn = _tool_btn(tr("Uninstall (pkexec)"), "#3a1010", "#7a2020", "#e07070")
         self._uninstall_btn.clicked.connect(self._on_uninstall)
-        self._switch_btn = _tool_btn("Switch install mode (pkexec)")
-        self._switch_btn.setToolTip("Re-install in the other mode (setuid ⇄ polkit); settings are kept")
+        self._switch_btn = _tool_btn(tr("Switch install mode (pkexec)"))
+        self._switch_btn.setToolTip(tr("Re-install in the other mode (setuid ⇄ polkit); settings are kept"))
         self._switch_btn.clicked.connect(self._on_switch_mode)
         btn_row.addWidget(self._install_btn)
         btn_row.addWidget(self._uninstall_btn)
@@ -601,13 +601,13 @@ class LgtuneWidget(QWidget):
         btn_row.addStretch()
         install_layout.addLayout(btn_row)
 
-        self._polkit_chk = QCheckBox("Install without a setuid binary (polkit + file capability)")
+        self._polkit_chk = QCheckBox(tr("Install without a setuid binary (polkit + file capability)"))
         self._polkit_chk.setChecked(bool(shutil.which("pkexec")))
         self._polkit_chk.setToolTip(
-            "PRE / POST run through pkexec; a polkit rule lets the user at the machine do that without a "
+            tr("PRE / POST run through pkexec; a polkit rule lets the user at the machine do that without a "
             "password, remote and inactive sessions need an admin password. RUN gets only CAP_SYS_NICE "
             "from a file capability instead of full root. Lutris configs written by DRSTool are switched "
-            "to the matching command on the next Apply.")
+            "to the matching command on the next Apply."))
         self._polkit_chk.setStyleSheet("color:#b3bac7; font-size:12px;")
         install_layout.addWidget(self._polkit_chk)
 
@@ -627,7 +627,7 @@ class LgtuneWidget(QWidget):
 
         # ── Settings group ────────────────────────────────────────────────────
         self._settings_group = QGroupBox(
-            "System-wide Settings  —  /etc/lutris-game-tune.conf  (root-owned)"
+            tr("System-wide Settings  —  /etc/lutris-game-tune.conf  (root-owned)")
         )
         self._settings_group.setStyleSheet(_TOOL_GROUP_SS)
         # Into the tree before it is filled: a widget moved in later is re-styled with all its children.
@@ -652,12 +652,12 @@ class LgtuneWidget(QWidget):
             # instead of widening the whole settings grid; on a wide one it stays on one line.
             key_lbl = _KeyLabel(key)
             key_lbl.setStyleSheet("color:#c8cdd8; font-size:13px;")
-            key_lbl.setToolTip(desc)
+            key_lbl.setToolTip(tr(desc))
             grid.addWidget(key_lbl, row_idx * 2, 0, Qt.AlignTop)
 
             # Control widget
             if wtype == "check":
-                ctrl = QCheckBox(label)
+                ctrl = QCheckBox(tr(label))
                 ctrl.setChecked(default == "1")
                 ctrl.setStyleSheet(
                     "QCheckBox{ color:#dfe3ea; font-size:13px; spacing:6px; }"
@@ -696,18 +696,18 @@ QSpinBox::up-button, QSpinBox::down-button{ width:16px; }
                 ctrl = QLineEdit(default)
                 ctrl.setStyleSheet(FLM_FIELD_SS)
                 if wtype == "line_space":
-                    ctrl.setPlaceholderText("space-separated names")
+                    ctrl.setPlaceholderText(tr("space-separated names"))
 
             else:
                 ctrl = QLineEdit(default)
                 ctrl.setStyleSheet(FLM_FIELD_SS)
 
-            ctrl.setToolTip(desc)
+            ctrl.setToolTip(tr(desc))
             grid.addWidget(ctrl, row_idx * 2, 1)
             self._key_widgets[key] = ctrl
 
             # Description (smaller, muted, spans full row)
-            desc_lbl = QLabel(desc)
+            desc_lbl = QLabel(tr(desc))
             desc_lbl.setWordWrap(True)
             desc_lbl.setStyleSheet(
                 "color:#b4bcc9; font-size:13px; line-height:150%; padding:1px 0 6px 0;"
@@ -721,7 +721,8 @@ QSpinBox::up-button, QSpinBox::down-button{ width:16px; }
         def kernel_note(key: str, text: str):
             lbl = desc_labels.get(key)
             if lbl is not None:
-                lbl.setText(f"Kernel: {text}.  {lbl.text()}")
+                lbl.setText(tr('Kernel: {value_1}.  {value_2}').format(value_1=text,
+                               value_2=lbl.text()))
 
         # ── Runtime availability hint for SET_EPP_BOOST ───────────────────────
         # epp_boost is not upstream yet, so annotate the checkbox with whether
@@ -737,10 +738,10 @@ QSpinBox::up-button, QSpinBox::down-button{ width:16px; }
                 kernel_note("SET_EPP_BOOST", "not present")
                 _epp_ctrl.setToolTip(
                     _epp_ctrl.toolTip()
-                    + "\n\nThis kernel does not expose "
+                    + tr("\n\nThis kernel does not expose "
                       "/sys/module/amd_pstate/parameters/epp_boost — the setting "
                       "will be saved but skipped at PRE time until you boot a "
-                      "kernel with the epp_boost patch series applied."
+                      "kernel with the epp_boost patch series applied.")
                 )
 
         # ── Runtime availability hint for SET_X3D_VCACHE_MODE ─────────────────
@@ -758,23 +759,23 @@ QSpinBox::up-button, QSpinBox::down-button{ width:16px; }
                 kernel_note("SET_X3D_VCACHE_MODE", "not present")
                 _x3d_ctrl.setToolTip(
                     _x3d_ctrl.toolTip()
-                    + "\n\nNo amd_x3d_vcache driver instance was found under "
+                    + tr("\n\nNo amd_x3d_vcache driver instance was found under "
                       "/sys/bus/platform/drivers/amd_x3d_vcache — either this "
                       "isn't an AMD 3D V-Cache CPU, or the running kernel doesn't "
                       "have the driver.  The setting will be saved but skipped at "
-                      "PRE time until the driver is bound."
+                      "PRE time until the driver is bound.")
                 )
 
         # Save / status / log button row
         action_row = QHBoxLayout()
         action_row.setSpacing(6)
         self._save_btn = _tool_btn(
-            "💾  Save to /etc/ (pkexec)", "#76b900", "#76b900", "#0c0e12", bold=True
+            tr("💾  Save to /etc/ (pkexec)"), "#76b900", "#76b900", "#0c0e12", bold=True
         )
         self._save_btn.clicked.connect(self._on_save)
-        self._status_btn = _tool_btn("▶  Run STATUS")
+        self._status_btn = _tool_btn(tr("▶  Run STATUS"))
         self._status_btn.clicked.connect(self._on_run_status)
-        self._log_btn = _tool_btn("📄  View Log")
+        self._log_btn = _tool_btn(tr("📄  View Log"))
         self._log_btn.clicked.connect(self._on_view_log)
         action_row.addWidget(self._save_btn)
         action_row.addWidget(self._status_btn)
@@ -793,9 +794,9 @@ QSpinBox::up-button, QSpinBox::down-button{ width:16px; }
 
         # ── Console ───────────────────────────────────────────────────────────
         console_hdr = QHBoxLayout()
-        console_lbl = QLabel("Output")
+        console_lbl = QLabel(tr("Output"))
         console_lbl.setStyleSheet("color:#8f9bb0; font-size:12px; font-weight:700;")
-        clear_btn = _tool_btn("Clear")
+        clear_btn = _tool_btn(tr("Clear"))
         clear_btn.clicked.connect(lambda: self._console.clear())
         console_hdr.addWidget(console_lbl)
         console_hdr.addStretch()
@@ -831,7 +832,7 @@ QPlainTextEdit{
 
     def _refresh_install_state(self):
         src_ok = (self._BUNDLED_SRC / "install.sh").is_file()
-        self._lgt_src_status.setText("✔ found" if src_ok else "✘ not found")
+        self._lgt_src_status.setText(tr("✔ found") if src_ok else tr("✘ not found"))
         self._lgt_src_status.setStyleSheet(
             f"color:{'#76b900' if src_ok else '#c04040'}; "
             "font-size:12px; font-weight:700;"
@@ -840,24 +841,23 @@ QPlainTextEdit{
             mode = lgtune_mode()
             how = {"setuid": "setuid root", "polkit": "polkit + cap_sys_nice, no setuid"}.get(
                 mode, "neither setuid nor polkit — PRE/POST will fail; re-install")
-            self._status_banner.setText(f"✔  Installed ({how})  —  {LGTUNE_WRAPPER}")
+            self._status_banner.setText(tr('✔  Installed ({value_1})  —  {value_2}').format(value_1=how,
+                                           value_2=LGTUNE_WRAPPER))
             self._status_banner.setStyleSheet(
                 f"color:{'#76b900' if mode else '#e3a73f'}; font-size:12px; font-weight:700; padding:4px;"
             )
             self._install_btn.hide()
             self._uninstall_btn.show()
             self._switch_btn.show()
-            self._switch_btn.setText("Switch to setuid mode (pkexec)" if mode == "polkit"
-                                     else "Switch to polkit mode (pkexec)")
+            self._switch_btn.setText(tr("Switch to setuid mode (pkexec)") if mode == "polkit"
+                                     else tr("Switch to polkit mode (pkexec)"))
             self._polkit_chk.hide()
             self._settings_group.setEnabled(True)
         else:
             self._switch_btn.hide()
             self._polkit_chk.show()
             self._status_banner.setText(
-                "✘  Not installed  —  wrapper not found at "
-                f"{LGTUNE_WRAPPER}.  "
-                "Click Install to build and install from the bundled source."
+                tr('✘  Not installed  —  wrapper not found at {value_1}.  Click Install to build and install from the bundled source.').format(value_1=LGTUNE_WRAPPER)
             )
             self._status_banner.setStyleSheet(
                 "color:#c04040; font-size:12px; font-weight:700; padding:4px;"
@@ -1019,13 +1019,11 @@ QPlainTextEdit{
         if not install_sh.is_file():
             QMessageBox.warning(
                 self, tr("Bundled source not found"),
-                f"install.sh not found at:\n  {install_sh}\n\n"
-                "Make sure the lutris-game-tune-main/ directory is present "
-                "next to DRSTool.py (it is part of the DRSTool repository)."
+                tr('install.sh not found at:\n  {value_1}\n\nMake sure the lutris-game-tune-main/ directory is present next to DRSTool.py (it is part of the DRSTool repository).').format(value_1=install_sh)
             )
             return
         args = ["bash", str(install_sh)] + (["--polkit"] if self._polkit_chk.isChecked() else [])
-        self._log(f"==> Running pkexec {' '.join(args)}")
+        self._log(tr('==> Running pkexec {value_1}').format(value_1=' '.join(args)))
         self._run_proc("pkexec", args, tag="install")
 
     def _on_switch_mode(self):
@@ -1033,10 +1031,10 @@ QPlainTextEdit{
         new = "setuid" if cur == "polkit" else "polkit"
         if QMessageBox.question(
                 self, tr("Switch install mode"),
-                f"Re-install lutris-game-tune in {new} mode?\n\n"
-                + ("PRE/POST will go through pkexec; Lutris games configured by DRSTool need one more "
-                   "Apply on the Lutris tab to pick up the new command." if new == "polkit" else
-                   "The wrapper becomes setuid root again and the polkit action is removed."),
+                tr('Re-install lutris-game-tune in {value_1} mode?\n\n').format(value_1=new)
+                + (tr("PRE/POST will go through pkexec; Lutris games configured by DRSTool need one more "
+                   "Apply on the Lutris tab to pick up the new command.") if new == "polkit" else
+                   tr("The wrapper becomes setuid root again and the polkit action is removed.")),
                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
             return
         self._polkit_chk.setChecked(new == "polkit")
@@ -1054,9 +1052,9 @@ QPlainTextEdit{
             return
         uninstall_sh = str(LGTUNE_LIB_DIR / "uninstall.sh")
         if not Path(uninstall_sh).is_file():
-            self._log(f"ERROR: uninstall.sh not found at {uninstall_sh}")
+            self._log(tr('ERROR: uninstall.sh not found at {value_1}').format(value_1=uninstall_sh))
             return
-        self._log(f"==> Running pkexec bash {uninstall_sh}")
+        self._log(tr('==> Running pkexec bash {value_1}').format(value_1=uninstall_sh))
         self._run_proc("pkexec", ["bash", uninstall_sh], tag="uninstall")
 
     def _on_save(self):
@@ -1064,7 +1062,7 @@ QPlainTextEdit{
         # Content goes through stdin. It is written to a temp file next to the
         # target and renamed over it, so an interrupted write can never leave
         # an empty/truncated /etc/lutris-game-tune.conf behind.
-        self._log("==> Writing /etc/lutris-game-tune.conf via pkexec …")
+        self._log(tr("==> Writing /etc/lutris-game-tune.conf via pkexec …"))
         script = (
             "set -e; "
             "tmp=$(mktemp /etc/.lutris-game-tune.conf.XXXXXX); "
@@ -1084,7 +1082,7 @@ QPlainTextEdit{
 
     def _on_run_status(self):
         if not self._is_installed():
-            self._log("lutris-game-tune is not installed.")
+            self._log(tr("lutris-game-tune is not installed."))
             return
         self._log(f"==> {lgtune_cmd('STATUS')}")
         # setuid mode needs no pkexec: there is no polkit action then, so pkexec
@@ -1096,9 +1094,9 @@ QPlainTextEdit{
 
     def _on_view_log(self):
         if not LGTUNE_LOG.is_file():
-            self._log(f"Log file not found: {LGTUNE_LOG}")
+            self._log(tr('Log file not found: {value_1}').format(value_1=LGTUNE_LOG))
             return
-        self._log(f"==> tail -80 {LGTUNE_LOG}")
+        self._log(tr('==> tail -80 {value_1}').format(value_1=LGTUNE_LOG))
         self._run_proc("tail", ["-n", "80", str(LGTUNE_LOG)], tag="log")
 
     # ── QProcess plumbing ─────────────────────────────────────────────────────
@@ -1107,7 +1105,7 @@ QPlainTextEdit{
                   stdin_data: Optional[bytes] = None):
         # Callers that need root pass "pkexec" as the program themselves.
         if self._proc and self._proc.state() != QProcess.NotRunning:
-            self._log("A process is already running — please wait.")
+            self._log(tr("A process is already running — please wait."))
             return
         self._out_buf = ""
         proc = QProcess(self)
@@ -1132,25 +1130,26 @@ QPlainTextEdit{
     def _on_proc_error(self, error, proc: QProcess):
         if error == QProcess.FailedToStart:
             self._log(
-                f"ERROR: could not start '{proc.program()}' — is pkexec installed?"
+                tr("ERROR: could not start '{value_1}' — is pkexec installed?").format(value_1=proc.program())
             )
 
     def _on_finished(self, exit_code: int, exit_status, tag: str):
         if exit_status == QProcess.CrashExit:
-            self._log(f"ERROR: '{tag}' process crashed.")
+            self._log(tr("ERROR: '{value_1}' process crashed.").format(value_1=tag))
             return
         if tag != "log" and pkexec_auth_failed(exit_code, self._out_buf):
-            self._log("Authorization cancelled or denied (pkexec).")
+            self._log(tr("Authorization cancelled or denied (pkexec)."))
             return
         if exit_code != 0 and tag not in ("log", "status"):
-            self._log(f"ERROR: '{tag}' failed (exit code {exit_code}).")
+            self._log(tr("ERROR: '{value_1}' failed (exit code {value_2}).").format(value_1=tag,
+                         value_2=exit_code))
             return
         if tag == "install":
-            self._log("==> Installation complete.")
+            self._log(tr("==> Installation complete."))
             self._refresh_install_state()
             self._load_conf()
         elif tag == "uninstall":
-            self._log("==> Uninstall complete.")
+            self._log(tr("==> Uninstall complete."))
             self._refresh_install_state()
         elif tag == "save":
-            self._log("==> Config saved successfully.")
+            self._log(tr("==> Config saved successfully."))

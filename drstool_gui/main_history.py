@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import Optional
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialog
+from .i18n import tr
 from .dialogs import ChangesDialog
 from .lookup import env_def
 from .state import canon_flat, describe_change, single_change_key, state_as_profile, state_from_profile
@@ -81,18 +82,18 @@ class HistoryMixin:
             self._state_timer.stop()
             self._on_state_settled()
         if not self._timeline or not self._timeline.can_undo():
-            self.statusBar().showMessage("Nothing to undo", 2000)
+            self.statusBar().showMessage(tr("Nothing to undo"), 2000)
             return
         what = self._timeline.undo_label()
         self.apply_state(self._timeline.undo())
-        self.statusBar().showMessage(f"Undid: {what}", 4000)
+        self.statusBar().showMessage(tr('Undid: {value_1}').format(value_1=what), 4000)
     def redo(self):
         if not self._timeline or not self._timeline.can_redo():
-            self.statusBar().showMessage("Nothing to redo", 2000)
+            self.statusBar().showMessage(tr("Nothing to redo"), 2000)
             return
         what = self._timeline.redo_label()
         self.apply_state(self._timeline.redo())
-        self.statusBar().showMessage(f"Redid: {what}", 4000)
+        self.statusBar().showMessage(tr('Redid: {value_1}').format(value_1=what), 4000)
     def _jump_history(self, idx: int):
         if self._state_timer.isActive():
             self._state_timer.stop()
@@ -100,16 +101,16 @@ class HistoryMixin:
         st = self._timeline.jump(idx) if self._timeline else None
         if st is not None:
             self.apply_state(st)
-            self.statusBar().showMessage("Jumped in history", 3000)
+            self.statusBar().showMessage(tr("Jumped in history"), 3000)
     def _update_undo_ui(self):
         tl = self._timeline
         can_u, can_r = bool(tl and tl.can_undo()), bool(tl and tl.can_redo())
         self._undo_btn.setEnabled(bool(tl))
         self._undo_btn.setText("↶")
-        self._undo_btn.setToolTip(f"Undo: {tl.undo_label()}  (Ctrl+Z)\nArrow: history" if can_u
-                                  else "Nothing to undo — arrow: history")
+        self._undo_btn.setToolTip(tr('Undo: {value_1}  (Ctrl+Z)\nArrow: history').format(value_1=tl.undo_label()) if can_u
+                                  else tr("Nothing to undo — arrow: history"))
         self._redo_btn.setEnabled(can_r)
-        self._redo_btn.setToolTip(f"Redo: {tl.redo_label()}  (Ctrl+Shift+Z)" if can_r else "Nothing to redo")
+        self._redo_btn.setToolTip(tr('Redo: {value_1}  (Ctrl+Shift+Z)').format(value_1=tl.redo_label()) if can_r else tr("Nothing to redo"))
     def _fill_history_menu(self):
         m = self._undo_menu
         m.clear()
@@ -118,7 +119,7 @@ class HistoryMixin:
         entries = self._timeline.entries()
         shown = entries[-30:]
         if len(entries) > len(shown):
-            a = m.addAction(f"… {len(entries) - len(shown)} older step(s)")
+            a = m.addAction(tr('… {value_1} older step(s)').format(value_1=len(entries) - len(shown)))
             a.setEnabled(False)
         for idx, label, ts, is_cur in reversed(shown):
             a = m.addAction(f"{'●' if is_cur else '   '}  {label}    ·  {datetime.fromtimestamp(ts):%H:%M:%S}")

@@ -52,7 +52,7 @@ SHORTCUT_SHEET = [
 class ShortcutsDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Keyboard shortcuts")
+        self.setWindowTitle(tr("Keyboard shortcuts"))
         self.setModal(True)
         self.setMinimumWidth(560)
         lay = QVBoxLayout(self)
@@ -138,14 +138,14 @@ class AppearanceDialog(QDialog):
         form.addRow(tr("List density"), self._density)
         form.addRow(tr("UI scale"), self._scale)
         lay.addLayout(form)
-        self._restore = QCheckBox("Restore the last profile and selections on start")
+        self._restore = QCheckBox(tr("Restore the last profile and selections on start"))
         self._restore.setChecked(ap["restore"])
         lay.addWidget(self._restore)
-        self._animations = QCheckBox("Animations (sliding tab marker, page fade, notifications)")
+        self._animations = QCheckBox(tr("Animations (sliding tab marker, page fade, notifications)"))
         self._animations.setChecked(ap["animations"])
         lay.addWidget(self._animations)
-        note = QLabel("Theme, accent, density and scale are read at start-up, so they apply after a restart. "
-                      "The accent also colours “ok” states, which are green by default.")
+        note = QLabel(tr("Theme, accent, density and scale are read at start-up, so they apply after a restart. "
+                      "The accent also colours “ok” states, which are green by default."))
         note.setWordWrap(True)
         note.setStyleSheet(f"color:{T['muted']};font-size:11px;")
         lay.addWidget(note)

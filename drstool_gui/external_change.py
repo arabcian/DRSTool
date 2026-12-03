@@ -6,6 +6,7 @@ from typing import Dict, List
 from PySide6.QtCore import QFileSystemWatcher, QObject, QTimer, Signal
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
+from .i18n import tr
 from .theme import T
 from .tool_ui import _tool_btn
 from .widgets import _file_sha
@@ -38,7 +39,7 @@ class ExternalChangeBanner(QFrame):
             b = _tool_btn(label)
             b.clicked.connect(lambda _c=False, f=cb: (self.drop(key), f()))
             h.addWidget(b)
-        ig = _tool_btn("Ignore")
+        ig = _tool_btn(tr("Ignore"))
         ig.clicked.connect(lambda _c=False: self.drop(key))
         h.addWidget(ig)
         self._rows[key] = row

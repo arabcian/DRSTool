@@ -108,7 +108,7 @@ class _Toast(QFrame):
         try:
             self.action[1]()
         except Exception as ex:
-            toast(f"Action failed: {ex}", "error")
+            toast(tr('Action failed: {value_1}').format(value_1=ex), "error")
 
     def dismiss(self):
         self._timer.stop()
@@ -251,7 +251,7 @@ def offer_undo(label: str):
                     getattr(w, fn)()
                 except Exception:
                     _log.debug("ignored error", exc_info=True)
-        toast(f"Restored {done} file(s) from backup" + ((" — " + "; ".join(bad)) if bad else ""),
+        toast(tr('Restored {value_1} file(s) from backup').format(value_1=done) + ((" — " + "; ".join(bad)) if bad else ""),
               "warn" if bad else "ok", 7000)
 
     toast(label, "ok", 12000, ("Undo", undo))

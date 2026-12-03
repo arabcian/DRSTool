@@ -108,7 +108,7 @@ def main():
     _UX_FILTER = UXFilter(app)       # after the build: it still names later pages and dialogs on Show
     _UX_FILTER.label_tree(window)
     if cli_args.profile and not window.load_profile_by_name(cli_args.profile):
-        window.statusBar().showMessage(f'No such profile: {cli_args.profile}', 8000)
+        window.statusBar().showMessage(tr('No such profile: {value_1}').format(value_1=cli_args.profile), 8000)
     window.show()
     sys.exit(app.exec())
 

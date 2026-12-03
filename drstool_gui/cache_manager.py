@@ -292,9 +292,9 @@ class CacheManagerWidget(QWidget):
         self._banner.hide()
         lay.addWidget(self._banner)
         brow = QHBoxLayout()
-        self._btn_clear_stale = _tool_btn("Clear driver-bound caches")
+        self._btn_clear_stale = _tool_btn(tr("Clear driver-bound caches"))
         self._btn_clear_stale.clicked.connect(self._clear_stale)
-        self._btn_ack = _tool_btn("Keep & acknowledge")
+        self._btn_ack = _tool_btn(tr("Keep & acknowledge"))
         self._btn_ack.clicked.connect(self._acknowledge)
         brow.addWidget(self._btn_clear_stale)
         brow.addWidget(self._btn_ack)
@@ -309,7 +309,7 @@ class CacheManagerWidget(QWidget):
         lay.addWidget(self._env_line)
         self._tree = QTreeWidget()
         self._tree.setColumnCount(5)
-        self._tree.setHeaderLabels(["Cache", "Size", "Files", "Last written", "Path"])
+        self._tree.setHeaderLabels([tr("Cache"), tr("Size"), tr("Files"), tr("Last written"), tr("Path")])
         self._tree.setSelectionMode(QTreeWidget.ExtendedSelection)
         self._tree.setUniformRowHeights(True)
         self._tree.setStyleSheet(_pack2_table_ss())
@@ -321,18 +321,18 @@ class CacheManagerWidget(QWidget):
         self._tree.setColumnWidth(4, 260)
         lay.addWidget(self._tree, 1)
         row = FlowLayout()
-        b_scan = _tool_btn("Rescan", bold=True)
+        b_scan = _tool_btn(tr("Rescan"), bold=True)
         b_scan.clicked.connect(self.rescan)
-        self._btn_cancel_scan = _tool_btn("Cancel scan")
+        self._btn_cancel_scan = _tool_btn(tr("Cancel scan"))
         self._btn_cancel_scan.clicked.connect(self._cancel_scan)
         self._btn_cancel_scan.setEnabled(False)
-        b_add = _tool_btn("Add folder…")
+        b_add = _tool_btn(tr("Add folder…"))
         b_add.clicked.connect(self._add_folder)
-        b_open = _tool_btn("Open folder")
+        b_open = _tool_btn(tr("Open folder"))
         b_open.clicked.connect(self._open_selected)
-        b_clear = _tool_btn("Clear selected")
+        b_clear = _tool_btn(tr("Clear selected"))
         b_clear.clicked.connect(self._clear_selected)
-        self._btn_cancel_delete = _tool_btn("Cancel cleanup")
+        self._btn_cancel_delete = _tool_btn(tr("Cancel cleanup"))
         self._btn_cancel_delete.clicked.connect(self._cancel_clear)
         self._btn_cancel_delete.setEnabled(False)
         for b in (b_scan, self._btn_cancel_scan, b_add, b_open, b_clear, self._btn_cancel_delete):
@@ -384,14 +384,15 @@ class CacheManagerWidget(QWidget):
             return
         env = self._user_env()
         shown = [f"{k}={env[k]}" for k in self.CACHE_ENV if env.get(k)]
-        self._env_line.setText("Cache variables set in the Env Vars tab: " + "  ".join(shown)
-                               if shown else "No cache-related variables are set in the Env Vars tab.")
-        self._total.setText("Scanning…")
+        self._env_line.setText(tr("Cache variables set in the Env Vars tab: ") + "  ".join(shown)
+                               if shown else tr("No cache-related variables are set in the Env Vars tab."))
+        self._total.setText(tr("Scanning…"))
         self._thread = _CacheScanThread(env, self._extra_folders())
         TASKS.track(self._thread, "Cache: scan", _NAV("Cache"), self._thread.progress)
         self._thread.done.connect(self._on_scanned)
         self._thread.progress.connect(
-            lambda count, label: self._total.setText(f"Scanning… {count} files ({label})"))
+            lambda count, label: self._total.setText(tr('Scanning… {value_1} files ({value_2})').format(value_1=count,
+                                                        value_2=label)))
         self._thread.finished.connect(self._scan_finished)
         self._btn_cancel_scan.setEnabled(True)
         self._thread.start()
@@ -442,7 +443,8 @@ class CacheManagerWidget(QWidget):
                     child.setToolTip(0, "Built for an older NVIDIA driver — stale, will be rebuilt.")
                 top.addChild(child)
             top.setExpanded(len(items) <= 12)
-        self._total.setText(f"{len(self._nodes)} location(s) · {_fmt_bytes(total)} total")
+        self._total.setText(tr('{value_1} location(s) · {value_2} total').format(value_1=len(self._nodes),
+                               value_2=_fmt_bytes(total)))
 
     @staticmethod
     def _fmt_time(ts: float) -> str:
@@ -465,10 +467,8 @@ class CacheManagerWidget(QWidget):
             self.stale_changed.emit(stale)
         if stale:
             self._banner.setText(
-                f"⚠ NVIDIA driver changed: {seen} → {cur}. Driver-bound caches (NVIDIA GL/compute, "
-                f"vkd3d-proton pipeline caches — marked ⚠) were built for the old driver and are "
-                f"invalid: the first run of each game rebuilds them, so expect shader-compile stutter "
-                f"once. DXVK state caches and Mesa/Fossilize data stay valid.")
+                tr('⚠ NVIDIA driver changed: {value_1} → {value_2}. Driver-bound caches (NVIDIA GL/compute, vkd3d-proton pipeline caches — marked ⚠) were built for the old driver and are invalid: the first run of each game rebuilds them, so expect shader-compile stutter once. DXVK state caches and Mesa/Fossilize data stay valid.').format(value_1=seen,
+                   value_2=cur))
             self._banner.show()
             self._banner_btns.show()
             if not self._driver_msg_sent:
@@ -540,9 +540,11 @@ class CacheManagerWidget(QWidget):
             preview += f"\n  … and {len(ok) - 12} more"
         if QMessageBox.question(
                 self, tr("Clear caches"),
-                f"Delete the contents of {len(ok)} location(s), freeing about {_fmt_bytes(size)}?\n\n{preview}"
-                + (f"\n\n{refused} location(s) skipped (not recognised as caches)." if refused else "")
-                + "\n\nGames rebuild their caches on the next run (one-time stutter).") != QMessageBox.Yes:
+                tr('Delete the contents of {value_1} location(s), freeing about {value_2}?\n\n{value_3}').format(value_1=len(ok),
+                   value_2=_fmt_bytes(size),
+                   value_3=preview)
+                + (tr('\n\n{value_1} location(s) skipped (not recognised as caches).').format(value_1=refused) if refused else "")
+                + tr("\n\nGames rebuild their caches on the next run (one-time stutter).")) != QMessageBox.Yes:
             return
         if self._delete_thread is not None and self._delete_thread.isRunning():
             return
@@ -550,7 +552,7 @@ class CacheManagerWidget(QWidget):
         TASKS.track(self._delete_thread, "Cache: clean", _NAV("Cache"),
                     progress=self._delete_thread.progress)
         self._delete_thread.progress.connect(
-            lambda count, _path: self._total.setText(f"Cleaning… {count} files removed"))
+            lambda count, _path: self._total.setText(tr('Cleaning… {value_1} files removed').format(value_1=count)))
         self._delete_thread.done.connect(self._on_cleaned)
         self._delete_thread.finished.connect(lambda: QTimer.singleShot(0, self.rescan))
         self._btn_cancel_delete.setEnabled(True)
@@ -573,6 +575,6 @@ class CacheManagerWidget(QWidget):
         if errors:
             details = "\n".join(errors[:15])
             QMessageBox.warning(self, tr("Cache cleanup incomplete"),
-                                summary + f"\n\n{len(errors)} error(s):\n" + details)
+                                summary + tr('\n\n{value_1} error(s):\n').format(value_1=len(errors)) + details)
         else:
             self._total.setText(summary)

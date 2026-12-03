@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from .i18n import tr
 from .favorites import FAVS
 from .theme import T
 
@@ -29,16 +30,16 @@ class CommandPalette(QDialog):
         lay.setContentsMargins(10, 10, 10, 10)
         lay.setSpacing(6)
         self._edit = QLineEdit()
-        self._edit.setPlaceholderText("Search settings, env vars, GPU archs, tools…   "
-                                      "(Enter: open · Ctrl+D: favorite · Esc: close)")
+        self._edit.setPlaceholderText(tr("Search settings, env vars, GPU archs, tools…   "
+                                      "(Enter: open · Ctrl+D: favorite · Esc: close)"))
         self._edit.setStyleSheet(f"QLineEdit{{background:{T['surface']};border:1px solid {T['border_hi']};"
                                  f"color:{T['text']};padding:6px 10px;border-radius:5px;font-size:14px;}}")
         self._edit.textChanged.connect(self._refill)
         self._edit.installEventFilter(self)
         lay.addWidget(self._edit)
         row = QHBoxLayout()
-        self._only_set = QCheckBox("only set")
-        self._only_fav = QCheckBox("★ favorites")
+        self._only_set = QCheckBox(tr("only set"))
+        self._only_fav = QCheckBox(tr("★ favorites"))
         for c in (self._only_set, self._only_fav):
             c.setStyleSheet(f"color:{T['text2']};")
             c.toggled.connect(lambda _c: self._refill())
@@ -113,7 +114,8 @@ class CommandPalette(QDialog):
                 li.setForeground(QColor(T["muted"]))
                 li.setToolTip(it["unavail"])
             self._list.addItem(li)
-        self._count.setText(f"{min(len(scored), 300)} of {len(self._items)}")
+        self._count.setText(tr('{value_1} of {value_2}').format(value_1=min(len(scored), 300),
+                               value_2=len(self._items)))
         if self._list.count():
             self._list.setCurrentRow(0)
 

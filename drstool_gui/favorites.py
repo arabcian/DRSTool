@@ -6,6 +6,7 @@ from typing import Dict, List, Optional
 from PySide6.QtCore import QObject, QSettings, Qt, Signal
 from PySide6.QtWidgets import QListWidget, QMenu
 
+from .i18n import tr
 from .base import APP_ID
 from .widgets import ROLE_KIND
 
@@ -82,8 +83,8 @@ def install_fav_menu(lw: QListWidget, kind: str, key_of=None) -> None:
         if not key or (isinstance(key, str) and key.startswith("__")):
             return
         m = QMenu(lw)
-        a = m.addAction("Remove from favorites" if FAVS.is_fav(kind, key)
-                        else "★  Add to favorites   (Ctrl+D)")
+        a = m.addAction(tr("Remove from favorites") if FAVS.is_fav(kind, key)
+                        else tr("★  Add to favorites   (Ctrl+D)"))
         if m.exec(lw.viewport().mapToGlobal(pos)) is a:
             FAVS.toggle(kind, key)
 

@@ -7,6 +7,7 @@ from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
 from PySide6.QtWidgets import QListWidget, QListWidgetItem, QPushButton, QStyle
 
 from .theme import APPEARANCE, btn_ss, DENSITY_ROWS, T
+from .i18n import tr
 from .widgets import (
     make_header_item, make_list_item, ROLE_KIND, setup_sidebar_list, SidebarDelegate,
 )
@@ -146,11 +147,11 @@ class ExtraToolsSidebarWidget(QListWidget):
         for sec, title, glyph, sub in TOOL_NAV:
             if sec != section:
                 section = sec
-                self.addItem(make_header_item(sec))
-            it = make_list_item(title, title)
-            it.setData(ROLE_SUB, sub)
+                self.addItem(make_header_item(tr(sec)))
+            it = make_list_item(tr(title), title)
+            it.setData(ROLE_SUB, tr(sub))
             it.setData(ROLE_GLYPH, glyph)
-            it.setToolTip(sub)
+            it.setToolTip(tr(sub))
             self.addItem(it)
             self._by_title[title] = it
         self.currentItemChanged.connect(self._go)
@@ -160,9 +161,9 @@ class ExtraToolsSidebarWidget(QListWidget):
         # Any tool tab not listed above still gets an entry, so nothing is unreachable.
         extra = [t for t in tools.tab_titles() if t not in self._by_title]
         if extra:
-            self.addItem(make_header_item("More"))
+            self.addItem(make_header_item(tr("More")))
             for t in extra:
-                it = make_list_item(t, t)
+                it = make_list_item(tr(t), t)
                 it.setData(ROLE_GLYPH, "\u25c7")
                 self.addItem(it)
                 self._by_title[t] = it

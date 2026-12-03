@@ -13,7 +13,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from drstool_core.i18n import TR  # noqa: E402
+from drstool_core.i18n import TR, _turkish_catalog  # noqa: E402
 
 CALLS = {'QLabel','QPushButton','QCheckBox','QGroupBox','_tool_btn','_title_label','_desc_label',
          'setText','setWindowTitle','setToolTip','setPlaceholderText','setTitle','addAction',
@@ -40,8 +40,9 @@ def audit(root: Path) -> dict:
                 for element in elements:
                     if isinstance(element, ast.Constant) and isinstance(element.value,str) and element.value.strip():
                         strings[element.value].add(p.name)
-    translated = sorted(s for s in strings if s in TR)
-    pending = {s: sorted(strings[s]) for s in sorted(strings) if s not in TR}
+    known = TR.keys() | _turkish_catalog().keys()
+    translated = sorted(s for s in strings if s in known)
+    pending = {s: sorted(strings[s]) for s in sorted(strings) if s not in known}
     return {'static_labels': len(strings), 'catalogued_static_labels': len(translated),
             'not_catalogued': len(pending), 'untranslated': pending,
             'note': 'Dynamic labels, strings composed with f-strings and Qt tooltips may not be covered.'}

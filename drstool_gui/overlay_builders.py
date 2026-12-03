@@ -226,7 +226,7 @@ class MangoHudBuilder(QWidget):
         left = QVBoxLayout()
         root.addLayout(left, 3)
         self._filter = QLineEdit()
-        self._filter.setPlaceholderText("Filter options…")
+        self._filter.setPlaceholderText(tr("Filter options…"))
         self._filter.setClearButtonEnabled(True)
         self._filter.setMinimumWidth(170)
         self._filter.textChanged.connect(self._apply_filter)
@@ -237,7 +237,7 @@ class MangoHudBuilder(QWidget):
             b = _tool_btn(name)
             b.clicked.connect(lambda _c=False, n=name: self._preset(n))
             top.addWidget(b)
-        b = _tool_btn("Clear")
+        b = _tool_btn(tr("Clear"))
         b.clicked.connect(lambda: self._load({}))
         top.addWidget(b)
 
@@ -259,7 +259,7 @@ class MangoHudBuilder(QWidget):
         for key, kind, dflt, group, desc in MANGOHUD_OPTS:
             if group != cur_group:
                 cur_group = group
-                gl = QLabel(group.upper())
+                gl = QLabel(tr(group).upper())
                 gl.setStyleSheet(f"color:{T['accent']}; font-size:11px; font-weight:700; padding-top:8px;")
                 grid.addWidget(gl, r, 0, 1, 3)
                 self._group_labels[group] = gl
@@ -280,9 +280,9 @@ class MangoHudBuilder(QWidget):
                 ed.setFixedWidth(130)
                 ed.textEdited.connect(lambda _t, k=key: self._on_edit(k))
             cb.toggled.connect(lambda _c, k=key: self._refresh())
-            d = QLabel(desc)
+            d = QLabel(tr(desc))
             d.setWordWrap(True)                 # long descriptions wrap rather than widen the grid
-            cb.setToolTip(desc)                 # still readable when the column is hidden (narrow window)
+            cb.setToolTip(tr(desc))                 # still readable when the column is hidden (narrow window)
             d.setStyleSheet(f"color:{T['muted']}; font-size:11px;")
             grid.addWidget(cb, r, 0)
             if ed is not None:
@@ -325,7 +325,7 @@ class MangoHudBuilder(QWidget):
         self._envprev.setStyleSheet(_MONO_BOX_QSS)
         self._envprev.setMaximumHeight(90)
         right.addWidget(self._envprev, 1)
-        self._also_on = QCheckBox("also set MANGOHUD=1")
+        self._also_on = QCheckBox(tr("also set MANGOHUD=1"))
         self._also_on.setChecked(True)
         self._also_on.setStyleSheet(f"color:{T['text2']};")
         right.addWidget(self._also_on)
@@ -338,7 +338,7 @@ class MangoHudBuilder(QWidget):
             if primary:
                 b.setToolTip(tr("Set MANGOHUD_CONFIG in the Environment tab"))
             elif fn == self._save:
-                b.setToolTip("Writes a MangoHud.conf and sets MANGOHUD_CONFIGFILE to it in the Environment tab")
+                b.setToolTip(tr("Writes a MangoHud.conf and sets MANGOHUD_CONFIGFILE to it in the Environment tab"))
             b.clicked.connect(fn)
             right.addWidget(b)
         self._status = QLabel("")
@@ -355,7 +355,7 @@ class MangoHudBuilder(QWidget):
 
     @staticmethod
     def _cap(t):
-        l = QLabel(t)
+        l = QLabel(tr(t))
         l.setWordWrap(True)
         l.setStyleSheet(f"color:{T['muted']}; font-size:11px; font-weight:700;")
         return l
@@ -498,19 +498,19 @@ class MangoHudBuilder(QWidget):
         known = {*self._rows, "legacy_layout"}
         self._load({k: v for k, v in vals.items() if k in known})
         unk = [k for k in vals if k not in known]
-        self._status.setText(f"Loaded {len(vals) - len(unk)} option(s)" +
-                             (f"; ignored unknown: {', '.join(unk[:8])}" if unk else "."))
+        self._status.setText(tr('Loaded {value_1} option(s)').format(value_1=len(vals) - len(unk)) +
+                             (tr('; ignored unknown: {value_1}').format(value_1=', '.join(unk[:8])) if unk else "."))
 
     def _to_env(self):
         v = self.values()
         if not v:
-            self._status.setText("Nothing enabled.")
+            self._status.setText(tr("Nothing enabled."))
             return
         ok = _set_env_on_window(self, "MANGOHUD_CONFIG", mangohud_env_string(v))
         if ok and self._also_on.isChecked():
             _set_env_on_window(self, "MANGOHUD", "1")
-        self._status.setText("MANGOHUD_CONFIG written to the Environment tab (option values containing "
-                             "commas use '+' in this form)." if ok else "⚠ no main window")
+        self._status.setText(tr("MANGOHUD_CONFIG written to the Environment tab (option values containing "
+                             "commas use '+' in this form).") if ok else tr("⚠ no main window"))
 
     def _save(self):
         v = self.values()
@@ -521,9 +521,9 @@ class MangoHudBuilder(QWidget):
         default = Path.home() / ".config/MangoHud/MangoHud.conf"
         if p != default:
             _set_env_on_window(self, "MANGOHUD_CONFIGFILE", str(p))
-            self._status.setText(f"Saved {p} and set MANGOHUD_CONFIGFILE.")
+            self._status.setText(tr('Saved {value_1} and set MANGOHUD_CONFIGFILE.').format(value_1=p))
         else:
-            self._status.setText(f"Saved {p} (MangoHud reads this path by default).")
+            self._status.setText(tr('Saved {value_1} (MangoHud reads this path by default).').format(value_1=p))
 
 
 # ── vkBasalt ────────────────────────────────────────────────────────────────
@@ -591,7 +591,7 @@ class VkBasaltBuilder(QWidget):
         self._effects.setDragDropMode(QListWidget.InternalMove)
         self._effects.setFixedHeight(28 * len(VKB_EFFECTS) + 10)
         for eid, label in VKB_EFFECTS:
-            it = QListWidgetItem(f"{eid}  —  {label}")
+            it = QListWidgetItem(f"{eid}  —  {tr(label)}")
             it.setData(Qt.UserRole, eid)
             it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
             it.setCheckState(Qt.Unchecked)
@@ -624,10 +624,10 @@ class VkBasaltBuilder(QWidget):
                 w.setValue(dflt)
                 w.valueChanged.connect(lambda _v: self._refresh())
                 w.installEventFilter(_NO_SCROLL_FILTER)
-            w.setToolTip(desc)
+            w.setToolTip(tr(desc))
             self._params[key] = (w, kind, eff)
             lab = QLabel(f"{key}")
-            lab.setToolTip(desc)
+            lab.setToolTip(tr(desc))
             lab.setStyleSheet(f"color:{T['text2']}; font-family:{T['mono']}; font-size:11px;")
             form.addRow(lab, w)
         lay.addLayout(form)
@@ -635,7 +635,7 @@ class VkBasaltBuilder(QWidget):
         lay.addWidget(MangoHudBuilder._cap("LUT / RESHADE / KEYS"))
         ff = QFormLayout()
         self._lut = QLineEdit()
-        self._lut.setPlaceholderText("lutFile  (only used when 'lut' is checked)")
+        self._lut.setPlaceholderText(tr("lutFile  (only used when 'lut' is checked)"))
         self._rtex = QLineEdit()
         self._rtex.setPlaceholderText("reshadeTexturePath")
         self._rinc = QLineEdit()
@@ -646,10 +646,10 @@ class VkBasaltBuilder(QWidget):
         for w in (self._lut, self._rtex, self._rinc, self._key):
             w.textChanged.connect(lambda _t: self._refresh())
         self._on.toggled.connect(lambda _c: self._refresh())
-        ff.addRow("lutFile", self._lut)
+        ff.addRow(tr("lutFile"), self._lut)
         ff.addRow("reshadeTexturePath", self._rtex)
         ff.addRow("reshadeIncludePath", self._rinc)
-        ff.addRow("toggleKey", self._key)
+        ff.addRow(tr("toggleKey"), self._key)
         ff.addRow("", self._on)
         lay.addLayout(ff)
         lay.addWidget(MangoHudBuilder._cap("EXTRA RESHADE EFFECTS   (one per line:  name = /path/to/effect.fx)"))
@@ -666,7 +666,7 @@ class VkBasaltBuilder(QWidget):
         self._prev.setReadOnly(True)
         self._prev.setStyleSheet(_MONO_BOX_QSS)
         right.addWidget(self._prev, 1)
-        self._also_on = QCheckBox("also set ENABLE_VKBASALT=1")
+        self._also_on = QCheckBox(tr("also set ENABLE_VKBASALT=1"))
         self._also_on.setChecked(True)
         self._also_on.setStyleSheet(f"color:{T['text2']};")
         right.addWidget(self._also_on)
@@ -676,7 +676,7 @@ class VkBasaltBuilder(QWidget):
             b = (_tool_btn(label, bg="#26330f", border="#4a7300", fg="#cfe9a0", bold=True) if primary
                  else _tool_btn(label))
             if fn == self._save:
-                b.setToolTip("Writes a vkBasalt.conf and sets VKBASALT_CONFIG_FILE to it in the Environment tab")
+                b.setToolTip(tr("Writes a vkBasalt.conf and sets VKBASALT_CONFIG_FILE to it in the Environment tab"))
             b.clicked.connect(fn)
             right.addWidget(b)
         self._status = QLabel("")
@@ -749,7 +749,7 @@ class VkBasaltBuilder(QWidget):
         self._effects.clear()
         for eid in order + rest:
             label = dict(VKB_EFFECTS)[eid]
-            it = QListWidgetItem(f"{eid}  —  {label}")
+            it = QListWidgetItem(f"{eid}  —  {tr(label)}")
             it.setData(Qt.UserRole, eid)
             it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
             it.setCheckState(Qt.Checked if eid in order else Qt.Unchecked)
@@ -773,7 +773,7 @@ class VkBasaltBuilder(QWidget):
         self._on.setChecked(raw.get("enableOnLaunch", "True").lower() != "false")
         self._extra.setPlainText("\n".join(f"{n} = {raw[n]}" for n in names if n not in builtin and n in raw))
         self._refresh()
-        self._status.setText(f"Loaded {path}")
+        self._status.setText(tr('Loaded {value_1}').format(value_1=path))
 
     def _save(self):
         p = _save_text_dialog(self, "Save vkBasalt config",
@@ -783,4 +783,4 @@ class VkBasaltBuilder(QWidget):
         _set_env_on_window(self, "VKBASALT_CONFIG_FILE", str(p))
         if self._also_on.isChecked():
             _set_env_on_window(self, "ENABLE_VKBASALT", "1")
-        self._status.setText(f"Saved {p}; VKBASALT_CONFIG_FILE set in the Environment tab.")
+        self._status.setText(tr('Saved {value_1}; VKBASALT_CONFIG_FILE set in the Environment tab.').format(value_1=p))

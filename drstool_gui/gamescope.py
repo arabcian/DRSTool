@@ -71,21 +71,21 @@ class GamescopeFlagsWidget(QWidget):
         outer.setContentsMargins(8, 8, 8, 8)
         outer.setSpacing(6)
 
-        header = QLabel("Gamescope Command Builder")
+        header = QLabel(tr("Gamescope Command Builder"))
         header.setStyleSheet("color:#e8eaf0; font-size:14px; font-weight:700;")
         outer.addWidget(header)
 
         desc = QLabel(
-            "These are real `gamescope` command-line arguments (per `gamescope --help`), "
+            tr("These are real `gamescope` command-line arguments (per `gamescope --help`), "
             "not environment variables — gamescope only reads them from argv. Enable the "
             "wrapper below to build a launch command; Steam-side Gamescope env vars "
-            "(STEAM_GAMESCOPE_*, ENABLE_GAMESCOPE_WSI, ...) are still in the Env Vars tab."
+            "(STEAM_GAMESCOPE_*, ENABLE_GAMESCOPE_WSI, ...) are still in the Env Vars tab.")
         )
         desc.setWordWrap(True)
         desc.setStyleSheet("color:#a8adb8; font-size:12px;")
         outer.addWidget(desc)
 
-        self._enable_chk = QCheckBox("Enable Gamescope wrapper")
+        self._enable_chk = QCheckBox(tr("Enable Gamescope wrapper"))
         self._enable_chk.setStyleSheet(
             "QCheckBox{color:#e8eaf0; font-size:13px; font-weight:600;} "
             "QCheckBox::indicator{width:16px; height:16px; border:1px solid #4a5468; "
@@ -102,7 +102,7 @@ class GamescopeFlagsWidget(QWidget):
         # through dlsym() instead of relying on the loader, which is what makes
         # the overlay show up under a nested compositor and on OpenGL titles.
         self._mangohud_chk = QCheckBox(
-            "Enable MangoHud  (appends `mangohud --dlsym` after `--`)")
+            tr("Enable MangoHud  (appends `mangohud --dlsym` after `--`)"))
         self._mangohud_chk.setStyleSheet(
             "QCheckBox{color:#e8eaf0; font-size:13px; font-weight:600;} "
             "QCheckBox::indicator{width:16px; height:16px; border:1px solid #4a5468; "
@@ -112,10 +112,10 @@ class GamescopeFlagsWidget(QWidget):
             "QCheckBox:disabled{color:#5a606c;}"
         )
         self._mangohud_chk.setToolTip(
-            "gamescope <flags> -- mangohud --dlsym <your command>\n\n"
+            tr("gamescope <flags> -- mangohud --dlsym <your command>\n\n"
             "Requires the `mangohud` wrapper script in PATH (media-libs/mangohud).\n"
             "On Lutris Game Sync this is written to system.prefix_command instead, "
-            "which is where Lutris expects a command prefix."
+            "which is where Lutris expects a command prefix.")
         )
         self._mangohud_chk.setEnabled(False)
         self._mangohud_chk.toggled.connect(self._emit_changed)
@@ -135,7 +135,7 @@ class GamescopeFlagsWidget(QWidget):
             by_cat.setdefault(gf.cat, []).append(gf)
 
         for cat, flags in by_cat.items():
-            box = QGroupBox(cat)
+            box = QGroupBox(tr(cat))
             box.setStyleSheet(
                 "QGroupBox{color:#d46a6a; font-size:12px; font-weight:700; "
                 "border:1px solid #2a3244; border-radius:3px; margin-top:8px; padding-top:8px;} "
@@ -148,7 +148,7 @@ class GamescopeFlagsWidget(QWidget):
             grid.setFieldGrowthPolicy(QFormLayout.ExpandingFieldsGrow)
 
             for gf in flags:
-                label_txt = gf.name + (f"  ({gf.short})" if gf.short else "")
+                label_txt = tr(gf.name) + (f"  ({gf.short})" if gf.short else "")
                 lbl = QLabel(label_txt)
                 lbl.setStyleSheet("color:#dde1e8; font-size:12px;")
                 lbl.setToolTip(tr(gf.desc))
@@ -200,7 +200,7 @@ class GamescopeFlagsWidget(QWidget):
 
 
         # ── Live command preview ────────────────────────────────────────────
-        preview_lbl = QLabel("Preview")
+        preview_lbl = QLabel(tr("Preview"))
         preview_lbl.setStyleSheet("color:#a8adb8; font-size:12px; font-weight:700;")
         outer.addWidget(preview_lbl)
 
@@ -214,7 +214,7 @@ class GamescopeFlagsWidget(QWidget):
 
         copy_row = QHBoxLayout()
         copy_row.addStretch()
-        copy_btn = QPushButton("Copy Command")
+        copy_btn = QPushButton(tr("Copy Command"))
         copy_btn.setStyleSheet(
             "QPushButton{background:#12151b; border:1px solid #1d222c; color:#e8eaf0; "
             "font-size:12px; padding:4px 10px; border-radius:3px;} "

@@ -59,15 +59,16 @@ class GameLinksMixin:
         """The editor holds something other than the game's linked profile: which one is written?
         -> "editor" | "profile" | None (cancel)."""
         cur = self.settings_manager.get_current_profile()
-        what = (f"“{cur}”" + (" (with unsaved changes)" if self._dirty else "")) if cur else "the current settings"
+        what = (f"“{cur}”" + (tr(" (with unsaved changes)") if self._dirty else "")) if cur else tr("the current settings")
         names = "\n".join(f"  • {n}" for _k, n, _t in items)
-        box = QMessageBox(QMessageBox.Question, "Write to game",
-                          f"The editor holds {what}, but the game is linked to “{profile}”.\n\n"
-                          f"Write to:\n{names}\n\nA timestamped backup of each file is kept. " + (
-                              f"Writing the editor links the game to “{cur}” instead." if cur else
-                              f"Writing the editor unlinks “{profile}” from the game."), parent=self)
-        b_editor = box.addButton("Write the editor as it is", QMessageBox.AcceptRole)
-        b_prof = box.addButton(f"Load “{profile}” and write it", QMessageBox.ActionRole)
+        box = QMessageBox(QMessageBox.Question, tr("Write to game"),
+                          tr('The editor holds {value_1}, but the game is linked to “{value_2}”.\n\nWrite to:\n{value_3}\n\nA timestamped backup of each file is kept. ').format(value_1=what,
+                             value_2=profile,
+                             value_3=names) + (
+                              tr('Writing the editor links the game to “{value_1}” instead.').format(value_1=cur) if cur else
+                              tr('Writing the editor unlinks “{value_1}” from the game.').format(value_1=profile)), parent=self)
+        b_editor = box.addButton(tr("Write the editor as it is"), QMessageBox.AcceptRole)
+        b_prof = box.addButton(tr('Load “{value_1}” and write it').format(value_1=profile), QMessageBox.ActionRole)
         box.addButton(QMessageBox.Cancel)
         box.setDefaultButton(b_editor)
         box.exec()
@@ -83,7 +84,7 @@ class GameLinksMixin:
         if not items:
             return []
         if profile and profile not in self.settings_manager.get_profiles():
-            QMessageBox.warning(self, tr("Write to game"), f"Profile “{profile}” does not exist any more.")
+            QMessageBox.warning(self, tr("Write to game"), tr('Profile “{value_1}” does not exist any more.').format(value_1=profile))
             return []
         loaded = False                               # the editor already holds `profile`
         if profile and ask_source and not self._editor_matches(profile):
@@ -102,15 +103,16 @@ class GameLinksMixin:
                 names = "\n".join(f"  • {n}" for _k, n, _t in items)
                 if QMessageBox.question(
                         self, tr("Write to game"),
-                        f"Write “{profile}” to:\n\n{names}\n\nA timestamped backup of each file is kept.",
+                        tr('Write “{value_1}” to:\n\n{value_2}\n\nA timestamped backup of each file is kept.').format(value_1=profile,
+                           value_2=names),
                         QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes) != QMessageBox.Yes:
                     return []
             if not loaded and not self._confirm_load_for_write(profile):
                 return []
         elif confirm and QMessageBox.question(
                 self, tr("Write to game"),
-                "No profile is linked — write the editor's current configuration to:\n\n"
-                + "\n".join(f"  • {n}" for _k, n, _t in items) + "\n\nA timestamped backup is kept.",
+                tr("No profile is linked — write the editor's current configuration to:\n\n")
+                + "\n".join(f"  • {n}" for _k, n, _t in items) + tr("\n\nA timestamped backup is kept."),
                 QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes) != QMessageBox.Yes:
             return []
         results = []
@@ -118,24 +120,27 @@ class GameLinksMixin:
             ok, msg = self._apply_target(target)
             results.append((name, ok, msg))
         bad = [r for r in results if not r[1]]
-        what = f"“{profile}”" if profile else "the editor"
+        what = f"“{profile}”" if profile else tr("the editor")
         if not bad:
-            toast(f"Wrote {what} to {len(results)} game(s)", "ok", 6000)
+            toast(tr('Wrote {value_1} to {value_2} game(s)').format(value_1=what,
+                     value_2=len(results)), "ok", 6000)
         else:
             QMessageBox.warning(
                 self, tr("Write to game"),
-                f"Wrote {what} to {len(results) - len(bad)} of {len(results)} game(s).\n\n"
+                tr('Wrote {value_1} to {value_2} of {value_3} game(s).\n\n').format(value_1=what,
+                   value_2=len(results) - len(bad),
+                   value_3=len(results))
                 + "\n".join(f"{'✔' if ok else '✖'} {n}: {m}" for n, ok, m in results))
         return results
 
     def load_profile_for_game(self, name: str):
         if self._dirty and QMessageBox.question(
                 self, tr("Load profile"),
-                f"Load “{name}”? The editor's unsaved changes are replaced (Ctrl+Z brings them back).",
+                tr("Load “{value_1}”? The editor's unsaved changes are replaced (Ctrl+Z brings them back).").format(value_1=name),
                 QMessageBox.Ok | QMessageBox.Cancel, QMessageBox.Ok) != QMessageBox.Ok:
             return
         if self.load_profile_by_name(name):
-            toast(f"Loaded “{name}” into the editor", "ok")
+            toast(tr('Loaded “{value_1}” into the editor').format(value_1=name), "ok")
 
     def open_linked_games(self, name: str):
         """List the games that use a profile and update the chosen ones."""
@@ -158,5 +163,7 @@ class GameLinksMixin:
         keys = [k for k in LINKS.outdated(name, profile_fp(prof)) if LINKS.get(k).get("target")]
         if keys:
             n = len(keys)
-            toast(f"{n} game{'s' if n != 1 else ''} use “{name}” with an older version of it",
+            toast(tr('{value_1} game{value_2} use “{value_3}” with an older version of it').format(value_1=n,
+                     value_2='s' if n != 1 else '',
+                     value_3=name),
                   "info", 15000, (f"Update {n} game{'s' if n != 1 else ''}…", lambda: self.open_linked_games(name)))

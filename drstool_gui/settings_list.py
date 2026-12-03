@@ -49,12 +49,13 @@ class SettingsListWidget(QListWidget):
         self._by_id = {s.id: s for s in settings}
         self._displayed_state = current_state.copy()
         filter_lower = filter_text.lower()
-        language = current_language() if filter_text else "en"
+        language = current_language()
 
         categories: Dict[str, List[Setting]] = {}
         for s in settings:
             if filter_text and not (
                 filter_lower in s.name.lower() or
+                (language == "tr" and filter_lower in translate(s.name, language).lower()) or
                 filter_lower in s.id.lower() or
                 filter_lower in s.cat.lower() or
                 filter_lower in s.desc.lower() or
@@ -71,12 +72,12 @@ class SettingsListWidget(QListWidget):
 
         for cat, items in categories.items():
             n_set = sum(1 for s in items if s.id in current_state)
-            header = make_header_item(cat, n_set)
+            header = make_header_item(translate(cat, language), n_set)
             self.addItem(header)
             for s in items:
                 cur = current_state.get(s.id)
                 item = make_list_item(
-                    s.name, s.id, is_set=cur is not None,
+                    translate(s.name, language), s.id, is_set=cur is not None,
                     value=_fmt_drs_value(s, cur) if cur is not None else "",
                     fav=FAVS.is_fav("drs", s.id), unavail=drs_unavailable(s))
                 self.addItem(item)

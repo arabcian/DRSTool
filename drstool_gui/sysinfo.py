@@ -17,6 +17,7 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QWidget
 
 from drstool_core.fsutil import atomic_write
 
+from .i18n import tr
 from .base import _run, APP_ID
 from .theme import T
 
@@ -338,12 +339,12 @@ def unavail_banner(why: str, on_override=None) -> QWidget:
                       "border-radius:5px;}" % T['warn'])
     lay = QHBoxLayout(box)
     lay.setContentsMargins(10, 6, 10, 6)
-    lbl = QLabel(f"⚠  Not supported here: {why}")
+    lbl = QLabel(tr('⚠  Not supported here: {value_1}').format(value_1=why))
     lbl.setWordWrap(True)
     lbl.setStyleSheet(f"color:{T['warn']}; font-size:12px; border:none; background:transparent;")
     lay.addWidget(lbl, 1)
     if on_override is not None:
-        b = QPushButton("Edit anyway")
+        b = QPushButton(tr("Edit anyway"))
         b.setCursor(Qt.PointingHandCursor)
         b.setStyleSheet(f"QPushButton{{color:{T['text']};background:{T['raised']};"
                         f"border:1px solid {T['border_hi']};border-radius:4px;padding:2px 10px;}}"

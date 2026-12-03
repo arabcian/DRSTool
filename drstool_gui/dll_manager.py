@@ -826,7 +826,7 @@ class DllRestoreDialog(QDialog):
 
     def __init__(self, st: DllGameState, parent=None):
         super().__init__(parent)
-        self.setWindowTitle(f"Restore — {st.game.name}")
+        self.setWindowTitle(tr('Restore — {value_1}').format(value_1=st.game.name))
         self.resize(720, 420)
         self._st = st
         self.restored = False
@@ -835,14 +835,14 @@ class DllRestoreDialog(QDialog):
                                    "Pick a backup. A file the game has replaced since then (an update) is "
                                    "left alone."))
         self._list = QTreeWidget()
-        self._list.setHeaderLabels(["Backup", "Contents"])
+        self._list.setHeaderLabels([tr("Backup"), tr("Contents")])
         self._list.setStyleSheet(_pack2_table_ss())
         self._list.setRootIsDecorated(False)
         self._list.header().setSectionResizeMode(1, QHeaderView.Stretch)
         lay.addWidget(self._list, 1)
         for bdir, m in dll_ops.list_backups(st.game.key):
             labels = sorted({e.get("label", "?") for e in m.get("entries", [])})
-            it = QTreeWidgetItem([f"game folder · {bdir.name}", ", ".join(labels) or "(empty)"])
+            it = QTreeWidgetItem([tr('game folder · {value_1}').format(value_1=bdir.name), ", ".join(labels) or "(empty)"])
             it.setData(0, Qt.UserRole, ("dll", bdir))
             self._list.addTopLevelItem(it)
         pb = st.game.prefix / ".drstool-backup" if st.game.prefix is not None else None
@@ -850,7 +850,7 @@ class DllRestoreDialog(QDialog):
             stamps = sorted((x for x in pb.iterdir() if x.is_dir()), reverse=True)
             if stamps:
                 files = prefix_backup_contents(stamps[0])
-                it = QTreeWidgetItem([f"prefix · {stamps[0].name}",
+                it = QTreeWidgetItem([tr('prefix · {value_1}').format(value_1=stamps[0].name),
                                       ", ".join(files)[:300] or "(no DLL entries)"])
                 it.setData(0, Qt.UserRole, ("prefix", st.game.prefix))
                 it.setToolTip(0, "The newest prefix backup; restoring it makes the one before it the newest.")
@@ -864,17 +864,17 @@ class DllRestoreDialog(QDialog):
         lay.addWidget(self._log)
         row = QHBoxLayout()
         row.addStretch(1)
-        close = _tool_btn("Close")
+        close = _tool_btn(tr("Close"))
         close.clicked.connect(self.accept)
         row.addWidget(close)
-        self._go = QPushButton("Restore selected")
+        self._go = QPushButton(tr("Restore selected"))
         self._go.setStyleSheet(btn_ss("primary"))
         self._go.setEnabled(self._list.topLevelItemCount() > 0)
         self._go.clicked.connect(self._restore)
         row.addWidget(self._go)
         lay.addLayout(row)
         if not self._list.topLevelItemCount():
-            self._log.setPlainText("No backups for this game.")
+            self._log.setPlainText(tr("No backups for this game."))
 
     def _restore(self):
         it = self._list.currentItem()
@@ -932,9 +932,9 @@ class DllManagerWidget(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(4, 8, 4, 4)
         lay.setSpacing(8)
-        lay.addWidget(_title_label("DLL Manager"))
+        lay.addWidget(_title_label(tr("DLL Manager")))
         lay.addWidget(_desc_label(
-            "Finds the games on this system (Steam, Lutris, Heroic, Bottles and folders you add) and "
+            tr("Finds the games on this system (Steam, Lutris, Heroic, Bottles and folders you add) and "
             "updates the DLLs they ship: DLSS Super Resolution / Ray Reconstruction / Frame Generation "
             "and Streamline straight from NVIDIA's NGX servers, and DXVK / vkd3d-proton / dxvk-nvapi "
             "inside their Wine prefixes from GitHub. Only files a game already has are replaced; every "
@@ -943,7 +943,7 @@ class DllManagerWidget(QWidget):
             "“verify files”; games with anti-cheat may refuse modified DLLs (they are never selected "
             "automatically). Games that say “… .dll not found”: check one game or click "
             "its row, then use <b>Windows libraries…</b> to install the missing "
-            "Visual C++ / DirectX / .NET runtime into that game's Wine prefix."))
+            "Visual C++ / DirectX / .NET runtime into that game's Wine prefix.")))
         if _CORE_ERR:
             lay.addWidget(_desc_label("⚠ " + _CORE_ERR))
             lay.addStretch(1)
@@ -952,36 +952,36 @@ class DllManagerWidget(QWidget):
         self._ok = True
 
         top = FlowLayout()                  # wraps on narrow windows instead of widening the page
-        self._scan_btn = _tool_btn("⟳  Scan games", bold=True)
+        self._scan_btn = _tool_btn(tr("⟳  Scan games"), bold=True)
         self._scan_btn.clicked.connect(lambda: self.scan())    # not clicked(bool) -> only=False
         top.addWidget(self._scan_btn)
-        self._full_scan_btn = _tool_btn("Force full rescan")
-        self._full_scan_btn.setToolTip("Ignore the DLL metadata cache and inspect every game directory again")
+        self._full_scan_btn = _tool_btn(tr("Force full rescan"))
+        self._full_scan_btn.setToolTip(tr("Ignore the DLL metadata cache and inspect every game directory again"))
         self._full_scan_btn.clicked.connect(lambda: self.scan(force_full=True))
         top.addWidget(self._full_scan_btn)
-        self._online_btn = _tool_btn("Check for updates", bg="#1d2a10", border="#4a7300", fg="#cfe8a8", bold=True)
-        self._online_btn.setToolTip("Lists every DLSS / Streamline build on ngx.download.nvidia.com (staged "
-                                    "drops included) and the newest DXVK, vkd3d-proton and dxvk-nvapi releases")
+        self._online_btn = _tool_btn(tr("Check for updates"), bg="#1d2a10", border="#4a7300", fg="#cfe8a8", bold=True)
+        self._online_btn.setToolTip(tr("Lists every DLSS / Streamline build on ngx.download.nvidia.com (staged "
+                                    "drops included) and the newest DXVK, vkd3d-proton and dxvk-nvapi releases"))
         self._online_btn.clicked.connect(self.check_online)
         top.addWidget(self._online_btn)
-        self._tricks_btn = _tool_btn("⊞  Windows libraries…", bold=True)
+        self._tricks_btn = _tool_btn(tr("⊞  Windows libraries…"), bold=True)
         self._tricks_btn.setToolTip(
-            "Check ONE game or click its row, then install Visual C++ runtimes, DirectX / D3DX, "
+            tr("Check ONE game or click its row, then install Visual C++ runtimes, DirectX / D3DX, "
             ".NET and other winetricks libraries into that game's Wine prefix. "
-            "One game is enough (protontricks is used for Steam/Proton prefixes).")
+            "One game is enough (protontricks is used for Steam/Proton prefixes)."))
         self._tricks_btn.clicked.connect(self._open_tricks)
         top.addWidget(self._tricks_btn)
-        add = _tool_btn("Add folder…")
-        add.setToolTip("A game folder or a Wine prefix that the scan does not find on its own")
+        add = _tool_btn(tr("Add folder…"))
+        add.setToolTip(tr("A game folder or a Wine prefix that the scan does not find on its own"))
         add.clicked.connect(self._add_folder)
         top.addWidget(add)
-        self._rm_custom = _tool_btn("Forget folder")
-        self._rm_custom.setToolTip("Remove the selected custom folder from the list")
+        self._rm_custom = _tool_btn(tr("Forget folder"))
+        self._rm_custom.setToolTip(tr("Remove the selected custom folder from the list"))
         self._rm_custom.clicked.connect(self._forget_folder)
         top.addWidget(self._rm_custom)
         top.add_stretch()
         self._filter = QLineEdit()
-        self._filter.setPlaceholderText("filter games…")
+        self._filter.setPlaceholderText(tr("filter games…"))
         self._filter.setStyleSheet(_LINEEDIT_QSS)
         self._filter.setFixedWidth(200)
         self._filter.textChanged.connect(lambda _t: self._apply_filter())
@@ -1003,7 +1003,7 @@ class DllManagerWidget(QWidget):
         tg = QVBoxLayout(tgt)
         tg.setContentsMargins(10, 8, 10, 8)
         tg.setSpacing(4)
-        tg.addWidget(caption("Update to"))
+        tg.addWidget(caption(tr("Update to")))
         cells = FlowLayout(spacing=10)      # 4 per line when there is room, fewer otherwise
         tg.addLayout(cells)
         self._t_on: Dict[str, QCheckBox] = {}
@@ -1021,13 +1021,13 @@ class DllManagerWidget(QWidget):
             combo = QComboBox()
             combo.setStyleSheet(_COMBO_QSS)
             combo.setMinimumWidth(110)
-            combo.addItem("not checked yet")
+            combo.addItem(tr("not checked yet"))
             combo.setEnabled(False)
             combo.currentIndexChanged.connect(lambda _i: self._targets_changed())
             cell.addWidget(combo, 1)
             cells.addWidget(holder)
             self._t_on[cid], self._t_ver[cid] = cb, combo
-        self._install_missing = QCheckBox("Also install DXVK / vkd3d / nvapi into prefixes that don't have it")
+        self._install_missing = QCheckBox(tr("Also install DXVK / vkd3d / nvapi into prefixes that don't have it"))
         self._install_missing.setStyleSheet(f"color:{T['text2']};")
         self._install_missing.toggled.connect(lambda _c: self._targets_changed())
         tg.addWidget(self._install_missing)
@@ -1035,7 +1035,7 @@ class DllManagerWidget(QWidget):
 
         self._tree = QTreeWidget()
         self._tree.setColumnCount(3 + len(DLLM_COLS))
-        self._tree.setHeaderLabels(["Game", "Launcher"] + [t for _c, t in DLLM_COLS] + ["Notes"])
+        self._tree.setHeaderLabels([tr("Game"), tr("Launcher")] + [t for _c, t in DLLM_COLS] + [tr("Notes")])
         self._tree.setStyleSheet(_pack2_table_ss())
         self._tree.setUniformRowHeights(True)
         self._tree.setSortingEnabled(True)
@@ -1055,7 +1055,7 @@ class DllManagerWidget(QWidget):
         link_ss = (f"QPushButton{{background:transparent; border:none; color:{T['text2']}; font-size:12px;"
                    f" padding:2px 6px; text-decoration:underline;}} QPushButton:hover{{color:{T['accent_hi']};}}"
                    f" QPushButton:disabled{{color:{T['faint']};}}")
-        self._sel_old = QPushButton("select games with updates")
+        self._sel_old = QPushButton(tr("select games with updates"))
         self._sel_none = QPushButton("none")
         for b, fn in ((self._sel_old, self._select_outdated), (self._sel_none, self._select_none)):
             b.setStyleSheet(link_ss)
@@ -1079,22 +1079,22 @@ class DllManagerWidget(QWidget):
         lay.addWidget(self._bar_lbl)
         btns = FlowLayout()
         btns.add_stretch()                  # right-aligned, wrapping when the window is narrow
-        self._restore_btn = _tool_btn("Restore…")
-        self._restore_btn.setToolTip("Put back the DLLs a previous update replaced in the selected game")
+        self._restore_btn = _tool_btn(tr("Restore…"))
+        self._restore_btn.setToolTip(tr("Put back the DLLs a previous update replaced in the selected game"))
         self._restore_btn.clicked.connect(self._restore)
         btns.addWidget(self._restore_btn)
-        self._open_btn = _tool_btn("Open folder")
+        self._open_btn = _tool_btn(tr("Open folder"))
         self._open_btn.clicked.connect(self._open_folder)
         btns.addWidget(self._open_btn)
-        self._dl_only = _tool_btn("Download only…")
-        self._dl_only.setToolTip("Save the chosen DLSS / Streamline versions into a folder without "
-                                 "touching any game")
+        self._dl_only = _tool_btn(tr("Download only…"))
+        self._dl_only.setToolTip(tr("Save the chosen DLSS / Streamline versions into a folder without "
+                                 "touching any game"))
         self._dl_only.clicked.connect(self._download_only)
         btns.addWidget(self._dl_only)
-        self._cancel_btn = _tool_btn("Cancel")
+        self._cancel_btn = _tool_btn(tr("Cancel"))
         self._cancel_btn.clicked.connect(self._cancel)
         btns.addWidget(self._cancel_btn)
-        self._update_btn = QPushButton("Update selected")
+        self._update_btn = QPushButton(tr("Update selected"))
         self._update_btn.setStyleSheet(btn_ss("primary", "lg"))
         self._update_btn.clicked.connect(self._update)
         btns.addWidget(self._update_btn)
@@ -1152,7 +1152,7 @@ class DllManagerWidget(QWidget):
             toast(tr("Check one game or highlight one of the checked rows to select its Wine prefix"), "info")
             return
         if st.game.prefix is None:
-            toast(f"{st.game.name} has no Wine prefix (native game?) — nothing to install into", "warn")
+            toast(tr('{value_1} has no Wine prefix (native game?) — nothing to install into').format(value_1=st.game.name), "warn")
             return
         from .winetricks_dialog import WinetricksDialog
         WinetricksDialog(st.game.prefix, st.game.name, self).exec()
@@ -1170,7 +1170,8 @@ class DllManagerWidget(QWidget):
         sel = self._checked_states()
         plan_n = sum(self._plan_size(s) for s in sel)
         self._update_btn.setEnabled(not busy and plan_n > 0)
-        self._update_btn.setText(f"Update {len(sel)} game(s) · {plan_n} item(s)" if sel else "Update selected")
+        self._update_btn.setText(tr('Update {value_1} game(s) · {value_2} item(s)').format(value_1=len(sel),
+                                    value_2=plan_n) if sel else tr("Update selected"))
         self._restore_btn.setEnabled(not busy and st is not None)
         self._tricks_btn.setEnabled(not busy)          # without a game it says what to do instead
         self._open_btn.setEnabled(st is not None)
@@ -1227,7 +1228,7 @@ class DllManagerWidget(QWidget):
         w.done.connect(self._on_scan_done)
         w.finished.connect(self._sync_buttons)
         TASKS.track(w, "DLL Manager: scan", _NAV("DLL Manager"), w.progress)
-        self._bar_lbl.setText("scanning …")
+        self._bar_lbl.setText(tr("scanning …"))
         w.start()
         self._sync_buttons()
 
@@ -1299,10 +1300,12 @@ class DllManagerWidget(QWidget):
             self._say("warn", e)
         with_dlls = sum(1 for s in self._states.values() if s.dlls.dlls or s.prefix)
         if cancelled:
-            self._bar_lbl.setText(f"scan cancelled · {n}/{total} game(s) scanned")
+            self._bar_lbl.setText(tr('scan cancelled · {value_1}/{value_2} game(s) scanned').format(value_1=n,
+                                     value_2=total))
             self._say("warn", f"scan cancelled: {n}/{total} games scanned")
         else:
-            self._bar_lbl.setText(f"{n} game(s) scanned · {with_dlls} with DLLs DRSTool can update")
+            self._bar_lbl.setText(tr('{value_1} game(s) scanned · {value_2} with DLLs DRSTool can update').format(value_1=n,
+                                     value_2=with_dlls))
             self._say("ok", f"scan finished: {n} games, {with_dlls} with updatable DLLs")
         self._apply_filter()
         self._sync_buttons()
@@ -1334,7 +1337,8 @@ class DllManagerWidget(QWidget):
 
     def _update_summary(self):
         shown = sum(1 for it in self._items.values() if not it.isHidden())
-        self._summary.setText(f"{shown} of {len(self._items)} games shown")
+        self._summary.setText(tr('{value_1} of {value_2} games shown').format(value_1=shown,
+                                 value_2=len(self._items)))
 
     def _on_item_changed(self, it: QTreeWidgetItem, col: int):
         if col != 0 or it.parent() is not None:
@@ -1342,9 +1346,8 @@ class DllManagerWidget(QWidget):
         st = self._states.get(it.data(0, Qt.UserRole))
         if st is not None and it.checkState(0) == Qt.Checked and st.dlls.anti_cheat \
                 and not getattr(self, "_bulk", False):
-            if QMessageBox.question(self, tr("Anti-cheat"), f"{st.game.name} ships "
-                                    f"{', '.join(st.dlls.anti_cheat)}. Anti-cheat software may refuse to start "
-                                    "the game or flag the account when DLLs are changed. Select it anyway?",
+            if QMessageBox.question(self, tr("Anti-cheat"), tr('{value_1} ships {value_2}. Anti-cheat software may refuse to start the game or flag the account when DLLs are changed. Select it anyway?').format(value_1=st.game.name,
+                                                               value_2=', '.join(st.dlls.anti_cheat)),
                                     QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
                 self._tree.blockSignals(True)
                 it.setCheckState(0, Qt.Unchecked)
@@ -1404,11 +1407,11 @@ class DllManagerWidget(QWidget):
             if cid in _DLLM_NGX:
                 for i, b in enumerate(by_feat.get(cid, [])):
                     tag = f" [{b.tag()}]" if b.tag() else ""
-                    combo.addItem(f"{b.version}{tag}" + ("  (newest)" if i == 0 else ""), b)
+                    combo.addItem(f"{b.version}{tag}" + (tr("  (newest)") if i == 0 else ""), b)
             elif rels.get(cid):
-                combo.addItem(str(rels[cid].get("tag_name", "?")).lstrip("v") + "  (latest release)", rels[cid])
+                combo.addItem(str(rels[cid].get("tag_name", "?")).lstrip("v") + tr("  (latest release)"), rels[cid])
             if not combo.count():
-                combo.addItem("unavailable", None)
+                combo.addItem(tr("unavailable"), None)
             combo.setEnabled(combo.itemData(0) is not None)
             combo.blockSignals(False)
         n = sum(len(v) for v in by_feat.values())
@@ -1441,7 +1444,7 @@ class DllManagerWidget(QWidget):
                "\n\nOriginals are backed up (Restore… puts them back).")
         if ac:
             msg += "\n\n⚠ Anti-cheat present in: " + ", ".join(ac[:5])
-        if QMessageBox.question(self, "DLL Manager", msg, QMessageBox.Yes | QMessageBox.No,
+        if QMessageBox.question(self, tr("DLL Manager"), msg, QMessageBox.Yes | QMessageBox.No,
                                 QMessageBox.No) != QMessageBox.Yes:
             return
         running = [n for n in ("steam", "lutris", "heroic", "bottles") if _proc_running(n)]
@@ -1462,7 +1465,7 @@ class DllManagerWidget(QWidget):
         text = f"{replaced} file(s) updated" + (f", {failed} problem(s) — see the log" if failed else "")
         self._say("ok" if not failed else "warn", text)
         self._bar_lbl.setText(text)
-        toast(f"DLL Manager: {text}", "ok" if not failed else "warn")
+        toast(tr('DLL Manager: {value_1}').format(value_1=text), "ok" if not failed else "warn")
         if touched:
             QTimer.singleShot(0, lambda: self.scan(only=touched))
 

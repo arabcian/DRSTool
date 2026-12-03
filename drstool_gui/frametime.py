@@ -184,41 +184,41 @@ class FrametimeWidget(QWidget):
         lay.setSpacing(8)
         lay.addWidget(_title_label(tr("Frametime analyser")))
         lay.addWidget(_desc_label(
-            "Loads MangoHud logs (enable output_folder in the MangoHud tab, log with the toggle key) or "
-            "vk_flip_meter FLM_CSV dumps. Load a second run to compare two configurations side by side."))
+            tr("Loads MangoHud logs (enable output_folder in the MangoHud tab, log with the toggle key) or "
+            "vk_flip_meter FLM_CSV dumps. Load a second run to compare two configurations side by side.")))
         self._edits: List[QLineEdit] = []
         for i, nm in enumerate(("A", "B")):
             row = QHBoxLayout()
-            lab = QLabel(f"Run {nm}:")
+            lab = QLabel(tr('Run {value_1}:').format(value_1=nm))
             lab.setStyleSheet(f"color:{FrametimePlot.COLORS[i]}; font-weight:700;")
             row.addWidget(lab)
             e = QLineEdit()
             e.setReadOnly(True)
-            e.setPlaceholderText("no file" + (" (optional)" if i else ""))
+            e.setPlaceholderText(tr("no file") + (tr(" (optional)") if i else ""))
             e.setStyleSheet(_LINEEDIT_QSS)
             self._edits.append(e)
             row.addWidget(e, 1)
-            b = _tool_btn("Open…")
+            b = _tool_btn(tr("Open…"))
             b.clicked.connect(lambda _c=False, k=i: self._open(k))
             row.addWidget(b)
-            c = _tool_btn("Clear")
+            c = _tool_btn(tr("Clear"))
             c.clicked.connect(lambda _c=False, k=i: self._clear_capture(k))
             row.addWidget(c)
             lay.addLayout(row)
         rep = QHBoxLayout()
-        rb = _tool_btn("Repeated runs (3+ A / 3+ B)…")
-        rb.setToolTip("Pick at least three captures per configuration; compares the run medians "
-                      "with run-to-run variation and a bootstrap interval")
+        rb = _tool_btn(tr("Repeated runs (3+ A / 3+ B)…"))
+        rb.setToolTip(tr("Pick at least three captures per configuration; compares the run medians "
+                      "with run-to-run variation and a bootstrap interval"))
         rb.clicked.connect(self._repeat)
         rep.addWidget(rb)
-        self._same_scene = QCheckBox("Same scene and conditions")
+        self._same_scene = QCheckBox(tr("Same scene and conditions"))
         rep.addWidget(self._same_scene)
         rep.addStretch(1)
         lay.addLayout(rep)
         self._plot = FrametimePlot()
         lay.addWidget(self._plot)
         self._table = QTableWidget(0, 4)
-        self._table.setHorizontalHeaderLabels(["Metric", "A", "B", "B vs A"])
+        self._table.setHorizontalHeaderLabels([tr("Metric"), "A", "B", tr("B vs A")])
         self._table.verticalHeader().setVisible(False)
         self._table.setEditTriggers(QTableWidget.NoEditTriggers)
         self._table.setSelectionMode(QTableWidget.NoSelection)
@@ -244,7 +244,7 @@ class FrametimeWidget(QWidget):
         start = str(self._qs.value("frametime/last_dir", str(Path.home())))
         runs = []
         for nm in ("A", "B"):
-            ps, _ = QFileDialog.getOpenFileNames(self, f"Captures of configuration {nm} (3 or more)", start,
+            ps, _ = QFileDialog.getOpenFileNames(self, tr('Captures of configuration {value_1} (3 or more)').format(value_1=nm), start,
                                                  "Logs (*.csv *.log *.txt);;All files (*)")
             if not ps:
                 return

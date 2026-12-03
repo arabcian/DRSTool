@@ -54,11 +54,11 @@ class ShortcutWidget(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(4, 8, 4, 4)
         lay.setSpacing(8)
-        lay.addWidget(_title_label("Standalone launcher shortcut"))
+        lay.addWidget(_title_label(tr("Standalone launcher shortcut")))
         lay.addWidget(_desc_label(
-            "Bakes the current configuration (env, DRS settings, gamescope, MangoHud, and the "
+            tr("Bakes the current configuration (env, DRS settings, gamescope, MangoHud, and the "
             "umu-run wrapper if enabled on the Launch line tab) into a shell script plus a "
-            ".desktop entry. The script is a snapshot: re-create it after changing the setup."))
+            ".desktop entry. The script is a snapshot: re-create it after changing the setup.")))
         form = QGridLayout()
         form.setSpacing(6)
         form.setColumnStretch(1, 1)
@@ -74,19 +74,19 @@ class ShortcutWidget(QWidget):
         self._name = QLineEdit()
         self._name.setPlaceholderText("Alan Wake 2")
         self._cmd = QLineEdit()
-        self._cmd.setPlaceholderText("exe or script — with umu: path to the .exe; e.g. ~/Games/aw2/AlanWake2.exe")
+        self._cmd.setPlaceholderText(tr("exe or script — with umu: path to the .exe; e.g. ~/Games/aw2/AlanWake2.exe"))
         self._wd = QLineEdit()
-        self._wd.setPlaceholderText("optional working directory (cd before launch)")
+        self._wd.setPlaceholderText(tr("optional working directory (cd before launch)"))
         self._icon = QLineEdit()
-        self._icon.setPlaceholderText("optional icon path or theme icon name")
+        self._icon.setPlaceholderText(tr("optional icon path or theme icon name"))
         for w in (self._name, self._cmd, self._wd, self._icon):
             w.setStyleSheet(_LINEEDIT_QSS)
             w.textChanged.connect(lambda _t: self.refresh())
-        b_cmd = _tool_btn("Browse…")
+        b_cmd = _tool_btn(tr("Browse…"))
         b_cmd.clicked.connect(lambda: self._browse(self._cmd, False))
-        b_wd = _tool_btn("Browse…")
+        b_wd = _tool_btn(tr("Browse…"))
         b_wd.clicked.connect(lambda: self._browse(self._wd, True))
-        b_ic = _tool_btn("Browse…")
+        b_ic = _tool_btn(tr("Browse…"))
         b_ic.clicked.connect(lambda: self._browse(self._icon, False))
         row(0, "Name:", self._name)
         row(1, "Command:", self._cmd, b_cmd)
@@ -95,10 +95,10 @@ class ShortcutWidget(QWidget):
         lay.addLayout(form)
 
         opt = QHBoxLayout()
-        self._lg = QCheckBox("run through lutris-game-tune (PRE → RUN → POST)")
+        self._lg = QCheckBox(tr("run through lutris-game-tune (PRE → RUN → POST)"))
         self._lg.setStyleSheet(f"color:{T['text2']};")
         self._lg.setEnabled(Path(self.LGTUNE).exists() and Path(self.LGTUNE_SESSION).is_file())
-        self._lg.setToolTip(f"{self.LGTUNE}" + ("" if Path(self.LGTUNE).exists() else "  — not installed"))
+        self._lg.setToolTip(f"{self.LGTUNE}" + ("" if Path(self.LGTUNE).exists() else tr("  — not installed")))
         self._lg.toggled.connect(lambda _c: self.refresh())
         opt.addWidget(self._lg)
         self._nice = QSpinBox()
@@ -117,15 +117,15 @@ class ShortcutWidget(QWidget):
         lay.addWidget(self._out, 1)
 
         btns = QHBoxLayout()
-        self._create = _tool_btn("Create launcher", bg="#26330f", border="#4a7300", fg="#cfe9a0", bold=True)
+        self._create = _tool_btn(tr("Create launcher"), bg="#26330f", border="#4a7300", fg="#cfe9a0", bold=True)
         self._create.clicked.connect(self._write)
         btns.addWidget(self._create)
-        btns.addWidget(QLabel("Existing:"))
+        btns.addWidget(QLabel(tr("Existing:")))
         self._existing = QComboBox()
         self._existing.setStyleSheet(_COMBO_QSS)
         self._existing.setMinimumWidth(200)
         btns.addWidget(self._existing)
-        rm = _tool_btn("Remove")
+        rm = _tool_btn(tr("Remove"))
         rm.clicked.connect(self._remove)
         btns.addWidget(rm)
         btns.addStretch(1)
@@ -197,13 +197,13 @@ class ShortcutWidget(QWidget):
     def _write(self):
         name = self._name.text().strip()
         if not name or not self._cmd.text().strip():
-            self._status.setText("⚠ Name and command are required.")
+            self._status.setText(tr("⚠ Name and command are required."))
             return
         slug = _slugify(name)
         sp = self._script_dir() / f"{slug}.sh"
         dp = self._desktop_dir() / f"drstool-{slug}.desktop"
         if (sp.exists() or dp.exists()) and QMessageBox.question(
-                self, tr("Overwrite launcher"), f"{dp.name} already exists. Overwrite it?",
+                self, tr("Overwrite launcher"), tr('{value_1} already exists. Overwrite it?').format(value_1=dp.name),
                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
             return
         # .desktop values are line-based: a CR/LF in the name or icon would start a new
@@ -228,7 +228,8 @@ class ShortcutWidget(QWidget):
             return
         if shutil.which("update-desktop-database"):
             _run(["update-desktop-database", str(self._desktop_dir())], 5)
-        self._status.setText(f"✔ Created {dp}  →  {sp}")
+        self._status.setText(tr('✔ Created {value_1}  →  {value_2}').format(value_1=dp,
+                                value_2=sp))
         self._list_existing()
 
     def _remove(self):
@@ -236,7 +237,7 @@ class ShortcutWidget(QWidget):
         if not dp:
             return
         slug = dp.stem[len("drstool-"):]
-        if QMessageBox.question(self, tr("Remove launcher"), f"Delete {dp.name} and its script?",
+        if QMessageBox.question(self, tr("Remove launcher"), tr('Delete {value_1} and its script?').format(value_1=dp.name),
                                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
             return
         for p in (dp, self._script_dir() / f"{slug}.sh"):
@@ -244,7 +245,7 @@ class ShortcutWidget(QWidget):
                 p.unlink()
             except OSError:
                 pass
-        self._status.setText(f"Removed {dp.name}")
+        self._status.setText(tr('Removed {value_1}').format(value_1=dp.name))
         self._list_existing()
 
 
@@ -279,13 +280,13 @@ class SteamShortcutsWidget(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(4, 8, 4, 4)
         lay.setSpacing(8)
-        lay.addWidget(_title_label("Add a game to Steam"))
+        lay.addWidget(_title_label(tr("Add a game to Steam")))
         lay.addWidget(_desc_label(
-            "Creates a non-Steam game in the Steam library (shortcuts.vdf). For a program or "
+            tr("Creates a non-Steam game in the Steam library (shortcuts.vdf). For a program or "
             "script the current DRSTool configuration goes into its launch options, and a "
             "Windows .exe can get a Proton version. Lutris and Heroic games are started through "
             "their launcher — configure those with the Lutris / Heroic tabs. Steam must be "
-            "closed; a backup of shortcuts.vdf is kept next to it."))
+            "closed; a backup of shortcuts.vdf is kept next to it.")))
         if _CORE_ERR:
             lay.addWidget(_desc_label("⚠ " + _CORE_ERR))
             lay.addStretch(1)
@@ -327,23 +328,23 @@ class SteamShortcutsWidget(QWidget):
         self._pick_lbl = add_row("Game:", self._pick)
 
         self._name = QLineEdit()
-        self._name.setPlaceholderText("Name shown in the Steam library")
+        self._name.setPlaceholderText(tr("Name shown in the Steam library"))
         self._exe = QLineEdit()
-        self._exe.setPlaceholderText("program, script or Windows .exe")
+        self._exe.setPlaceholderText(tr("program, script or Windows .exe"))
         self._dir = QLineEdit()
-        self._dir.setPlaceholderText("start folder (default: the program's folder)")
+        self._dir.setPlaceholderText(tr("start folder (default: the program's folder)"))
         self._icon = QLineEdit()
-        self._icon.setPlaceholderText("optional .png / .ico")
+        self._icon.setPlaceholderText(tr("optional .png / .ico"))
         self._args = QLineEdit()
-        self._args.setPlaceholderText("extra arguments for the game (optional)")
+        self._args.setPlaceholderText(tr("extra arguments for the game (optional)"))
         for w in (self._name, self._exe, self._dir, self._icon, self._args):
             w.setStyleSheet(_LINEEDIT_QSS)
             w.textChanged.connect(lambda _t: self.refresh_preview())
-        b_exe = _tool_btn("Browse…")
+        b_exe = _tool_btn(tr("Browse…"))
         b_exe.clicked.connect(lambda: self._browse(self._exe, False))
-        b_dir = _tool_btn("Browse…")
+        b_dir = _tool_btn(tr("Browse…"))
         b_dir.clicked.connect(lambda: self._browse(self._dir, True))
-        b_ic = _tool_btn("Browse…")
+        b_ic = _tool_btn(tr("Browse…"))
         b_ic.clicked.connect(lambda: self._browse(self._icon, False))
         add_row("Name:", self._name)
         add_row("Program:", self._exe, b_exe)
@@ -361,7 +362,7 @@ class SteamShortcutsWidget(QWidget):
         self._compat_lbl = add_row("Proton:", self._compat)
         lay.addLayout(form)
 
-        self._embed = QCheckBox("Put the current DRSTool configuration into the launch options")
+        self._embed = QCheckBox(tr("Put the current DRSTool configuration into the launch options"))
         self._embed.setChecked(True)
         self._embed.setStyleSheet(f"color:{T['text2']};")
         self._embed.toggled.connect(lambda _c: self.refresh_preview())
@@ -374,20 +375,20 @@ class SteamShortcutsWidget(QWidget):
         lay.addWidget(self._preview, 1)
 
         btns = QHBoxLayout()
-        self._add_btn = _tool_btn("Add to Steam", bg="#26330f", border="#4a7300", fg="#cfe9a0", bold=True)
+        self._add_btn = _tool_btn(tr("Add to Steam"), bg="#26330f", border="#4a7300", fg="#cfe9a0", bold=True)
         self._add_btn.clicked.connect(self._apply)
         btns.addWidget(self._add_btn)
         btns.addSpacing(16)
-        btns.addWidget(QLabel("Added by DRSTool:"))
+        btns.addWidget(QLabel(tr("Added by DRSTool:")))
         self._existing = QComboBox()
         self._existing.setStyleSheet(_COMBO_QSS)
         self._existing.setMinimumWidth(160)
         btns.addWidget(self._existing, 1)
-        ed = _tool_btn("Edit")
-        ed.setToolTip("Load the selected shortcut into the form (Add then updates it)")
+        ed = _tool_btn(tr("Edit"))
+        ed.setToolTip(tr("Load the selected shortcut into the form (Add then updates it)"))
         ed.clicked.connect(self._edit_existing)
         btns.addWidget(ed)
-        rm = _tool_btn("Remove")
+        rm = _tool_btn(tr("Remove"))
         rm.clicked.connect(self._remove)
         btns.addWidget(rm)
         lay.addLayout(btns)
@@ -413,7 +414,7 @@ class SteamShortcutsWidget(QWidget):
                 self._acct.addItem(f"{name or 'account'}  ({acc.name})", (str(root), str(acc)))
         self._acct.blockSignals(False)
         if not self._acct.count():
-            self._status.setText("⚠ No Steam account found (~/.local/share/Steam, ~/.steam, Flatpak).")
+            self._status.setText(tr("⚠ No Steam account found (~/.local/share/Steam, ~/.steam, Flatpak)."))
             self._add_btn.setEnabled(False)
         self._games = {}
         try:
@@ -446,7 +447,7 @@ class SteamShortcutsWidget(QWidget):
             self._compat_root = root
             self._compat.blockSignals(True)
             self._compat.clear()
-            self._compat.addItem("(none — run natively)", "")
+            self._compat.addItem(tr("(none — run natively)"), "")
             for internal, label in steam_compat_tools(root):
                 self._compat.addItem(label, internal)
             self._compat.setProperty("_pe", self._preferred_compat())
@@ -465,7 +466,8 @@ class SteamShortcutsWidget(QWidget):
                 if s.is_drstool:
                     self._existing.addItem(s.name, s.appid)
         except (OSError, steam_shortcuts.VdfError) as ex:
-            self._status.setText(f"⚠ cannot read {p.name}: {ex}")
+            self._status.setText(tr('⚠ cannot read {value_1}: {value_2}').format(value_1=p.name,
+                                    value_2=ex))
 
     def _on_source(self):
         src = self._src.currentIndex()
@@ -608,7 +610,7 @@ class SteamShortcutsWidget(QWidget):
     # -- actions ----------------------------------------------------------
     def _steam_busy(self) -> bool:
         if _proc_running("steam", "steamwebhelper"):
-            QMessageBox.warning(self, "Add to Steam", tr("Steam is running. Close Steam first — it keeps its own "
+            QMessageBox.warning(self, tr("Add to Steam"), tr("Steam is running. Close Steam first — it keeps its own "
                                 "copy of the shortcuts and would overwrite this change when it exits."))
             return True
         return False
@@ -650,10 +652,10 @@ class SteamShortcutsWidget(QWidget):
     def _apply(self):
         pl = self._plan()
         if not pl["name"] or not pl["exe"]:
-            self._status.setText("⚠ Name and program are required.")
+            self._status.setText(tr("⚠ Name and program are required."))
             return
         if self._vdf_path() is None:
-            self._status.setText("⚠ No Steam account selected.")
+            self._status.setText(tr("⚠ No Steam account selected."))
             return
         if self._steam_busy():
             return
@@ -665,11 +667,14 @@ class SteamShortcutsWidget(QWidget):
             msg = self._set_compat(appid, pl["compat"]) if (pl["compat"] or not created) else ""
         except (OSError, ValueError, steam_shortcuts.VdfError) as ex:
             self._status.setText(f"⚠ {ex}")
-            toast(f"Add to Steam failed: {ex}", "error")
+            toast(tr('Add to Steam failed: {value_1}').format(value_1=ex), "error")
             return
         verb = "Added" if created else "Updated"
-        self._status.setText(f"✔ {verb} “{pl['name']}” in the Steam library (app id {appid}).{msg}"
-                             + (f" Backup: {bak}" if bak else "") + " Start Steam to see it.")
+        self._status.setText(tr('✔ {value_1} “{value_2}” in the Steam library (app id {value_3}).{value_4}').format(value_1=verb,
+                                value_2=pl['name'],
+                                value_3=appid,
+                                value_4=msg)
+                             + (tr(' Backup: {value_1}').format(value_1=bak) if bak else "") + tr(" Start Steam to see it."))
         offer_undo(f"{verb} “{pl['name']}” in Steam")
         self._list_existing()
         i = self._existing.findData(appid)
@@ -703,15 +708,14 @@ class SteamShortcutsWidget(QWidget):
             cur = ""
         i = self._compat.findData(cur)
         self._compat.setCurrentIndex(i if i >= 0 else 0)
-        self._status.setText(f"Editing “{s.name}” — its launch options are in Arguments; tick the box "
-                             "above to replace them with the current configuration.")
+        self._status.setText(tr('Editing “{value_1}” — its launch options are in Arguments; tick the box above to replace them with the current configuration.').format(value_1=s.name))
 
     def _remove(self):
         appid = self._existing.currentData()
         name = self._existing.currentText()
         if appid is None or self._vdf_path() is None:
             return
-        if QMessageBox.question(self, tr("Remove from Steam"), f"Remove “{name}” from the Steam library?",
+        if QMessageBox.question(self, tr("Remove from Steam"), tr('Remove “{value_1}” from the Steam library?').format(value_1=name),
                                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
             return
         if self._steam_busy():
@@ -719,7 +723,7 @@ class SteamShortcutsWidget(QWidget):
         try:
             root_kv = steam_shortcuts.load(self._vdf_path())
             if not steam_shortcuts.remove_shortcut(root_kv, appid):
-                self._status.setText("Already gone.")
+                self._status.setText(tr("Already gone."))
                 self._list_existing()
                 return
             bak = self._write(root_kv)
@@ -727,6 +731,7 @@ class SteamShortcutsWidget(QWidget):
         except (OSError, ValueError, steam_shortcuts.VdfError) as ex:
             self._status.setText(f"⚠ {ex}")
             return
-        self._status.setText(f"Removed “{name}”. Backup: {bak}")
+        self._status.setText(tr('Removed “{value_1}”. Backup: {value_2}').format(value_1=name,
+                                value_2=bak))
         offer_undo(f"Removed “{name}” from Steam")
         self._list_existing()

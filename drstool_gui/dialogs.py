@@ -61,7 +61,7 @@ class PlanDialog(QDialog):
                  ops: Optional[List[dict]] = None, text: str = "", gs_replace: bool = True,
                  parent=None):
         super().__init__(parent)
-        self.setWindowTitle(title or "Import launch line")
+        self.setWindowTitle(title or tr("Import launch line"))
         self.resize(940, 680)
         self._cur = copy_state(cur_state)
         self._mode = mode
@@ -77,8 +77,8 @@ class PlanDialog(QDialog):
             "value. Nothing changes until you press Apply — and Apply is undoable (Ctrl+Z).")))
 
         self._text = QPlainTextEdit()
-        self._text.setPlaceholderText('e.g.  PROTON_DLSS_UPGRADE=1 DXVK_NVAPI_DRS_SETTINGS=0x10E41DF3=0xffffff '
-                                      'gamescope -W 2560 -H 1440 --hdr-enabled -- mangohud %command%')
+        self._text.setPlaceholderText(tr('e.g.  PROTON_DLSS_UPGRADE=1 DXVK_NVAPI_DRS_SETTINGS=0x10E41DF3=0xffffff '
+                                      'gamescope -W 2560 -H 1440 --hdr-enabled -- mangohud %command%'))
         self._text.setStyleSheet(_MONO_BOX_QSS)
         self._text.setFixedHeight(92)
         self._text.setVisible(mode in ("paste", "explain"))
@@ -93,7 +93,7 @@ class PlanDialog(QDialog):
         lay.addWidget(self._text)
         if mode == "paste":
             row = QHBoxLayout()
-            b = _tool_btn("Paste from clipboard")
+            b = _tool_btn(tr("Paste from clipboard"))
             b.clicked.connect(lambda: self._text.setPlainText(QApplication.clipboard().text()))
             row.addWidget(b)
             row.addStretch(1)
@@ -101,7 +101,7 @@ class PlanDialog(QDialog):
 
         self._tree = QTreeWidget()
         self._tree.setColumnCount(3)
-        self._tree.setHeaderLabels(["Item", "Value", "Effect"])
+        self._tree.setHeaderLabels([tr("Item"), tr("Value"), tr("Effect")])
         self._tree.setStyleSheet(_pack2_table_ss())
         self._tree.setRootIsDecorated(True)
         self._tree.setUniformRowHeights(True)
@@ -136,23 +136,23 @@ class PlanDialog(QDialog):
 
         bottom = QHBoxLayout()
         self._mode_box = QComboBox()
-        self._mode_box.addItems(["Merge into the current configuration", "Replace the whole configuration"])
+        self._mode_box.addItems([tr("Merge into the current configuration"), tr("Replace the whole configuration")])
         self._mode_box.setStyleSheet(_COMBO_QSS)
         self._mode_box.currentIndexChanged.connect(lambda _i: self._update_summary())
-        self._gs_replace = QCheckBox("Replace existing gamescope flags")
+        self._gs_replace = QCheckBox(tr("Replace existing gamescope flags"))
         self._gs_replace.setChecked(gs_replace)
         self._gs_replace.setStyleSheet(f"color:{T['text2']};")
         self._gs_replace.toggled.connect(lambda _c: self._update_summary())
         bottom.addWidget(self._mode_box)
         bottom.addWidget(self._gs_replace)
         bottom.addStretch(1)
-        self._copy_btn = _tool_btn("Copy explanation")
+        self._copy_btn = _tool_btn(tr("Copy explanation"))
         self._copy_btn.clicked.connect(self._copy_explanation)
         bottom.addWidget(self._copy_btn)
-        cancel = _tool_btn("Close" if mode == "explain" else "Cancel")
+        cancel = _tool_btn(tr("Close") if mode == "explain" else tr("Cancel"))
         cancel.clicked.connect(self.reject)
         bottom.addWidget(cancel)
-        self._apply = QPushButton("Apply")
+        self._apply = QPushButton(tr("Apply"))
         self._apply.setStyleSheet(_PRIMARY_BTN_SS)
         self._apply.setCursor(Qt.PointingHandCursor)
         self._apply.clicked.connect(self._on_apply)
@@ -249,8 +249,8 @@ class PlanDialog(QDialog):
     def _update_summary(self):
         if self._mode == "explain":
             n = len(self._ops)
-            self._summary.setText(f'<span style="color:{T["muted"]}">{n} item(s) in this launch line. '
-                                  'Select a row to read what it does.</span>')
+            self._summary.setText(tr('<span style="color:{value_1}">{value_2} item(s) in this launch line. Select a row to read what it does.</span>').format(value_1=T['muted'],
+                                     value_2=n))
             return
         res = self._result()
         rows = state_diff(self._cur, res)
@@ -287,7 +287,7 @@ class PlanDialog(QDialog):
             parts.append(f'<span style="color:{T["muted"]}">✔ Lint forecast: no new findings.</span>')
         self._summary.setText("<br>".join(parts))
         self._apply.setEnabled(bool(rows))
-        self._apply.setText("Apply" if rows else "Nothing to change")
+        self._apply.setText(tr("Apply") if rows else tr("Nothing to change"))
 
     def _show_desc(self, cur, _prev=None):
         if cur is None or cur.data(0, Qt.UserRole) is None:
@@ -307,8 +307,8 @@ class PlanDialog(QDialog):
                 d = it.data(1, Qt.UserRole) or ""
                 lines.append(f"- {it.text(0)} = {it.text(1)}" + (f"\n    {d}" if d else ""))
         QApplication.clipboard().setText("\n".join(lines))
-        self._copy_btn.setText("Copied ✔")
-        QTimer.singleShot(1500, lambda: self._copy_btn.setText("Copy explanation"))
+        self._copy_btn.setText(tr("Copied ✔"))
+        QTimer.singleShot(1500, lambda: self._copy_btn.setText(tr("Copy explanation")))
 
     def _on_apply(self):
         res = self._result()
@@ -316,8 +316,7 @@ class PlanDialog(QDialog):
             rem = sum(1 for r in state_diff(self._cur, res) if r[3] is None)
             if rem and QMessageBox.question(
                     self, tr("Replace configuration"),
-                    f"Replace mode removes {rem} item(s) that are not in this import.\n"
-                    "(You can undo it with Ctrl+Z.)\n\nContinue?") != QMessageBox.Yes:
+                    tr('Replace mode removes {value_1} item(s) that are not in this import.\n(You can undo it with Ctrl+Z.)\n\nContinue?').format(value_1=rem)) != QMessageBox.Yes:
                 return
         self.result_state = res
         self.accept()
@@ -335,7 +334,7 @@ def _html_esc(s: str) -> str:
 class RecipeGallery(QDialog):
     def __init__(self, cur_state: dict, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Recipes")
+        self.setWindowTitle(tr("Recipes"))
         self.resize(900, 560)
         self._cur = copy_state(cur_state)
         self.chosen: Optional[Recipe] = None
@@ -356,7 +355,8 @@ class RecipeGallery(QDialog):
             done, total, full = recipe_coverage(r, self._cur)
             why = recipe_requirement(r)
             mark = "✔ " if full else "◐ " if done else "   "
-            li = QListWidgetItem(f"{mark}{r.title}\n      {' · '.join(r.tags)}"
+            title = r.title if r.rid.startswith("user:") else tr(r.title)
+            li = QListWidgetItem(f"{mark}{title}\n      {' · '.join(r.tags)}"
                                  + ("   ⚠" if why else ""))
             li.setData(Qt.UserRole, r)
             if why:
@@ -384,15 +384,15 @@ class RecipeGallery(QDialog):
         right.addStretch(1)
         row = QHBoxLayout()
         row.addStretch(1)
-        mine = _tool_btn("Save editor changes as recipe…")
-        mine.setToolTip("What the editor changes compared with the loaded profile becomes a recipe of your own "
-                        "(stored in ~/.config/drstool/recipes.json)")
+        mine = _tool_btn(tr("Save editor changes as recipe…"))
+        mine.setToolTip(tr("What the editor changes compared with the loaded profile becomes a recipe of your own "
+                        "(stored in ~/.config/drstool/recipes.json)"))
         mine.clicked.connect(self._save_mine)
         row.addWidget(mine)
-        close = _tool_btn("Close")
+        close = _tool_btn(tr("Close"))
         close.clicked.connect(self.reject)
         row.addWidget(close)
-        self._go = QPushButton("Preview && apply…")
+        self._go = QPushButton(tr("Preview && apply…"))
         self._go.setStyleSheet(_PRIMARY_BTN_SS)
         self._go.clicked.connect(self._choose)
         row.addWidget(self._go)
@@ -408,14 +408,14 @@ class RecipeGallery(QDialog):
         base = state_from_profile(sm.get_profiles().get(name)) if name else empty_state()
         ops = ops_from_diff(base, self._cur)
         if not ops:
-            QMessageBox.information(self, "Recipes", "The editor has no changes against "
-                                    + (f"“{name}”." if name else "an empty configuration."))
+            QMessageBox.information(self, tr("Recipes"), tr("The editor has no changes against ")
+                                    + (f"“{name}”." if name else tr("an empty configuration.")))
             return
-        title, ok = QInputDialog.getText(self, tr("Save recipe"), f"{len(ops)} change(s). Recipe name:")
+        title, ok = QInputDialog.getText(self, tr("Save recipe"), tr('{value_1} change(s). Recipe name:').format(value_1=len(ops)))
         if ok and title.strip():
             save_user_recipe(title.strip(), f"{len(ops)} setting(s) saved from the editor"
                              + (f" (relative to “{name}”)" if name else ""), ops)
-            self._list.addItem(QListWidgetItem("   " + title.strip() + "\n      mine"))
+            self._list.addItem(QListWidgetItem("   " + title.strip() + tr("\n      mine")))
             self._list.item(self._list.count() - 1).setData(
                 Qt.UserRole, next(r for r in all_recipes() if r.rid == f"user:{title.strip()}"))
 
@@ -423,15 +423,16 @@ class RecipeGallery(QDialog):
         if cur is None:
             return
         r: Recipe = cur.data(Qt.UserRole)
-        self._title.setText(r.title)
+        self._title.setText(tr(r.title) if not r.rid.startswith("user:") else r.title)
         why = recipe_requirement(r)
         if why:
-            self._req.setText(f"⚠ {why} — you can still apply it (e.g. for another PC).")
+            self._req.setText(tr('⚠ {value_1} — you can still apply it (e.g. for another PC).').format(value_1=why))
             self._req.setStyleSheet(f"color:{T['warn']}; font-size:12px;")
         else:
-            self._req.setText("✔ Requirements met (or not detectable here)")
+            self._req.setText(tr("✔ Requirements met (or not detectable here)"))
             self._req.setStyleSheet(f"color:{T['accent']}; font-size:12px;")
-        self._body.setText(f"<p>{_html_esc(r.summary)}</p><p>{r.details}</p>")
+        summary, details = (r.summary, r.details) if r.rid.startswith("user:") else (tr(r.summary), tr(r.details))
+        self._body.setText(f"<p>{_html_esc(summary)}</p><p>{details}</p>")
         rows = []
         for o in recipe_ops(r):
             name, shown, _d = op_label(o)
@@ -472,7 +473,7 @@ class ChangesDialog(QDialog):
             rb = _tool_btn(revert_text, fg=T["warn"])
             rb.clicked.connect(lambda: (setattr(self, "revert", True), self.accept()))
             row.addWidget(rb)
-        cb = _tool_btn("Close")
+        cb = _tool_btn(tr("Close"))
         cb.clicked.connect(self.reject)
         row.addWidget(cb)
         lay.addLayout(row)
@@ -483,7 +484,7 @@ class ShareImportDialog(QDialog):
 
     def __init__(self, settings_manager: "SettingsManager", text: str = "", parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Import a shared profile")
+        self.setWindowTitle(tr("Import a shared profile"))
         self.resize(760, 640)
         self._sm = settings_manager
         self._share = None
@@ -502,7 +503,7 @@ class ShareImportDialog(QDialog):
         self._text.setFixedHeight(84)
         lay.addWidget(self._text)
         row = QHBoxLayout()
-        b = _tool_btn("Paste from clipboard")
+        b = _tool_btn(tr("Paste from clipboard"))
         b.clicked.connect(lambda: self._text.setPlainText(QApplication.clipboard().text()))
         row.addWidget(b)
         self._state = QLabel("")
@@ -516,13 +517,13 @@ class ShareImportDialog(QDialog):
         self._summary.setStyleSheet(f"color:{T['text2']}; font-size:12px;")
         lay.addWidget(self._summary)
 
-        lay.addWidget(caption("Content"))
+        lay.addWidget(caption(tr("Content")))
         self._content = QPlainTextEdit()
         self._content.setReadOnly(True)
         self._content.setStyleSheet(_MONO_BOX_QSS)
         lay.addWidget(self._content, 1)
 
-        lay.addWidget(caption("Check against this machine"))
+        lay.addWidget(caption(tr("Check against this machine")))
         self._lint = QLabel("")
         self._lint.setTextFormat(Qt.RichText)
         self._lint.setWordWrap(True)
@@ -534,7 +535,7 @@ class ShareImportDialog(QDialog):
         lay.addWidget(self._flag_box)
 
         nrow = QHBoxLayout()
-        nrow.addWidget(QLabel("Save as:"))
+        nrow.addWidget(QLabel(tr("Save as:")))
         self._name = QLineEdit()
         self._name.setStyleSheet(_LINEEDIT_QSS)
         nrow.addWidget(self._name, 1)
@@ -542,13 +543,13 @@ class ShareImportDialog(QDialog):
 
         btns = QHBoxLayout()
         btns.addStretch(1)
-        cancel = _tool_btn("Cancel")
+        cancel = _tool_btn(tr("Cancel"))
         cancel.clicked.connect(self.reject)
         btns.addWidget(cancel)
-        self._save = _tool_btn("Save as profile")
+        self._save = _tool_btn(tr("Save as profile"))
         self._save.clicked.connect(lambda: self._accept(False))
         btns.addWidget(self._save)
-        self._save_load = QPushButton("Save && load")
+        self._save_load = QPushButton(tr("Save && load"))
         self._save_load.setStyleSheet(btn_ss("primary"))
         self._save_load.clicked.connect(lambda: self._accept(True))
         btns.addWidget(self._save_load)
@@ -580,7 +581,7 @@ class ShareImportDialog(QDialog):
             self._state.setText(f'<span style="color:{T["danger"]}">✖ {_html_esc(str(ex))}</span>')
             self._render()
             return
-        self._state.setText(f'<span style="color:{T["accent"]}">✓ valid share code</span>')
+        self._state.setText(tr('<span style="color:{value_1}">✓ valid share code</span>').format(value_1=T['accent']))
         self._name.setText(unique_profile_name(self._share.name, self._sm.get_profiles()))
         self._flag_box.blockSignals(True)
         self._flag_box.setChecked(False)
@@ -618,21 +619,22 @@ class ShareImportDialog(QDialog):
             lines.append(f"skipped: {d}")
         self._content.setPlainText("\n".join(lines))
         if sh.flagged:
-            self._flag_box.setText(f"Also import {len(sh.flagged)} flagged variable(s): "
-                                   + ", ".join(sorted(sh.flagged)) + " — only if you trust the sender")
+            self._flag_box.setText(tr('Also import {value_1} flagged variable(s): ').format(value_1=len(sh.flagged))
+                                   + ", ".join(sorted(sh.flagged)) + tr(" — only if you trust the sender"))
         self._flag_box.setVisible(bool(sh.flagged))
         try:
             issues = lint_profile(self._profile(), SYSHUB.info, tr=tr)
         except Exception as ex:                       # lint must never block an import
-            self._lint.setText(f'<span style="color:{T["muted"]}">lint unavailable: {_html_esc(str(ex))}</span>')
+            self._lint.setText(tr('<span style="color:{value_1}">lint unavailable: {value_2}</span>').format(value_1=T['muted'],
+                                  value_2=_html_esc(str(ex))))
             return
         if not issues:
-            self._lint.setText(f'<span style="color:{T["accent"]}">✓ no conflicts found for this system</span>')
+            self._lint.setText(tr('<span style="color:{value_1}">✓ no conflicts found for this system</span>').format(value_1=T['accent']))
             return
         col = {"error": T["danger"], "warn": T["warn"]}
         self._lint.setText("<br>".join(
             f'<span style="color:{col.get(i.sev, T["muted"])}">{tr(i.sev).upper()}</span>&nbsp;'
-            f'{_html_esc(i.msg)}' for i in issues[:8]) + (f"<br>… {len(issues) - 8} more" if len(issues) > 8 else ""))
+            f'{_html_esc(i.msg)}' for i in issues[:8]) + (tr('<br>… {value_1} more').format(value_1=len(issues) - 8) if len(issues) > 8 else ""))
 
     def _accept(self, load: bool):
         prof = self._profile()
@@ -640,7 +642,7 @@ class ShareImportDialog(QDialog):
         if prof is None or not name:
             return
         if name in self._sm.get_profiles():
-            if QMessageBox.question(self, tr("Import shared profile"), f'Replace the existing profile "{name}"?',
+            if QMessageBox.question(self, tr("Import shared profile"), tr('Replace the existing profile "{value_1}"?').format(value_1=name),
                                     QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
                 return
             self._sm.restore_profile(name, prof)

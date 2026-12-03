@@ -74,7 +74,7 @@ class OutputBarWidget(QWidget):
 
         reset_btn = QPushButton(tr("Reset"))
         reset_btn.setStyleSheet(btn_ss("danger"))
-        reset_btn.setToolTip("Clear every DRS setting, the GPU arch, env vars and gamescope flags")
+        reset_btn.setToolTip(tr("Clear every DRS setting, the GPU arch, env vars and gamescope flags"))
         reset_btn.clicked.connect(self._reset_all)
 
         self._save_profile_btn = QPushButton(tr("Save"))
@@ -84,32 +84,32 @@ class OutputBarWidget(QWidget):
 
         steam_btn = QPushButton(tr("Steam line"))
         steam_btn.setStyleSheet(self._btn_ss_quiet)
-        steam_btn.setToolTip("Copy  env … gamescope … -- %command%  for Steam's launch options")
+        steam_btn.setToolTip(tr("Copy  env … gamescope … -- %command%  for Steam's launch options"))
         steam_btn.clicked.connect(self._copy_steam_env)
 
         copy_btn = QToolButton()
         copy_btn.setText(tr("Copy all"))
-        copy_btn.setToolTip("Copy the full launch string  (Ctrl+Shift+C)")
+        copy_btn.setToolTip(tr("Copy the full launch string  (Ctrl+Shift+C)"))
         copy_btn.setPopupMode(QToolButton.MenuButtonPopup)
         copy_btn.setToolButtonStyle(Qt.ToolButtonTextOnly)
         copy_btn.setStyleSheet(self._btn_ss_primary)
         menu = QMenu(copy_btn)
-        act_plain = QAction("Copy as shell environment", menu)
+        act_plain = QAction(tr("Copy as shell environment"), menu)
         act_plain.triggered.connect(lambda: self._copy_all(steam=False))
-        act_steam = QAction("Copy as Steam launch options  (… %command%)", menu)
+        act_steam = QAction(tr("Copy as Steam launch options  (… %command%)"), menu)
         act_steam.triggered.connect(lambda: self._copy_all(steam=True))
         menu.addAction(act_plain)
         menu.addAction(act_steam)
         menu.addSeparator()
-        act_imp = QAction("Import a launch line…  (Ctrl+Shift+V)", menu)
+        act_imp = QAction(tr("Import a launch line…  (Ctrl+Shift+V)"), menu)
         act_imp.triggered.connect(lambda: self._call_win("open_import_dialog"))
-        act_exp = QAction("Explain the current launch line…", menu)
+        act_exp = QAction(tr("Explain the current launch line…"), menu)
         act_exp.triggered.connect(lambda: self._call_win("open_explain_dialog"))
         menu.addAction(act_imp)
         menu.addAction(act_exp)
         menu.addSeparator()
-        act_share = QAction("Copy share code (DRSTOOL1:…)", menu)
-        act_share.setToolTip("The whole configuration as one line of text — paste it in a chat or forum")
+        act_share = QAction(tr("Copy share code (DRSTOOL1:…)"), menu)
+        act_share.setToolTip(tr("The whole configuration as one line of text — paste it in a chat or forum"))
         act_share.triggered.connect(lambda: self._call_win("copy_share_code"))
         menu.addAction(act_share)
         copy_btn.setMenu(menu)
@@ -200,8 +200,9 @@ class OutputBarWidget(QWidget):
         n_drs = len(self.settings_manager.get_settings_list())
         n_env = len(self._env_widget.get_env_dict()) if self._env_widget is not None else 0
         gs = self._gamescope_widget is not None and self._gamescope_widget.is_enabled()
-        self._summary.setText(f"{n_drs} DRS  ·  {n_env} env  ·  gamescope {'on' if gs else 'off'}"
-                              "   —  click a value to copy it")
+        self._summary.setText(tr('{value_1} DRS  ·  {value_2} env  ·  gamescope {value_3}   —  click a value to copy it').format(value_1=n_drs,
+                                 value_2=n_env,
+                                 value_3='on' if gs else 'off'))
 
     def _update(self):
         arch = self.settings_manager.get_arch()
@@ -209,7 +210,7 @@ class OutputBarWidget(QWidget):
             self._arch_value.setText(arch.code)
 
         else:
-            self._arch_value.setText("not set")
+            self._arch_value.setText(tr("not set"))
 
 
         settings_str = self.settings_manager.get_settings_string()
@@ -225,7 +226,7 @@ class OutputBarWidget(QWidget):
             env_str = self._env_widget.get_env_string()
         else:
             env_str = ""
-        self._env_value.setText(env_str if env_str else "none")
+        self._env_value.setText(env_str or tr("none"))
 
 
         # Row 2b: gamescope command (CLI flags, ends in '--' — no %command%
@@ -235,7 +236,7 @@ class OutputBarWidget(QWidget):
             self._gamescope_value.setText(gs_str)
 
         else:
-            self._gamescope_value.setText("disabled")
+            self._gamescope_value.setText(tr("disabled"))
 
 
         current = self.settings_manager.get_current_profile()
@@ -245,11 +246,11 @@ class OutputBarWidget(QWidget):
         self._save_profile_btn.setStyleSheet(self._btn_ss_dirty if dirty else self._btn_ss_quiet)
         if current:
             self._save_profile_btn.setToolTip(
-                f"Save to profile \"{current}\"  (Ctrl+S)"
-                + ("\nThere are unsaved changes." if dirty else ""))
+                tr('Save to profile "{value_1}"  (Ctrl+S)').format(value_1=current)
+                + (tr("\nThere are unsaved changes.") if dirty else ""))
         else:
             self._save_profile_btn.setToolTip(
-                "Load or create a profile in the Profiles tab first")
+                tr("Load or create a profile in the Profiles tab first"))
         self._style_values()
 
     def _on_profile_loaded(self, name):
@@ -314,8 +315,8 @@ class OutputBarWidget(QWidget):
                             f"Configuration risk: {risk} (advisory only)\n\n"
                             + render_profile_changes(changes))
                     dialog = QMessageBox(self)
-                    dialog.setWindowTitle("Review profile changes")
-                    dialog.setText("Review the changes before overwriting the saved profile.")
+                    dialog.setWindowTitle(tr("Review profile changes"))
+                    dialog.setText(tr("Review the changes before overwriting the saved profile."))
                     dialog.setDetailedText(text)
                     dialog.setStandardButtons(QMessageBox.Save | QMessageBox.Cancel)
                     dialog.setDefaultButton(QMessageBox.Cancel)
@@ -324,14 +325,14 @@ class OutputBarWidget(QWidget):
             if self.settings_manager.save_profile(
                     current, env_vars, gamescope_enabled=gs_enabled,
                     gamescope_flags=gs_flags):
-                self._show_feedback(f"Saved to: {current}")
+                self._show_feedback(tr("Saved to: {path}").format(path=current))
             else:
-                self._show_feedback(f"Save failed: {current} (see error message)")
+                self._show_feedback(tr("Save failed: {path} (see error message)").format(path=current))
 
     def _reset_all(self):
         reply = QMessageBox.question(
             self,
-            "Reset All Settings",
+            tr("Reset All Settings"),
             tr("Do you want to reset all settings to default?\n\n"
             "This will remove all configured settings, clear GPU architecture "
             "selection, and clear all DXVK/VKD3D-Proton env vars.\n\n"
@@ -378,7 +379,7 @@ class OutputBarWidget(QWidget):
             self._show_feedback("All settings reset!")
 
     def _show_feedback(self, msg):
-        self.window().statusBar().showMessage(msg, 2000)
+        self.window().statusBar().showMessage(tr(msg), 2000)
 
     def _call_win(self, fn: str):
         w = self.window()

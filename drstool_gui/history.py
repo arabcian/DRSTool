@@ -37,7 +37,7 @@ _log = logging.getLogger(__name__)
 class ProfileDiffTable(QTableWidget):
     def __init__(self):
         super().__init__(0, 4)
-        self.setHorizontalHeaderLabels(["Section", "Key", "A", "B"])
+        self.setHorizontalHeaderLabels([tr("Section"), tr("Key"), "A", "B"])
         self.verticalHeader().setVisible(False)
         self.setEditTriggers(QTableWidget.NoEditTriggers)
         self.setSelectionBehavior(QTableWidget.SelectRows)
@@ -63,7 +63,7 @@ class ProfileDiffTable(QTableWidget):
 
     def show_diff(self, a, b, label_a: str, label_b: str) -> int:
         rows = diff_profiles(a, b)
-        self.setHorizontalHeaderLabels(["Section", "Key", label_a, label_b])
+        self.setHorizontalHeaderLabels([tr("Section"), tr("Key"), label_a, label_b])
         self.setRowCount(0)
         for r, (sec, key, va, vb) in enumerate(rows):
             self.insertRow(r)
@@ -116,9 +116,9 @@ class HistoryWidget(QWidget):
         tabs = QTabWidget()
         tabs.setStyleSheet(ExtraToolsWidget._TAB_SS)
         lay.addWidget(tabs)      # before the pages: a reparent re-styles the whole subtree
-        tabs.addTab(self._build_snapshots(), "Profile history")
-        tabs.addTab(self._build_files(), "Config backups")
-        tabs.addTab(self._build_compare(), "Compare profiles")
+        tabs.addTab(self._build_snapshots(), tr("Profile history"))
+        tabs.addTab(self._build_files(), tr("Config backups"))
+        tabs.addTab(self._build_compare(), tr("Compare profiles"))
         self.sm.profiles_changed.connect(self._on_profiles_changed)
         self._reload_snapshots()
         self._scan_lutris()
@@ -136,12 +136,12 @@ class HistoryWidget(QWidget):
         left = QWidget()
         lv = QVBoxLayout(left)
         lv.setContentsMargins(0, 0, 0, 0)
-        lv.addWidget(QLabel("Snapshots (newest first)"))
+        lv.addWidget(QLabel(tr("Snapshots (newest first)")))
         self._snap_list = QListWidget()
         self._snap_list.setStyleSheet(_LAUNCHER_QSS)
         self._snap_list.currentRowChanged.connect(self._snap_selected)
         lv.addWidget(self._snap_list, 1)
-        lv.addWidget(QLabel("Profiles in snapshot   (= same · ≠ differs · ＋ deleted since)"))
+        lv.addWidget(QLabel(tr("Profiles in snapshot   (= same · ≠ differs · ＋ deleted since)")))
         self._snap_profiles = QListWidget()
         self._snap_profiles.setStyleSheet(_LAUNCHER_QSS)
         self._snap_profiles.currentRowChanged.connect(self._snap_profile_selected)
@@ -156,11 +156,11 @@ class HistoryWidget(QWidget):
         self._snap_diff = ProfileDiffTable()
         rv.addWidget(self._snap_diff, 1)
         row = FlowLayout()
-        self._btn_restore_one = _tool_btn("Restore this profile", bold=True)
+        self._btn_restore_one = _tool_btn(tr("Restore this profile"), bold=True)
         self._btn_restore_one.clicked.connect(self._restore_one)
-        self._btn_restore_all = _tool_btn("Restore whole snapshot")
+        self._btn_restore_all = _tool_btn(tr("Restore whole snapshot"))
         self._btn_restore_all.clicked.connect(self._restore_all)
-        b_open = _tool_btn("Open history folder")
+        b_open = _tool_btn(tr("Open history folder"))
         b_open.clicked.connect(lambda: QDesktopServices.openUrl(
             QUrl.fromLocalFile(str(SettingsManager._history_dir()))))
         for b in (self._btn_restore_one, self._btn_restore_all, b_open):
@@ -211,7 +211,7 @@ class HistoryWidget(QWidget):
                 self._snap_list.setCurrentItem(it)
         self._snap_list.blockSignals(False)
         if self._snap_list.count() == 0:
-            self._snap_list.addItem(QListWidgetItem("(no snapshots yet — they appear after the next save)"))
+            self._snap_list.addItem(QListWidgetItem(tr("(no snapshots yet — they appear after the next save)")))
             self._snap_list.item(0).setFlags(Qt.NoItemFlags)
         if self._snap_list.currentRow() < 0 and self._snap_list.count() and \
                 self._snap_list.item(0).flags() != Qt.NoItemFlags:
@@ -257,7 +257,7 @@ class HistoryWidget(QWidget):
             self._snap_profiles.addItem(li)
         self._snap_profiles.blockSignals(False)
         self._snap_summary.setText(
-            "" if self._snap_data else "Select a snapshot.")
+            "" if self._snap_data else tr("Select a snapshot."))
         self._btn_restore_all.setEnabled(bool(self._snap_data))
         self._btn_restore_one.setEnabled(False)
 
@@ -270,8 +270,9 @@ class HistoryWidget(QWidget):
         live = self.sm.get_profiles().get(name)
         n = self._snap_diff.show_diff(self._snap_data.get(name), live, "Snapshot", "Live now")
         self._snap_summary.setText(
-            f'"{name}": {n} difference(s)' if live is not None
-            else f'"{name}" no longer exists in the live profiles (deleted since).')
+            tr('"{value_1}": {value_2} difference(s)').format(value_1=name,
+               value_2=n) if live is not None
+            else tr('"{value_1}" no longer exists in the live profiles (deleted since).').format(value_1=name))
         self._btn_restore_one.setEnabled(True)
 
     def _restore_one(self):
@@ -281,8 +282,7 @@ class HistoryWidget(QWidget):
         name = it.data(Qt.UserRole)
         if QMessageBox.question(
                 self, tr("Restore profile"),
-                f'Replace the live profile "{name}" with the snapshot version?\n'
-                "The current state is kept as a new snapshot first.") != QMessageBox.Yes:
+                tr('Replace the live profile "{value_1}" with the snapshot version?\nThe current state is kept as a new snapshot first.').format(value_1=name)) != QMessageBox.Yes:
             return
         self.sm.restore_profile(name, self._snap_data.get(name))
 
@@ -291,8 +291,7 @@ class HistoryWidget(QWidget):
             return
         if QMessageBox.question(
                 self, tr("Restore snapshot"),
-                f"Replace ALL live profiles with this snapshot ({len(self._snap_data)} profile(s))?\n"
-                "The current state is kept as a new snapshot first.") != QMessageBox.Yes:
+                tr('Replace ALL live profiles with this snapshot ({value_1} profile(s))?\nThe current state is kept as a new snapshot first.').format(value_1=len(self._snap_data))) != QMessageBox.Yes:
             return
         self.sm.restore_all_profiles(self._snap_data)
 
@@ -310,9 +309,9 @@ class HistoryWidget(QWidget):
         self._file_combo.setMinimumWidth(300)
         self._file_combo.currentIndexChanged.connect(self._file_selected)
         row.addWidget(self._file_combo, 1)
-        b_scan = _tool_btn("Rescan Lutris")
+        b_scan = _tool_btn(tr("Rescan Lutris"))
         b_scan.clicked.connect(self._scan_lutris)
-        b_other = _tool_btn("Other file…")
+        b_other = _tool_btn(tr("Other file…"))
         b_other.clicked.connect(self._pick_other_file)
         row.addWidget(b_scan)
         row.addWidget(b_other)
@@ -332,7 +331,7 @@ class HistoryWidget(QWidget):
         split.setSizes([300, 580])
         v.addWidget(split, 1)
         r2 = QHBoxLayout()
-        self._btn_bak_restore = _tool_btn("Restore selected backup", bold=True)
+        self._btn_bak_restore = _tool_btn(tr("Restore selected backup"), bold=True)
         self._btn_bak_restore.setEnabled(False)
         self._btn_bak_restore.clicked.connect(self._restore_backup)
         r2.addWidget(self._btn_bak_restore)
@@ -364,7 +363,9 @@ class HistoryWidget(QWidget):
         files = sorted(list(d.glob("*.yml")) + list(d.glob("*.yaml"))) if d.is_dir() else []
         for p in files:
             n = len(self._backups_of(p))
-            self._file_combo.addItem(f"{p.name}   ({n} backup{'s' if n != 1 else ''})", str(p))
+            self._file_combo.addItem(tr('{value_1}   ({value_2} backup{value_3})').format(value_1=p.name,
+                                        value_2=n,
+                                        value_3='s' if n != 1 else ''), str(p))
         self._file_combo.blockSignals(False)
         if keep:
             i = self._file_combo.findData(keep)
@@ -390,7 +391,7 @@ class HistoryWidget(QWidget):
         self._bak_diff.clear()
         f = self._cur_file()
         if f is None:
-            self._bak_status.setText(f"No game configs found in {self._lutris_dir()}")
+            self._bak_status.setText(tr('No game configs found in {value_1}').format(value_1=self._lutris_dir()))
             return
         baks = self._backups_of(f)
         for p in baks:
@@ -400,8 +401,9 @@ class HistoryWidget(QWidget):
                                  f"{_fmt_bytes(st.st_size)}  ·  {tail}")
             it.setData(Qt.UserRole, p)
             self._bak_list.addItem(it)
-        self._bak_status.setText(f"{len(baks)} backup(s) of {f.name}" if baks
-                                 else f"No backups of {f.name} yet.")
+        self._bak_status.setText(tr('{value_1} backup(s) of {value_2}').format(value_1=len(baks),
+                                    value_2=f.name) if baks
+                                 else tr('No backups of {value_1} yet.').format(value_1=f.name))
         self._bak_selection()
 
     @staticmethod
@@ -435,7 +437,8 @@ class HistoryWidget(QWidget):
         bak: Path = sel[0].data(Qt.UserRole)
         if QMessageBox.question(
                 self, tr("Restore backup"),
-                f"Restore {bak.name}\ninto {f}?\n\nThe current file is saved as a new .bak first.") != QMessageBox.Yes:
+                tr('Restore {value_1}\ninto {value_2}?\n\nThe current file is saved as a new .bak first.').format(value_1=bak.name,
+                   value_2=f)) != QMessageBox.Yes:
             return
         try:
             target = Path(os.path.realpath(f))
@@ -459,7 +462,7 @@ class HistoryWidget(QWidget):
         except Exception as e:
             QMessageBox.critical(self, tr("Restore failed"), str(e))
             return
-        self._bak_status.setText(f"Restored {bak.name}")
+        self._bak_status.setText(tr('Restored {value_1}').format(value_1=bak.name))
         self._file_selected()
         win = self.window()
         lw = getattr(win, "_lutris_sync_widget", None)
@@ -502,7 +505,7 @@ class HistoryWidget(QWidget):
             keep = c.currentData()
             c.blockSignals(True)
             c.clear()
-            c.addItem("● Current editor state", "__current__")
+            c.addItem(tr("● Current editor state"), "__current__")
             for n in names:
                 c.addItem(n, n)
             i = c.findData(keep) if keep else -1
@@ -533,4 +536,4 @@ class HistoryWidget(QWidget):
             return
         n = self._cmp_table.show_diff(self._get_profile(ka), self._get_profile(kb),
                                       self._cmp_a.currentText(), self._cmp_b.currentText())
-        self._cmp_summary.setText("Identical." if n == 0 else f"{n} difference(s)")
+        self._cmp_summary.setText("Identical." if n == 0 else tr('{value_1} difference(s)').format(value_1=n))

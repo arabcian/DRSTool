@@ -117,7 +117,7 @@ class WinetricksDialog(QDialog):
     def __init__(self, prefix: Path, game_name: str, parent=None,
                  suggest: Optional[Sequence[Tuple[str, str]]] = None):
         super().__init__(parent)
-        self.setWindowTitle(f"Windows libraries — {game_name}")
+        self.setWindowTitle(tr('Windows libraries — {value_1}').format(value_1=game_name))
         self.resize(780, 700)
         self.setMinimumWidth(560)
         self._prefix = Path(prefix)
@@ -133,13 +133,9 @@ class WinetricksDialog(QDialog):
         self._suggest = [(v, w) for v, w in (suggest or []) if v in self._by_verb]
 
         lay = QVBoxLayout(self)
-        lay.addWidget(_title_label("Windows libraries"))
+        lay.addWidget(_title_label(tr("Windows libraries")))
         lay.addWidget(_desc_label(
-            f"Installs Windows libraries into the Wine prefix of {game_name} with winetricks, or "
-            "protontricks for Steam (Proton) games: Visual C++ runtimes, DirectX / D3DX, "
-            ".NET, codecs and every other library winetricks offers. Games usually need one of the "
-            "<b>Recommended</b> ones when they say “… .dll not found”. Large downloads can take a "
-            "while; the log below shows what the tool is doing."))
+            tr('Installs Windows libraries into the Wine prefix of {value_1} with winetricks, or protontricks for Steam (Proton) games: Visual C++ runtimes, DirectX / D3DX, .NET, codecs and every other library winetricks offers. Games usually need one of the <b>Recommended</b> ones when they say “… .dll not found”. Large downloads can take a while; the log below shows what the tool is doing.').format(value_1=game_name)))
 
         self._hint = QLabel()
         self._hint.setWordWrap(True)
@@ -150,13 +146,13 @@ class WinetricksDialog(QDialog):
         lay.addWidget(self._hint)
         self._hint.setVisible(bool(self._suggest))
         if self._suggest:
-            self._hint.setText("<b>Suggested from this game's log:</b><br>" + "<br>".join(
+            self._hint.setText(tr("<b>Suggested from this game's log:</b><br>") + "<br>".join(
                 f"• <b>{v}</b> — {w}" for v, w in self._suggest))
             self._checked.update(v for v, _w in self._suggest)
 
         row = QHBoxLayout()
         self._search = QLineEdit()
-        self._search.setPlaceholderText("search libraries…  (vcrun, d3dx9, dotnet, msxml …)")
+        self._search.setPlaceholderText(tr("search libraries…  (vcrun, d3dx9, dotnet, msxml …)"))
         self._search.setStyleSheet(_LINEEDIT_QSS)
         self._search.setClearButtonEnabled(True)
         self._search.textChanged.connect(lambda _t: self._rebuild())
@@ -164,12 +160,12 @@ class WinetricksDialog(QDialog):
         self._view = QComboBox()
         self._view.setStyleSheet(_COMBO_QSS)
         n_rec = len(winetricks.recommended())
-        self._view.addItem(f"★ Recommended for games ({n_rec})", _V_REC)
-        self._view.addItem(f"All libraries ({len(self._entries)})", _V_ALL)
+        self._view.addItem(tr('★ Recommended for games ({value_1})').format(value_1=n_rec), _V_REC)
+        self._view.addItem(tr('All libraries ({value_1})').format(value_1=len(self._entries)), _V_ALL)
         for c in winetricks.categories():
             self._view.addItem("   " + tr(c["title"]), c["id"])
-        self._view.addItem("✓ Installed in this prefix", _V_INST)
-        self._view.addItem("☑ Selected", _V_SEL)
+        self._view.addItem(tr("✓ Installed in this prefix"), _V_INST)
+        self._view.addItem(tr("☑ Selected"), _V_SEL)
         # a suggestion that is not on the recommended list must still be visible
         if any(not self._by_verb[v].get("pop") for v, _w in self._suggest):
             self._view.setCurrentIndex(1)
@@ -179,7 +175,7 @@ class WinetricksDialog(QDialog):
 
         self._tree = QTreeWidget()
         self._tree.setColumnCount(3)
-        self._tree.setHeaderLabels(["Library", "What it is", "In this prefix"])
+        self._tree.setHeaderLabels([tr("Library"), tr("What it is"), tr("In this prefix")])
         self._tree.setStyleSheet(_pack2_table_ss())
         self._tree.setUniformRowHeights(True)
         self._tree.setRootIsDecorated(True)
@@ -195,14 +191,14 @@ class WinetricksDialog(QDialog):
         self._count = QLabel()
         self._count.setStyleSheet(f"color:{T['text2']}; font-size:12px;")
         row.addWidget(self._count, 1)
-        self._clear_btn = QPushButton("Clear selection")
+        self._clear_btn = QPushButton(tr("Clear selection"))
         self._clear_btn.setStyleSheet(btn_ss("ghost", "sm"))
         self._clear_btn.setCursor(Qt.PointingHandCursor)
         self._clear_btn.clicked.connect(self._clear)
         row.addWidget(self._clear_btn)
         lay.addLayout(row)
 
-        self._force = QCheckBox("Reinstall even if winetricks says it is already installed (--force)")
+        self._force = QCheckBox(tr("Reinstall even if winetricks says it is already installed (--force)"))
         self._force.setStyleSheet(f"color:{T['text2']};")
         self._force.toggled.connect(lambda _c: self._sync())
         lay.addWidget(self._force)
@@ -225,13 +221,13 @@ class WinetricksDialog(QDialog):
 
         row = QHBoxLayout()
         row.addStretch(1)
-        self._cancel_btn = _tool_btn("Cancel")
+        self._cancel_btn = _tool_btn(tr("Cancel"))
         self._cancel_btn.clicked.connect(lambda: self._worker and self._worker.cancel())
         row.addWidget(self._cancel_btn)
-        self._run_btn = _tool_btn("Install selected", bg="#1d2a10", border="#4a7300", fg="#cfe8a8", bold=True)
+        self._run_btn = _tool_btn(tr("Install selected"), bg="#1d2a10", border="#4a7300", fg="#cfe8a8", bold=True)
         self._run_btn.clicked.connect(self._run)
         row.addWidget(self._run_btn)
-        close = _tool_btn("Close")
+        close = _tool_btn(tr("Close"))
         close.clicked.connect(self.reject)
         row.addWidget(close)
         lay.addLayout(row)
@@ -289,9 +285,9 @@ class WinetricksDialog(QDialog):
             it.setCheckState(_VERB, Qt.Checked if e["verb"] in self._checked else Qt.Unchecked)
             tip = tr(e.get("desc", ""))
             if e.get("pop"):
-                tip += f"\n\nCommon: {e['pop']}"
+                tip += "\n\n" + tr("Common: {recommendation}").format(recommendation=tr(e["pop"]))
             if e.get("warn"):
-                tip += f"\n\n⚠ {e['warn']}"
+                tip += f"\n\n⚠ {tr(e['warn'])}"
             it.setToolTip(_VERB, tip)
             it.setToolTip(_DESC, tip)
             self._paint(it, e)
@@ -306,10 +302,10 @@ class WinetricksDialog(QDialog):
     def _paint(self, it: QTreeWidgetItem, e: dict):
         v = e["verb"]
         if v in self._installed:
-            it.setText(_STATE, "✓ installed")
+            it.setText(_STATE, tr("✓ installed"))
             it.setForeground(_STATE, QColor(T["accent"]))
         elif e.get("warn"):
-            it.setText(_STATE, "⚠ see tooltip")
+            it.setText(_STATE, tr("⚠ see tooltip"))
             it.setForeground(_STATE, QColor(T["warn"]))
         else:
             it.setText(_STATE, "")
@@ -355,16 +351,16 @@ class WinetricksDialog(QDialog):
             _log.debug("ignored error", exc_info=True)
             tool, found = "winetricks", False
         if found:
-            self._status.setText(f"Using {tool} on {self._prefix}")
+            self._status.setText(tr('Using {value_1} on {value_2}').format(value_1=tool,
+                                    value_2=self._prefix))
         else:
-            self._status.setText(f"⚠ {tool} is not installed or not on PATH. Install it with your "
-                                 "package manager, then reopen this window.")
+            self._status.setText(tr('⚠ {value_1} is not installed or not on PATH. Install it with your package manager, then reopen this window.').format(value_1=tool))
         n_inst = sum(1 for v in sel if v in self._installed)
         self._count.setText(
-            (f"{len(sel)} selected" + (f"  ·  {n_inst} already installed" if n_inst else "")) if sel
-            else "Nothing selected — tick the libraries to install")
+            (tr('{value_1} selected').format(value_1=len(sel)) + (tr('  ·  {value_1} already installed').format(value_1=n_inst) if n_inst else "")) if sel
+            else tr("Nothing selected — tick the libraries to install"))
         if sel and n_inst and not self._force.isChecked():
-            self._count.setText(self._count.text() + " (skipped by winetricks unless “reinstall” is ticked)")
+            self._count.setText(self._count.text() + tr(" (skipped by winetricks unless “reinstall” is ticked)"))
         self._cmd.setText("")
         if sel and found:
             try:
@@ -373,7 +369,7 @@ class WinetricksDialog(QDialog):
             except (ValueError, RuntimeError):
                 pass
         self._run_btn.setEnabled(not busy and found and bool(sel))
-        self._run_btn.setText(f"Install {len(sel)} selected" if sel else "Install selected")
+        self._run_btn.setText(tr('Install {value_1} selected').format(value_1=len(sel)) if sel else tr("Install selected"))
         self._clear_btn.setEnabled(not busy and bool(sel))
         self._cancel_btn.setVisible(busy)
         for w in (self._tree, self._view, self._search, self._force):
@@ -384,9 +380,9 @@ class WinetricksDialog(QDialog):
         sel = self._selected()
         warns = [(v, self._by_verb[v]["warn"]) for v in sel if self._by_verb[v].get("warn")]
         if warns and QMessageBox.question(
-                self, "Windows libraries",
-                "Some of the selected libraries need care:\n\n"
-                + "\n".join(f"• {v}: {w}" for v, w in warns[:8]) + "\n\nInstall anyway?",
+                self, tr("Windows libraries"),
+                tr("Some of the selected libraries need care:\n\n")
+                + "\n".join(f"• {v}: {w}" for v, w in warns[:8]) + tr("\n\nInstall anyway?"),
                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
             return
         try:

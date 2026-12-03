@@ -67,7 +67,7 @@ class FlmInstallWidget(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(10)
 
-        header = QLabel("vk_flip_meter — Build & Install")
+        header = QLabel(tr("vk_flip_meter — Build & Install"))
         header.setStyleSheet("color:#eceff4; font-size:18px; font-weight:700;")
         layout.addWidget(header)
 
@@ -86,7 +86,7 @@ class FlmInstallWidget(QWidget):
         src_row = QHBoxLayout()
         src_row.setSpacing(6)
         src_icon = QLabel("📁")
-        src_lbl = QLabel("Source:")
+        src_lbl = QLabel(tr("Source:"))
         src_lbl.setStyleSheet("color:#8f9bb0; font-size:12px; font-weight:600;")
         # A pipx / distro path is long: elide it instead of widening the page.
         self._src_path_lbl = ElidedLabel(str(self._BUNDLED_SRC), elide=Qt.ElideMiddle)
@@ -94,7 +94,7 @@ class FlmInstallWidget(QWidget):
             "color:#76b900; font-size:12px; font-family:monospace;"
         )
         src_ok = (self._BUNDLED_SRC / "CMakeLists.txt").is_file()
-        self._src_status = QLabel("✔ found" if src_ok else "✘ not found")
+        self._src_status = QLabel(tr("✔ found") if src_ok else tr("✘ not found"))
         self._src_status.setStyleSheet(
             f"color:{'#76b900' if src_ok else '#c04040'}; font-size:12px; font-weight:700;"
         )
@@ -107,7 +107,7 @@ class FlmInstallWidget(QWidget):
         form = QGridLayout()
         form.setSpacing(8)
 
-        prefix_lbl = QLabel("Install prefix:")
+        prefix_lbl = QLabel(tr("Install prefix:"))
         prefix_lbl.setStyleSheet("color:#8f9bb0; font-size:12px; font-weight:600;")
         self._prefix_edit = QLineEdit("/usr/local")
         self._prefix_edit.setStyleSheet(FLM_FIELD_SS)
@@ -117,7 +117,7 @@ class FlmInstallWidget(QWidget):
         layout.addLayout(form)
 
         self._native_chk = QCheckBox(
-            "FLM_NATIVE_BUILD  (-O3 -march=native -mtune=native -flto — specific to this machine, not portable)"
+            tr("FLM_NATIVE_BUILD  (-O3 -march=native -mtune=native -flto — specific to this machine, not portable)")
         )
         self._native_chk.setStyleSheet("""
 QCheckBox{ color:#dfe3ea; font-size:12px; spacing:8px; }
@@ -127,20 +127,20 @@ QCheckBox::indicator:checked{ background:#76b900; border:1px solid #76b900; }
         layout.addWidget(self._native_chk)
 
         native_warn = QLabel(
-            "If enabled: the .so is tuned for this computer's CPU and may not run on a different CPU (another machine)."
+            tr("If enabled: the .so is tuned for this computer's CPU and may not run on a different CPU (another machine).")
         )
         native_warn.setWordWrap(True)
         native_warn.setStyleSheet("color:#7b8496; font-size:13px; font-style:italic;")
         layout.addWidget(native_warn)
 
         btn_row = QHBoxLayout()
-        self._build_btn = _tool_btn("Build & Install (pkexec)", "#76b900", "#76b900", "#0c0e12", bold=True)
+        self._build_btn = _tool_btn(tr("Build & Install (pkexec)"), "#76b900", "#76b900", "#0c0e12", bold=True)
         self._build_btn.clicked.connect(self._on_build_clicked)
 
-        self._verify_btn = _tool_btn("Verify Installation")
+        self._verify_btn = _tool_btn(tr("Verify Installation"))
         self._verify_btn.clicked.connect(self._on_verify_clicked)
 
-        clear_btn = _tool_btn("Clear Console")
+        clear_btn = _tool_btn(tr("Clear Console"))
         clear_btn.clicked.connect(lambda: self._console.clear())
 
         btn_row.addWidget(self._build_btn)
@@ -149,7 +149,7 @@ QCheckBox::indicator:checked{ background:#76b900; border:1px solid #76b900; }
         btn_row.addStretch()
         layout.addLayout(btn_row)
 
-        self._status_lbl = QLabel("Ready.")
+        self._status_lbl = QLabel(tr("Ready."))
         self._status_lbl.setStyleSheet("color:#7b8496; font-size:13px;")
         layout.addWidget(self._status_lbl)
 
@@ -208,7 +208,7 @@ QPlainTextEdit{
     def _autocheck_src(self):
         """Update the source status banner for the bundled path."""
         src_ok = (self._BUNDLED_SRC / "CMakeLists.txt").is_file()
-        self._src_status.setText("✔ found" if src_ok else "✘ not found")
+        self._src_status.setText(tr("✔ found") if src_ok else tr("✘ not found"))
         self._src_status.setStyleSheet(
             f"color:{'#76b900' if src_ok else '#c04040'}; font-size:12px; font-weight:700;"
         )
@@ -222,7 +222,7 @@ QPlainTextEdit{
     def _set_busy(self, busy: bool, status: str = ""):
         self._build_btn.setEnabled(not busy)
         self._verify_btn.setEnabled(not busy)
-        self._status_lbl.setText(status or ("Working..." if busy else "Ready."))
+        self._status_lbl.setText(status or (tr("Working...") if busy else tr("Ready.")))
 
     # ── configuration export ────────────────────────────────────────────
 
@@ -237,14 +237,14 @@ QPlainTextEdit{
     def _on_write_conf(self):
         path_str = self._conf_edit.text().strip()
         if not path_str:
-            self._log("ERROR: config file path is empty.")
+            self._log(tr("ERROR: config file path is empty."))
             return
 
         values = self._collect_flm_values()
         settings = {key: " ".join(str(values[key]).splitlines())
                     for key in FLM_CONFIG_KEYS if key in values}
         if not settings:
-            self._log("Nothing to export — no FLM settings are set on the Env Vars tab.")
+            self._log(tr("Nothing to export — no FLM settings are set on the Env Vars tab."))
             return
 
         try:
@@ -272,9 +272,7 @@ QPlainTextEdit{
         if not (Path(src) / "CMakeLists.txt").is_file():
             QMessageBox.warning(
                 self, tr("Bundled source not found"),
-                f"CMakeLists.txt not found at:\n  {src}\n\n"
-                "Make sure the vk-flip-meter-main/ directory is present "
-                "next to DRSTool.py (it is part of the DRSTool repository)."
+                tr('CMakeLists.txt not found at:\n  {value_1}\n\nMake sure the vk-flip-meter-main/ directory is present next to DRSTool.py (it is part of the DRSTool repository).').format(value_1=src)
             )
             return
 
@@ -286,8 +284,10 @@ QPlainTextEdit{
         generator = "Ninja" if shutil.which("ninja") else "Unix Makefiles"
 
         self._console.clear()
-        self._log(f"==> Source: {src}")
-        self._log(f"==> Configuring  (generator={generator}, FLM_NATIVE_BUILD={native}, prefix={prefix})")
+        self._log(tr('==> Source: {value_1}').format(value_1=src))
+        self._log(tr('==> Configuring  (generator={value_1}, FLM_NATIVE_BUILD={value_2}, prefix={value_3})').format(value_1=generator,
+                     value_2=native,
+                     value_3=prefix))
         self._set_busy(True, tr("Configuring (cmake configure)..."))
         self._phase = "configure"
 
@@ -325,7 +325,7 @@ QPlainTextEdit{
 
     def _on_verify_clicked(self):
         self._console.clear()
-        self._log("==> vulkaninfo --summary | grep -i flip_meter")
+        self._log(tr("==> vulkaninfo --summary | grep -i flip_meter"))
         self._set_busy(True, tr("Verifying..."))
         self._phase = "verify"
         cmd = "vulkaninfo --summary 2>/dev/null | grep -i flip_meter || echo 'flip_meter not found — check whether the layer is loaded / vulkaninfo is installed.'"
@@ -333,7 +333,7 @@ QPlainTextEdit{
 
     def _run_process(self, program: str, args: List[str], use_pkexec: bool):
         if self._proc is not None and self._proc.state() != QProcess.NotRunning:
-            self._log("A step is already running — please wait.")
+            self._log(tr("A step is already running — please wait."))
             return
         self._out_buf = ""
         proc = QProcess(self)
@@ -359,28 +359,29 @@ QPlainTextEdit{
 
     def _on_proc_error(self, error, proc: QProcess):
         if error == QProcess.FailedToStart:
-            self._log(f"ERROR: could not start '{proc.program()}' — is it installed and in PATH?")
-            self._set_busy(False, f"Error: '{proc.program()}' failed to start.")
+            self._log(tr("ERROR: could not start '{value_1}' — is it installed and in PATH?").format(value_1=proc.program()))
+            self._set_busy(False, tr("Error: '{value_1}' failed to start.").format(value_1=proc.program()))
         # Crashed is followed by finished(CrashExit) — handled there.
 
     def _on_proc_finished(self, exit_code: int, exit_status):
         if exit_status == QProcess.CrashExit:
-            self._log(f"ERROR: step '{self._phase}' crashed (killed by a signal).")
-            self._set_busy(False, f"Error: step '{self._phase}' crashed.")
+            self._log(tr("ERROR: step '{value_1}' crashed (killed by a signal).").format(value_1=self._phase))
+            self._set_busy(False, tr("Error: step '{value_1}' crashed.").format(value_1=self._phase))
             return
         if exit_code != 0:
             # 126/127 only mean "auth cancelled" when pkexec says so (a missing
             # program exits 127 as well).
             if self._phase == "install" and pkexec_auth_failed(exit_code, self._out_buf):
-                self._log("Authorization cancelled/denied — installation aborted (build output kept).")
+                self._log(tr("Authorization cancelled/denied — installation aborted (build output kept)."))
                 self._set_busy(False, tr("Install cancelled (pkexec authorization)."))
                 return
-            self._log(f"ERROR: step '{self._phase}' failed (exit code {exit_code}).")
-            self._set_busy(False, f"Error: step '{self._phase}' failed.")
+            self._log(tr("ERROR: step '{value_1}' failed (exit code {value_2}).").format(value_1=self._phase,
+                         value_2=exit_code))
+            self._set_busy(False, tr("Error: step '{value_1}' failed.").format(value_1=self._phase))
             return
 
         if self._phase == "configure":
-            self._log("==> Building...")
+            self._log(tr("==> Building..."))
             self._set_busy(True, tr("Building (cmake --build)..."))
             self._phase = "build"
             nproc = str(os.cpu_count() or 4)
@@ -390,7 +391,7 @@ QPlainTextEdit{
             # Stage as the user: cmake_install.cmake lives in the user-writable
             # build dir, so root must never execute it. The manifest still gets
             # the FLM_LIB_PATH baked in at configure time (FIX-52/61).
-            self._log("==> Staging install files...")
+            self._log(tr("==> Staging install files..."))
             self._phase = "stage"
             stage = Path(self._build_dir) / "stage"
             shutil.rmtree(stage, ignore_errors=True)
@@ -398,7 +399,7 @@ QPlainTextEdit{
                               use_pkexec=False)
 
         elif self._phase == "stage":
-            self._log("==> Requesting pkexec authorization for install (root required)...")
+            self._log(tr("==> Requesting pkexec authorization for install (root required)..."))
             self._set_busy(True, tr("Waiting for pkexec password..."))
             self._phase = "install"
             # root only copies the two staged files, through a fixed script.
@@ -410,11 +411,12 @@ QPlainTextEdit{
                 f"{stage}{lib}", lib, f"{stage}{man}", man], use_pkexec=True)
 
         elif self._phase == "install":
-            self._log("==> Installation complete.")
-            self._log(f"    Layer installed to: {self._prefix_used}/{self._libdir_used}/libvk_flip_meter.so")
-            self._log("    Manifest: share/vulkan/implicit_layer.d/VkLayer_cpu_flip_meter.json")
-            self._log("    Verify: vulkaninfo --summary | grep -i flip_meter")
+            self._log(tr("==> Installation complete."))
+            self._log(tr('    Layer installed to: {value_1}/{value_2}/libvk_flip_meter.so').format(value_1=self._prefix_used,
+                         value_2=self._libdir_used))
+            self._log(tr("    Manifest: share/vulkan/implicit_layer.d/VkLayer_cpu_flip_meter.json"))
+            self._log(tr("    Verify: vulkaninfo --summary | grep -i flip_meter"))
             self._set_busy(False, tr("Installation complete."))
 
         elif self._phase == "verify":
-            self._set_busy(False, "Ready.")
+            self._set_busy(False, tr("Ready."))

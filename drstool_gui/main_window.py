@@ -157,23 +157,23 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         self._settings_tab = NavTab(tr("DRS Settings"), "\u25c8")
         self._arch_tab = NavTab(tr("GPU Arch"), "\u25a3")
         self._env_tab = NavTab(tr("Environment"), "\u2630")
-        self._env_tab.setToolTip("DXVK, VKD3D-Proton, forks, DXVK-NVAPI, NVIDIA, Proton, "
-                                 "Wine, vk_flip_meter and Gamescope")
+        self._env_tab.setToolTip(tr("DXVK, VKD3D-Proton, forks, DXVK-NVAPI, NVIDIA, Proton, "
+                                 "Wine, vk_flip_meter and Gamescope"))
         self._flm_tab = NavTab(tr("Extra Tools"), "\u2692")
         self._profiles_tab = NavTab(tr("Profiles"), "\u25a4")
         self._games_tab = NavTab(tr("Games"), "\u25b6")
-        self._games_tab.setToolTip("Every installed game with its profile, Proton, DLSS / DXVK, "
-                                   "frametime, log errors and ProtonDB tier")
+        self._games_tab.setToolTip(tr("Every installed game with its profile, Proton, DLSS / DXVK, "
+                                   "frametime, log errors and ProtonDB tier"))
         self._crash_tab = NavTab(tr("Crash Lab"), "\u26a0")
-        self._crash_tab.setToolTip("Crash triage (log + Xid signatures) and the guided search "
-                                   "for the setting that makes a game crash")
+        self._crash_tab.setToolTip(tr("Crash triage (log + Xid signatures) and the guided search "
+                                   "for the setting that makes a game crash"))
         self._nav_tabs = [self._settings_tab, self._arch_tab, self._env_tab,
                           self._games_tab, self._profiles_tab, self._flm_tab, self._crash_tab]
         for idx, btn in enumerate(self._nav_tabs):
             btn.clicked.connect(lambda _c=False, i=idx: self._switch_tab(i))
             # the title is part of the tooltip: a narrow window hides it (NavTab.set_compact)
             btn.setToolTip(btn._title.text() + "\n" + (btn.toolTip() + "\n" if btn.toolTip() else "")
-                           + f"Ctrl+{idx + 1}")
+                           + tr('Ctrl+{value_1}').format(value_1=idx + 1))
             seg.add_tab(btn)
         self._settings_tab.setChecked(True)
         seg.setSizePolicy(QSizePolicy.Minimum, QSizePolicy.Fixed)
@@ -191,9 +191,9 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         self._redo_btn = QToolButton()
         self._redo_btn.setText("↷")
         self._redo_btn.clicked.connect(self.redo)
-        self._recipes_btn = QPushButton("✦ Recipes")
-        self._recipes_btn.setToolTip("Curated one-click bundles (DLSS, HDR, Reflex, stutter, laptop dGPU…)\n"
-                                     "Every recipe opens a preview with a lint forecast first.")
+        self._recipes_btn = QPushButton(tr("✦ Recipes"))
+        self._recipes_btn.setToolTip(tr("Curated one-click bundles (DLSS, HDR, Reflex, stutter, laptop dGPU…)\n"
+                                     "Every recipe opens a preview with a lint forecast first."))
         self._recipes_btn.clicked.connect(self.open_recipes)
         for _b in (self._undo_btn, self._redo_btn, self._recipes_btn):
             _b.setCursor(Qt.PointingHandCursor)
@@ -215,10 +215,10 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         self._log_btn.clicked.connect(self._toggle_logging)
         nav_layout.addWidget(self._log_btn)
         nav_layout.addSpacing(6)
-        self._lint_btn = QPushButton("Lint \u2714")
+        self._lint_btn = QPushButton(tr("Lint \u2714"))
         self._lint_btn.setCursor(Qt.PointingHandCursor)
         self._lint_btn.setFixedHeight(28)
-        self._lint_btn.setToolTip("Configuration consistency check — click to see the findings")
+        self._lint_btn.setToolTip(tr("Configuration consistency check — click to see the findings"))
         self._lint_btn.clicked.connect(self._open_linter)
         self._set_lint_button(0, 0)
         nav_layout.addWidget(self._lint_btn)
@@ -241,8 +241,8 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         nav_layout.addWidget(self._profile_chip)
         nav_layout.addSpacing(6)
         self._menu_btn = QToolButton()
-        self._menu_btn.setText("\u2699  Menu  \u25be")
-        self._menu_btn.setToolTip("Appearance, keyboard shortcuts, background tasks, Crash Lab")
+        self._menu_btn.setText(tr("\u2699  Menu  \u25be"))
+        self._menu_btn.setToolTip(tr("Appearance, keyboard shortcuts, background tasks, Crash Lab"))
         self._menu_btn.setPopupMode(QToolButton.InstantPopup)
         self._menu_btn.setCursor(Qt.PointingHandCursor)
         self._menu_btn.setFixedHeight(30)
@@ -283,7 +283,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         sidebar_layout.setSpacing(8)
 
         self._search = QLineEdit()
-        self._search.setPlaceholderText("\u2315  Filter…   Ctrl+F   ·   everything: Ctrl+K")
+        self._search.setPlaceholderText(tr("\u2315  Filter…   Ctrl+F   ·   everything: Ctrl+K"))
         self._search.setClearButtonEnabled(True)
         self._search.setStyleSheet(f"""
             QLineEdit {{
@@ -312,11 +312,11 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
                     f"QToolButton:checked{{background:rgba(118,185,0,0.18);border-color:{T['accent']};"
                     f"color:{T['text']};}}")
         self._chip_set = QToolButton()
-        self._chip_set.setText("\u25cf Only set")
-        self._chip_set.setToolTip("Show only entries that are part of the launch string")
+        self._chip_set.setText(tr("\u25cf Only set"))
+        self._chip_set.setToolTip(tr("Show only entries that are part of the launch string"))
         self._chip_fav = QToolButton()
-        self._chip_fav.setText("\u2605 Favorites")
-        self._chip_fav.setToolTip("Show only favorites  (right-click an entry or Ctrl+D to star it)")
+        self._chip_fav.setText(tr("\u2605 Favorites"))
+        self._chip_fav.setToolTip(tr("Show only favorites  (right-click an entry or Ctrl+D to star it)"))
         for _c in (self._chip_set, self._chip_fav):
             _c.setCheckable(True)
             _c.setCursor(Qt.PointingHandCursor)
@@ -424,16 +424,20 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         self._sync_tabs.setStyleSheet(ExtraToolsWidget._TAB_SS)
         self._right_stack.addWidget(self._sync_tabs)
 
+        def _sync_tab(widget, title):
+            idx = self._sync_tabs.addTab(widget, tr(title))
+            self._sync_tabs.tabBar().setTabData(idx, title)
+
         def _scrolled_tab(widget, title):
             sc = QScrollArea()
             sc.setWidgetResizable(True)
             sc.setStyleSheet(SCROLLABLE_CONTROL_QSS)
-            self._sync_tabs.addTab(sc, title)
+            _sync_tab(sc, title)
             sc.setWidget(widget)
 
         # Launcher sync tabs: runnable line + Lutris + Steam + Heroic + Bottles
         self._launch_line = LaunchLineWidget()
-        self._sync_tabs.addTab(self._launch_line, "Launch line")
+        _sync_tab(self._launch_line, "Launch line")
         self._lutris_sync_widget = LutrisSyncWidget(self.settings_manager)
         self._env_widget.env_changed.connect(self._lutris_sync_widget._update_preview)
         _scrolled_tab(self._lutris_sync_widget, "Lutris")
@@ -444,15 +448,15 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
                        (self._bottles_sync, "Bottles")):
             _scrolled_tab(_w, _t)
         self._dxvk_conf = DxvkConfWidget()
-        self._sync_tabs.addTab(self._dxvk_conf, "dxvk.conf")
+        _sync_tab(self._dxvk_conf, "dxvk.conf")
         self._shortcut = ShortcutWidget()
-        self._sync_tabs.addTab(self._shortcut, "Shortcut")
+        _sync_tab(self._shortcut, "Shortcut")
         self._steam_shortcuts = SteamShortcutsWidget()
         _scrolled_tab(self._steam_shortcuts, "Add to Steam")
         self._history = HistoryWidget(self.settings_manager)
-        self._sync_tabs.addTab(self._history, "History")
+        _sync_tab(self._history, "History")
         self._nip_import = NipImportWidget(self.settings_manager)
-        self._sync_tabs.addTab(self._nip_import, "Import .nip")
+        _sync_tab(self._nip_import, "Import .nip")
         self._sync_tabs.currentChanged.connect(lambda _i: self._refresh_sync_previews())
 
         # Page 7: Game card (Games tab)
@@ -488,8 +492,8 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
             }}
             QStatusBar::item {{ border:none; }}
         """)
-        status_bar.showMessage("Ready")
-        self._sys_lbl = QLabel("probing system…")
+        status_bar.showMessage(tr("Ready"))
+        self._sys_lbl = QLabel(tr("probing system…"))
         self._sys_lbl.setStyleSheet(f"color:{T['faint']}; font-size:11px; padding:0 10px;"
                                     f" font-family:{T['mono']};")
         status_bar.addPermanentWidget(self._sys_lbl)
@@ -624,12 +628,13 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
 
     def _set_lint_button(self, n_err: int, n_warn: int):
         if n_err:
-            txt, col = f"\u25cf {n_err} error{'s' if n_err != 1 else ''}", T["danger"]
+            template = "● {count} error" if n_err == 1 else "● {count} errors"
+            txt, col = tr(template).format(count=n_err), T["danger"]
         elif n_warn:
-            txt, col = f"\u25b2 {n_warn} warn", T["warn"]
+            txt, col = tr("▲ {count} warn").format(count=n_warn), T["warn"]
         else:
             txt, col = "\u2713 Lint", T["muted"]
-        self._lint_btn.setText(txt)
+        self._lint_btn.setText(tr(txt))
         self._lint_btn.setStyleSheet(
             pill_ss(col))
 
@@ -653,7 +658,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
             lw = self._lutris_sync_widget
             def refresh():
                 lw.refresh_yaml_from_disk()
-                sb.showMessage("Lutris preview refreshed from disk.", 5000)
+                sb.showMessage(tr("Lutris preview refreshed from disk."), 5000)
             def load():
                 lw.refresh_yaml_from_disk()
                 lw._import_from_yaml()
@@ -704,7 +709,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
                 s_ = drs_lookup(fx[1])
                 self.settings_manager.set_setting(canonical_drs_key(fx[1]), canonical_drs_value(s_, fx[2]))
         self._pending_label = f"Lint fix: {issue.fix_label}"
-        self.statusBar().showMessage(f"Applied fix: {issue.fix_label}", 3000)
+        self.statusBar().showMessage(tr('Applied fix: {value_1}').format(value_1=issue.fix_label), 3000)
         self._run_lint()
 
     def _on_sysinfo(self, info):
@@ -724,7 +729,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         if info.probed:
             drv = info.nv_driver or "no NVIDIA driver"
             self.statusBar().showMessage(
-                f"System probe: {drv}" + (f" \u00b7 Vulkan: {len(info.vk_gpus)} GPU(s)" if info.vk_ok else ""), 4000)
+                tr('System probe: {value_1}').format(value_1=drv) + (tr(' · Vulkan: {value_1} GPU(s)').format(value_1=len(info.vk_gpus)) if info.vk_ok else ""), 4000)
 
     def _refresh_availability(self):
         tab = self._sidebar_stack.currentIndex()
@@ -767,14 +772,15 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
             return
         now = FAVS.toggle(kind, key)
         verb = "\u2605 Added" if now else "Removed"
-        self.statusBar().showMessage(f"{verb} favorite: {key}", 2500)
+        self.statusBar().showMessage(tr('{value_1} favorite: {value_2}').format(value_1=verb,
+                                        value_2=key), 2500)
 
     def _palette_items(self) -> List[dict]:
         items: List[dict] = []
         state = self.settings_manager.get_settings_list()
         for s in self.all_settings:
             cur = state.get(s.id)
-            items.append(dict(kind="drs", key=s.id, title=s.name, sub=f"DRS \u00b7 {s.cat}", desc=s.desc,
+            items.append(dict(kind="drs", key=s.id, title=tr(s.name), sub=f"DRS \u00b7 {tr(s.cat)}", desc=s.desc,
                               is_set=cur is not None,
                               value=_fmt_drs_value(s, cur) if cur is not None else "",
                               fav=FAVS.is_fav("drs", s.id), fav_kind="drs", fav_key=s.id,
@@ -794,16 +800,17 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
                           desc="gamescope CLI flags", is_set=self._gamescope.is_enabled()))
         # Built from the real tab bars, so new tools never go missing from Ctrl+K.
         for title in self._extra_tools.tab_titles():
-            items.append(dict(kind="tool", key=title, title=title, sub="Extra Tools", desc=""))
+            items.append(dict(kind="tool", key=title, title=tr(title), sub=tr("Extra Tools"), desc=""))
         for i in range(self._sync_tabs.count()):
-            title = self._sync_tabs.tabText(i)
-            shown = f"{title} sync" if title in ("Lutris", "Steam", "Heroic", "Bottles") else title
-            items.append(dict(kind="sync", key=title, title=shown, sub="Profiles \u203a sync", desc=""))
+            title = self._sync_tabs.tabBar().tabData(i)
+            shown = tr("{launcher} sync").format(launcher=title) if title in ("Lutris", "Steam", "Heroic", "Bottles") else tr(title)
+            items.append(dict(kind="sync", key=title, title=shown, sub=tr("Profiles \u203a sync"), desc=""))
         cur = self.capture_state()
         for r in all_recipes():
             _done, _total, full = recipe_coverage(r, cur)
-            items.append(dict(kind="recipe", key=r.rid, title=f"Recipe: {r.title}", sub="Recipe",
-                              desc=r.summary + " " + " ".join(r.tags),
+            title, summary = (r.title, r.summary) if r.rid.startswith("user:") else (tr(r.title), tr(r.summary))
+            items.append(dict(kind="recipe", key=r.rid, title=tr("Recipe: {title}").format(title=title), sub=tr("Recipe"),
+                              desc=summary + " " + " ".join(r.tags),
                               is_set=full,
                               unavail=recipe_requirement(r)))
         for key, title, desc in (
@@ -821,7 +828,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
                 ("appearance", "Appearance…", "theme, accent, density, UI scale  Ctrl+,"),
                 ("tasks", "Background tasks", "running and finished downloads / scans"),
                 ("support", "Create support bundle…", "system info, debug log and anonymised profiles in one zip")):
-            items.append(dict(kind="action", key=key, title=title, sub="Action", desc=desc))
+            items.append(dict(kind="action", key=key, title=tr(title), sub=tr("Action"), desc=tr(desc)))
         return items
 
     def _open_palette(self):
@@ -868,7 +875,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         elif kind == "sync":
             self._switch_tab(self.TAB_PROFILES)
             for i in range(self._sync_tabs.count()):
-                if self._sync_tabs.tabText(i) == key:
+                if self._sync_tabs.tabBar().tabData(i) == key:
                     self._sync_tabs.setCurrentIndex(i)
                     break
         elif kind == "recipe":
@@ -919,7 +926,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         dlg = PlanDialog(self.capture_state(), "paste", "Import a launch line", text=text, parent=self)
         if dlg.exec() == QDialog.Accepted and dlg.result_state is not None:
             self.apply_state(dlg.result_state, "Import launch line")
-            self.statusBar().showMessage("Imported launch line — Ctrl+Z to undo", 5000)
+            self.statusBar().showMessage(tr("Imported launch line — Ctrl+Z to undo"), 5000)
 
     def open_share_import(self, text: str = ""):
         self._profiles_widget.open_share_import(text)
@@ -933,16 +940,16 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         try:
             code = profile_share_code(name, state_as_profile(self.capture_state()))
         except share_code.ShareCodeError as ex:
-            toast(f"Nothing to share: {ex}", "warn")
+            toast(tr('Nothing to share: {value_1}').format(value_1=ex), "warn")
             return
         QApplication.clipboard().setText(code)
-        toast(f"Copied share code of the current editor state ({len(code)} characters)", "ok")
+        toast(tr('Copied share code of the current editor state ({value_1} characters)').format(value_1=len(code)), "ok")
 
     def open_explain_dialog(self):
         p = self.collect_launch_payload()
         line = build_launch_line(p, "%command%", False) if (p["env"] or p["gs_cmd"]) else ""
         if not line:
-            self.statusBar().showMessage("The launch line is empty — nothing to explain", 3000)
+            self.statusBar().showMessage(tr("The launch line is empty — nothing to explain"), 3000)
             return
         PlanDialog(self.capture_state(), "explain", "Explain the launch line",
                    "Every part of the current launch string, decoded with its catalog description.",
@@ -961,7 +968,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
                          gs_replace=r.gs_replace, parent=self)
         if dlg.exec() == QDialog.Accepted and dlg.result_state is not None:
             self.apply_state(dlg.result_state, f"Recipe: {r.title}")
-            self.statusBar().showMessage(f"Applied recipe “{r.title}” — Ctrl+Z to undo", 5000)
+            self.statusBar().showMessage(tr('Applied recipe “{value_1}” — Ctrl+Z to undo').format(value_1=r.title), 5000)
 
     # Drop a launch line (text) anywhere on the window → import preview
     def dragEnterEvent(self, e):          # noqa: N802
@@ -1034,14 +1041,14 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         run = [t for t in ts if t["state"] == "running"]
         if run:
             txt, col = f"\u27f3 {len(run)}", T["accent"]
-            tip = "Running: " + ", ".join(t["title"] for t in run)
+            tip = tr("Running: ") + ", ".join(t["title"] for t in run)
         else:
             bad = ts[-1]["state"] == "failed"
             txt, col = ("\u2716" if bad else "\u2714"), (T["danger"] if bad else T["muted"])
-            tip = "Last task: " + ts[-1]["title"]
+            tip = tr("Last task: ") + ts[-1]["title"]
         self._tasks_btn.setText(txt)
-        self._tasks_btn.setToolTip(tip + "\nClick for the task list")
-        self._tasks_btn.setAccessibleName("Background tasks")
+        self._tasks_btn.setToolTip(tip + tr("\nClick for the task list"))
+        self._tasks_btn.setAccessibleName(tr("Background tasks"))
         self._tasks_btn.setStyleSheet(
             f"QPushButton{{background:transparent;border:1px solid {T['border_hi']};border-radius:8px;"
             f"color:{col};padding:2px 10px;font-weight:700;}}QPushButton:hover{{border-color:{col};}}")
@@ -1057,7 +1064,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
                 if issues:
                     hit.append(f"{name} ({', '.join(sorted({i.code for i in issues}))})")
         if hit:
-            toast(f"New driver: {len(hit)} profile(s) have lint findings — " + "; ".join(hit[:5]), "warn", 20000)
+            toast(tr('New driver: {value_1} profile(s) have lint findings — ').format(value_1=len(hit)) + "; ".join(hit[:5]), "warn", 20000)
 
     def _open_bisect(self):
         self._switch_tab(self.TAB_CRASH)
@@ -1071,7 +1078,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         m = QMenu(self)
         ts = TASKS.tasks()
         if not ts:
-            m.addAction("No background tasks yet").setEnabled(False)
+            m.addAction(tr("No background tasks yet")).setEnabled(False)
         now = time.monotonic()
         for t in reversed(ts):
             glyph = {"running": "\u27f3", "done": "\u2714", "failed": "\u2716"}.get(t["state"], "\u2022")
@@ -1080,7 +1087,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
             if t["nav"]:
                 a.triggered.connect(lambda _c=False, n=t["nav"]: self.navigate_to(n))
         m.addSeparator()
-        m.addAction("Clear finished").triggered.connect(TASKS.clear_finished)
+        m.addAction(tr("Clear finished")).triggered.connect(TASKS.clear_finished)
         anchor = self._tasks_btn if self._tasks_btn.isVisible() else self._menu_btn
         m.exec(anchor.mapToGlobal(QPoint(0, anchor.height())))
 
@@ -1142,7 +1149,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         else:
             self._switch_tab(self.TAB_PROFILES)
             self._profiles_widget._profile_name.setFocus()
-            self.statusBar().showMessage("No profile loaded — type a name and press Enter to save one", 4000)
+            self.statusBar().showMessage(tr("No profile loaded — type a name and press Enter to save one"), 4000)
 
     def _restore_ui_state(self):
         try:
@@ -1194,8 +1201,8 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
             self._nav_seg.set_compact(level)
             self._nav_seg.updateGeometry()            # drop the layout's cached size of the segment
             # last step: the menu and recipes buttons drop their words (glyph + tooltip stay)
-            self._menu_btn.setText("\u2699" if short else "\u2699  Menu  \u25be")
-            self._recipes_btn.setText("\u2726" if short else "\u2726 Recipes")
+            self._menu_btn.setText("\u2699" if short else tr("\u2699  Menu  \u25be"))
+            self._recipes_btn.setText("\u2726" if short else tr("\u2726 Recipes"))
             lay.invalidate()
             if lay.minimumSize().width() <= budget:
                 break
@@ -1214,7 +1221,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
             name = self.settings_manager.get_current_profile() or ""
             box = QMessageBox.question(
                 self, tr("Unsaved changes"),
-                f'Profile "{name}" has unsaved changes.\n\nSave them before closing?',
+                tr('Profile "{value_1}" has unsaved changes.\n\nSave them before closing?').format(value_1=name),
                 QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel,
                 QMessageBox.Save)
             if box == QMessageBox.Cancel:
@@ -1445,14 +1452,15 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         self._arch_detail.set_arch(arch)
         self._right_stack.setCurrentIndex(self.PAGE_ARCH)
         self._populate_arch_list()
-        self.statusBar().showMessage(f"Selected architecture: {arch.name} ({arch.code})")
+        self.statusBar().showMessage(tr('Selected architecture: {value_1} ({value_2})').format(value_1=arch.name,
+                                        value_2=arch.code))
 
     def _clear_architecture(self):
         self.settings_manager.set_arch(None)
         # The arch_changed signal will update the UI
         self._right_stack.setCurrentIndex(self.PAGE_EMPTY)
         self._populate_arch_list()
-        self.statusBar().showMessage("Architecture cleared")
+        self.statusBar().showMessage(tr("Architecture cleared"))
 
     def _update_arch_ui(self):
         """Called when arch changes (via settings_manager.arch_changed)."""
@@ -1467,7 +1475,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
             self._arch_detail.set_arch(None)
             if self._sidebar_stack.currentIndex() == self.TAB_ARCH:
                 self._right_stack.setCurrentIndex(self.PAGE_EMPTY)
-        self.statusBar().showMessage("Architecture updated" if arch else "Architecture cleared")
+        self.statusBar().showMessage(tr("Architecture updated") if arch else tr("Architecture cleared"))
 
     # ===== General UI updates =====
     def _on_setting_changed(self):
@@ -1482,7 +1490,10 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         arch_str = f" [Arch: {arch.code}]" if arch else ""
         env_count = len(self._env_widget.get_env_dict()) if hasattr(self, '_env_widget') else 0
         env_str = f" · {env_count} env var{'s' if env_count != 1 else ''}" if env_count else ""
-        self.statusBar().showMessage(f"{count} setting{'s' if count != 1 else ''} configured{arch_str}{env_str}")
+        self.statusBar().showMessage(tr('{value_1} setting{value_2} configured{value_3}{value_4}').format(value_1=count,
+                                        value_2='s' if count != 1 else '',
+                                        value_3=arch_str,
+                                        value_4=env_str))
         self._settings_list.refresh_colors(state)
         custom_now = frozenset(k for k in state if drs_lookup(k) is None)
         if custom_now != self._shown_custom_drs:
@@ -1515,9 +1526,9 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
             out = support_bundle.build(Path(path), self.settings_manager.get_profiles(),
                                        support_bundle.system_lines(SYSHUB.info))
         except Exception as ex:
-            toast(f"Support bundle failed: {ex}", "error")
+            toast(tr('Support bundle failed: {value_1}').format(value_1=ex), "error")
             return
-        toast(f"Support bundle saved: {out}", "ok", 6000)
+        toast(tr('Support bundle saved: {value_1}').format(value_1=out), "ok", 6000)
 
     def _toggle_logging(self):
         """One click: off -> ON (verbose); on or custom -> OFF."""
@@ -1533,13 +1544,13 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         txt, col = {"on": ("\u25cf Log on", T['accent']),
                     "off": ("\u25cb Log off", T['muted']),
                     "mixed": ("\u25d0 Log custom", T['warn'])}[st]
-        self._log_btn.setText(txt)
+        self._log_btn.setText(tr(txt))
         self._log_btn.setToolTip(
-            "One-click logging control for all env vars.\n"
+            tr("One-click logging control for all env vars.\n"
             "Off  -> every log level = none/off\n"
             "On   -> verbose: every log level at debug/warn (not trace),\n"
             "        WINEDEBUG = Proton log channels + warn+all\n"
-            "Click: Off -> On, On/custom -> Off.")
+            "Click: Off -> On, On/custom -> Off."))
         self._log_btn.setStyleSheet(
             pill_ss(col))
 
@@ -1550,8 +1561,11 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         arch_str = f" [Arch: {arch.code}]" if arch else ""
         drs_count = len(self.settings_manager.get_settings_list())
         self.statusBar().showMessage(
-            f"{drs_count} DRS setting{'s' if drs_count != 1 else ''} · "
-            f"{env_count} env var{'s' if env_count != 1 else ''} set{arch_str}"
+            tr('{value_1} DRS setting{value_2} · {value_3} env var{value_4} set{value_5}').format(value_1=drs_count,
+               value_2='s' if drs_count != 1 else '',
+               value_3=env_count,
+               value_4='s' if env_count != 1 else '',
+               value_5=arch_str)
         )
         # Keep output bar Copy All up to date
         self._output_bar._update()
@@ -1610,26 +1624,26 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         # Loading replays settings/env/gamescope changes; none of that is an
         # unsaved edit.
         self._set_dirty(False)
-        self.statusBar().showMessage(f"Loaded profile: {name}")
+        self.statusBar().showMessage(tr('Loaded profile: {value_1}').format(value_1=name))
 
     def _update_window_title(self, *_):
         name = self.settings_manager.get_current_profile()
         if not name:
             self._dirty = False
             self.setWindowTitle(APP_TITLE)
-            self._profile_chip.setText("\u25cb  No profile")
-            self._profile_chip.setToolTip("Save a profile in the Profiles tab (Ctrl+5)")
+            self._profile_chip.setText(tr("\u25cb  No profile"))
+            self._profile_chip.setToolTip(tr("Save a profile in the Profiles tab (Ctrl+5)"))
             self._style_chip(T["muted"], False)
             return
         mark = " •" if self._dirty else ""
         self.setWindowTitle(f"{APP_TITLE} — {name}{mark}")
         if self._dirty:
-            self._profile_chip.setText(self._chip_text("\u25cf", name, "  \u2022 unsaved"))
-            self._profile_chip.setToolTip("Click to review what changed since the last save")
+            self._profile_chip.setText(self._chip_text("\u25cf", name, tr("  \u2022 unsaved")))
+            self._profile_chip.setToolTip(tr("Click to review what changed since the last save"))
             self._style_chip(T["warn"], True)
         else:
             self._profile_chip.setText(self._chip_text("\u25c9", name))
-            self._profile_chip.setToolTip("Click to compare the editor with the saved profile")
+            self._profile_chip.setToolTip(tr("Click to compare the editor with the saved profile"))
             self._style_chip(T["text2"], True)
 
     def _on_profile_save_error(self, message: str):

@@ -552,38 +552,38 @@ class UpstreamDriftWidget(QWidget):
         self._src_rows = {False: srow, True: frow2}
         self._src_pos = {False: 1, True: 1}
         self._src_checks: Dict[str, QCheckBox] = {}
-        srow.addWidget(QLabel("Upstream"))
-        frow2.addWidget(QLabel("Forks"))
+        srow.addWidget(QLabel(tr("Upstream")))
+        frow2.addWidget(QLabel(tr("Forks")))
         srow.add_stretch()
         frow2.add_stretch()
         for s in DRIFT_SOURCES:
             self._add_src_check(s)
-        self._btn_check = _tool_btn("Check now", bold=True)
+        self._btn_check = _tool_btn(tr("Check now"), bold=True)
         self._btn_check.clicked.connect(self._start)
         srow.addWidget(self._btn_check)
-        b_src = _tool_btn("Sources…")
+        b_src = _tool_btn(tr("Sources…"))
         b_src.clicked.connect(self._add_source)
         frow2.addWidget(b_src)
         lay.addLayout(srow)
         lay.addLayout(frow2)
         frow = QHBoxLayout()
         self._filter = QComboBox()
-        self._filter.addItems(["New upstream", "Fork-only", "Gone", "All"])
+        self._filter.addItems([tr("New upstream"), tr("Fork-only"), tr("Gone"), tr("All")])
         self._filter.currentIndexChanged.connect(self._refill)
-        self._hide_ack = QCheckBox("Hide reviewed")
+        self._hide_ack = QCheckBox(tr("Hide reviewed"))
         self._hide_ack.setChecked(True)
         self._hide_ack.setStyleSheet(f"color:{T['text2']};")
         self._hide_ack.toggled.connect(self._refill)
-        frow.addWidget(QLabel("Show"))
+        frow.addWidget(QLabel(tr("Show")))
         frow.addWidget(self._filter)
         frow.addWidget(self._hide_ack)
         frow.addStretch(1)
-        self._status = QLabel("Not checked yet.")
+        self._status = QLabel(tr("Not checked yet."))
         self._status.setStyleSheet(f"color:{T['muted']};font-size:12px;")
         frow.addWidget(self._status)
         lay.addLayout(frow)
         self._table = QTableWidget(0, 5)
-        self._table.setHorizontalHeaderLabels(["Source", "Kind", "Name", "Status", "Where / note"])
+        self._table.setHorizontalHeaderLabels([tr("Source"), tr("Kind"), tr("Name"), tr("Status"), tr("Where / note")])
         self._table.verticalHeader().setVisible(False)
         self._table.setEditTriggers(QTableWidget.NoEditTriggers)
         self._table.setSelectionBehavior(QTableWidget.SelectRows)
@@ -598,18 +598,18 @@ class UpstreamDriftWidget(QWidget):
         self._table.cellDoubleClicked.connect(lambda *_: self._add_selected())
         lay.addWidget(self._table, 1)
         brow = FlowLayout()
-        b1 = _tool_btn("Mark selected reviewed")
+        b1 = _tool_btn(tr("Mark selected reviewed"))
         b1.clicked.connect(lambda: self._ack(selected_only=True))
-        b2 = _tool_btn("Mark all shown reviewed")
+        b2 = _tool_btn(tr("Mark all shown reviewed"))
         b2.clicked.connect(lambda: self._ack(selected_only=False))
-        b3 = _tool_btn("Copy report")
+        b3 = _tool_btn(tr("Copy report"))
         b3.clicked.connect(self._copy_report)
-        b4 = _tool_btn("Forget reviewed")
+        b4 = _tool_btn(tr("Forget reviewed"))
         b4.clicked.connect(self._forget)
-        self._btn_add = _tool_btn("Add selected to catalog…", bold=True)
+        self._btn_add = _tool_btn(tr("Add selected to catalog…"), bold=True)
         self._btn_add.setEnabled(False)
         self._btn_add.clicked.connect(self._add_selected)
-        b5 = _tool_btn("Manage user catalog…")
+        b5 = _tool_btn(tr("Manage user catalog…"))
         b5.clicked.connect(lambda: UserCatalogDialog(self).exec())
         for b in (self._btn_add, b1, b2, b3, b4, b5):
             brow.addWidget(b)
@@ -653,7 +653,7 @@ class UpstreamDriftWidget(QWidget):
         if not srcs:
             return
         self._btn_check.setEnabled(False)
-        self._status.setText("Checking…")
+        self._status.setText(tr("Checking…"))
         self._worker = _DriftWorker(srcs, _drift_catalog())
         TASKS.track(self._worker, "Upstream drift: check", _NAV("Upstream drift"), self._worker.progress)
         self._worker.progress.connect(self._status.setText)
@@ -666,10 +666,12 @@ class UpstreamDriftWidget(QWidget):
         n_new = sum(1 for r in rows if r["status"] == "new")
         n_gone = sum(1 for r in rows if r["status"] == "gone")
         n_fork = sum(1 for r in rows if r["status"] == "fork")
-        self._status.setText(f"{n_new} new · {n_fork} fork-only · {n_gone} gone")
+        self._status.setText(tr('{value_1} new · {value_2} fork-only · {value_3} gone').format(value_1=n_new,
+                                value_2=n_fork,
+                                value_3=n_gone))
         self._status.setToolTip("\n".join(notes))
         if any("error" in n or "none of" in n for n in notes):
-            QMessageBox.warning(self, "Upstream drift", "\n".join(notes))
+            QMessageBox.warning(self, tr("Upstream drift"), "\n".join(notes))
         self._refill()
 
     def _visible_rows(self) -> List[dict]:
@@ -724,11 +726,12 @@ class UpstreamDriftWidget(QWidget):
         try:
             save_user_catalog(data)
         except OSError as e:
-            QMessageBox.warning(self, "User catalog", f"Could not write {user_catalog_path()}:\n{e}")
+            QMessageBox.warning(self, tr("User catalog"), tr('Could not write {value_1}:\n{value_2}').format(value_1=user_catalog_path(),
+                                                         value_2=e))
             return
         self._save_acks(self._acks() | {f["rk"] for f in dlg.result_forms})
         self._refill()
-        self._status.setText(f"{len(dlg.result_forms)} entries saved — restart DRSTool to apply")
+        self._status.setText(tr('{value_1} entries saved — restart DRSTool to apply').format(value_1=len(dlg.result_forms)))
 
     def _add_source(self):
         dlg = DriftSourceDialog(self)
@@ -736,14 +739,15 @@ class UpstreamDriftWidget(QWidget):
             return
         rec = dlg.record
         if any(s["key"] == rec["key"] or s["repo"].lower() == rec["repo"].lower() for s in DRIFT_SOURCES):
-            QMessageBox.information(self, "Add drift source", f'{rec["repo"]} is already a source.')
+            QMessageBox.information(self, tr("Add drift source"), tr('{value_1} is already a source.').format(value_1=rec['repo']))
             return
         data = load_user_catalog()
         data["sources"].append(rec)
         try:
             save_user_catalog(data)
         except OSError as e:
-            QMessageBox.warning(self, "User catalog", f"Could not write {user_catalog_path()}:\n{e}")
+            QMessageBox.warning(self, tr("User catalog"), tr('Could not write {value_1}:\n{value_2}').format(value_1=user_catalog_path(),
+                                                         value_2=e))
             return
         src = _drift_source_from_record(rec)
         DRIFT_SOURCES.append(src)
@@ -777,7 +781,7 @@ class UpstreamDriftWidget(QWidget):
             lines.append(f'- {_DRIFT_LABEL[r["status"]]}: `{r["name"]}`'
                          + (f' ({r["where"]})' if r["where"] else ""))
         QApplication.clipboard().setText("\n".join(lines))
-        self._status.setText(f"Copied report ({len(rows)} rows)")
+        self._status.setText(tr('Copied report ({value_1} rows)').format(value_1=len(rows)))
 
 
 def _drift_source_from_record(rec: dict) -> dict:
@@ -874,14 +878,14 @@ class DriftAddDialog(QDialog):
 
     def __init__(self, forms: List[dict], parent=None, edit: bool = False):
         super().__init__(parent)
-        self.setWindowTitle("Edit catalog entry" if edit else "Add to catalog")
+        self.setWindowTitle(tr("Edit catalog entry") if edit else tr("Add to catalog"))
         self.resize(1000, 660)
         self._forms = [dict(f) for f in forms]
         self._edit, self._cur, self._loading = edit, -1, False
         self.result_forms: List[dict] = []
         lay = QHBoxLayout(self)
         left = QVBoxLayout()
-        left.addWidget(QLabel("Entries (checked = saved)"))
+        left.addWidget(QLabel(tr("Entries (checked = saved)")))
         self._list = QListWidget()
         self._list.setFixedWidth(250)
         for f in self._forms:
@@ -903,7 +907,7 @@ class DriftAddDialog(QDialog):
         self._cat.setEditable(True)
         self._type = QComboBox()
         self._opts = QLineEdit()
-        self._opts.setPlaceholderText("comma separated; DRS: Label=0x0, Label2=0x1")
+        self._opts.setPlaceholderText(tr("comma separated; DRS: Label=0x0, Label2=0x1"))
         self._default = QLineEdit()
         self._ph = QLineEdit()
         self._group = QComboBox()
@@ -920,19 +924,19 @@ class DriftAddDialog(QDialog):
         for label, w in (("Add as", self._target), ("Name", self._name), ("Category", self._cat),
                          ("Type", self._type), ("Options", self._opts), ("Default", self._default),
                          ("Placeholder", self._ph), ("Group", self._group), ("Description", self._desc)):
-            form.addRow(label, w)
+            form.addRow(tr(label), w)
         right.addLayout(form)
         crow = QHBoxLayout()
-        crow.addWidget(QLabel("Source context"))
+        crow.addWidget(QLabel(tr("Source context")))
         crow.addStretch(1)
-        self._open = _tool_btn("Open on GitHub")
+        self._open = _tool_btn(tr("Open on GitHub"))
         self._open.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(self._forms[self._cur]["url"])))
         crow.addWidget(self._open)
         right.addLayout(crow)
         right.addWidget(self._ctx, 1)
         brow = QHBoxLayout()
         brow.addStretch(1)
-        cancel, save = _tool_btn("Cancel"), _tool_btn("Save", bold=True)
+        cancel, save = _tool_btn(tr("Cancel")), _tool_btn(tr("Save"), bold=True)
         cancel.clicked.connect(self.reject)
         save.clicked.connect(self._accept)
         brow.addWidget(cancel)
@@ -1021,15 +1025,15 @@ class UserCatalogDialog(QDialog):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("User catalog")
+        self.setWindowTitle(tr("User catalog"))
         self.resize(860, 480)
         self._data = load_user_catalog()
         lay = QVBoxLayout(self)
-        self._info = QLabel(f"{user_catalog_path()}  —  changes apply after restarting DRSTool.")
+        self._info = QLabel(tr('{value_1}  —  changes apply after restarting DRSTool.').format(value_1=user_catalog_path()))
         self._info.setStyleSheet(f"color:{T['muted']};font-size:12px;")
         lay.addWidget(self._info)
         self._table = QTableWidget(0, 5)
-        self._table.setHorizontalHeaderLabels(["Type", "Name", "Category", "Source", "Added"])
+        self._table.setHorizontalHeaderLabels([tr("Type"), tr("Name"), tr("Category"), tr("Source"), tr("Added")])
         self._table.verticalHeader().setVisible(False)
         self._table.setEditTriggers(QTableWidget.NoEditTriggers)
         self._table.setSelectionBehavior(QTableWidget.SelectRows)
@@ -1044,7 +1048,7 @@ class UserCatalogDialog(QDialog):
             b.clicked.connect(fn)
             brow.addWidget(b)
         brow.addStretch(1)
-        close = _tool_btn("Close")
+        close = _tool_btn(tr("Close"))
         close.clicked.connect(self.accept)
         brow.addWidget(close)
         lay.addLayout(brow)
@@ -1074,13 +1078,14 @@ class UserCatalogDialog(QDialog):
         try:
             save_user_catalog(self._data)
         except OSError as e:
-            QMessageBox.warning(self, "User catalog", f"Could not write {user_catalog_path()}:\n{e}")
+            QMessageBox.warning(self, tr("User catalog"), tr('Could not write {value_1}:\n{value_2}').format(value_1=user_catalog_path(),
+                                                         value_2=e))
         self._refill()
 
     def _edit(self):
         sel = self._selected()
         if len(sel) != 1 or sel[0][0] == "src":
-            QMessageBox.information(self, "User catalog", tr("Select one catalog entry (sources can only be deleted)."))
+            QMessageBox.information(self, tr("User catalog"), tr("Select one catalog entry (sources can only be deleted)."))
             return
         target, rec = sel[0]
         dlg = DriftAddDialog([_uc_form(target, rec)], self, edit=True)
@@ -1093,7 +1098,8 @@ class UserCatalogDialog(QDialog):
 
     def _delete(self):
         sel = self._selected()
-        if sel and QMessageBox.question(self, "User catalog", f"Delete {len(sel)} entr{'y' if len(sel) == 1 else 'ies'}?") \
+        if sel and QMessageBox.question(self, tr("User catalog"), tr('Delete {value_1} entr{value_2}?').format(value_1=len(sel),
+                                                                 value_2='y' if len(sel) == 1 else 'ies')) \
                 == QMessageBox.Yes:
             for target, rec in sel:
                 self._data[_UC_LISTS[target][0]].remove(rec)
@@ -1112,10 +1118,11 @@ class UserCatalogDialog(QDialog):
             other = json.loads(Path(path).read_text(encoding="utf-8"))
             n = _uc_merge(self._data, other if isinstance(other, dict) else {})
         except (OSError, ValueError) as e:
-            QMessageBox.warning(self, "Import", f"Could not read {path}:\n{e}")
+            QMessageBox.warning(self, tr("Import"), tr('Could not read {value_1}:\n{value_2}').format(value_1=path,
+                                                   value_2=e))
             return
         self._save()
-        QMessageBox.information(self, "Import", f"{n} entries added (existing names were kept).")
+        QMessageBox.information(self, tr("Import"), tr('{value_1} entries added (existing names were kept).').format(value_1=n))
 
     def _copy_json(self):
         sel = self._selected() or [(t, r) for t, (lst, _k) in _UC_LISTS.items() for r in self._data.get(lst, [])]
@@ -1127,7 +1134,7 @@ class DriftSourceDialog(QDialog):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Add drift source")
+        self.setWindowTitle(tr("Add drift source"))
         self.record: Optional[dict] = None
         lay = QVBoxLayout(self)
         form = QFormLayout()
@@ -1136,21 +1143,21 @@ class DriftSourceDialog(QDialog):
         self._repo = QLineEdit()
         self._repo.setPlaceholderText("owner/repo")
         self._ref = QLineEdit()
-        self._ref.setPlaceholderText("empty = default branch")
+        self._ref.setPlaceholderText(tr("empty = default branch"))
         self._base = QComboBox()
         self._base.addItems(["dxvk", "vkd3d", "proton"])
         self._cat = QComboBox()
         self._cat.setEditable(True)
         self._cat.addItems(["DXVK Forks", "VKD3D Forks", "Proton"])
         self._title = QLineEdit()
-        self._title.setPlaceholderText("empty = repo name")
+        self._title.setPlaceholderText(tr("empty = repo name"))
         for label, w in (("Host", self._host), ("Repository", self._repo), ("Branch / ref", self._ref),
                          ("Base (compared with)", self._base), ("Category", self._cat), ("Title", self._title)):
-            form.addRow(label, w)
+            form.addRow(tr(label), w)
         lay.addLayout(form)
         brow = QHBoxLayout()
         brow.addStretch(1)
-        cancel, ok = _tool_btn("Cancel"), _tool_btn("Add", bold=True)
+        cancel, ok = _tool_btn(tr("Cancel")), _tool_btn(tr("Add"), bold=True)
         cancel.clicked.connect(self.reject)
         ok.clicked.connect(self._accept)
         brow.addWidget(cancel)
@@ -1160,7 +1167,7 @@ class DriftSourceDialog(QDialog):
     def _accept(self):
         repo = self._repo.text().strip().strip("/")
         if not re.fullmatch(r"[\w.-]+(/[\w.-]+)+", repo):
-            QMessageBox.warning(self, "Add drift source", tr("Repository must look like owner/repo."))
+            QMessageBox.warning(self, tr("Add drift source"), tr("Repository must look like owner/repo."))
             return
         title = self._title.text().strip() or repo.rsplit("/", 1)[-1]
         self.record = {"key": "user-" + _slugify(repo), "title": title, "host": self._host.currentText(),

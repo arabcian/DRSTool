@@ -79,7 +79,7 @@ class NipImportWidget(QWidget):
             "(0xID=0xVALUE). Settings are applied to the editor — nothing is written to the driver. "
             "String / binary values cannot be expressed in DXVK_NVAPI_DRS_SETTINGS and are skipped."))
         row = QHBoxLayout()
-        b = _tool_btn("Open .nip…", bold=True)
+        b = _tool_btn(tr("Open .nip…"), bold=True)
         b.clicked.connect(self._open)
         row.addWidget(b)
         self._prof_combo = QComboBox()
@@ -91,7 +91,7 @@ class NipImportWidget(QWidget):
         self._info.setStyleSheet(f"color:{T['muted']};font-size:12px;")
         lay.addWidget(self._info)
         self._table = QTableWidget(0, 5)
-        self._table.setHorizontalHeaderLabels(["Use", "Setting", "ID", "Value", "Status"])
+        self._table.setHorizontalHeaderLabels([tr("Use"), tr("Setting"), tr("ID"), tr("Value"), tr("Status")])
         self._table.verticalHeader().setVisible(False)
         self._table.setEditTriggers(QTableWidget.NoEditTriggers)
         hh = self._table.horizontalHeader()
@@ -109,12 +109,12 @@ class NipImportWidget(QWidget):
         lay.addWidget(self._preview)
         r2 = QHBoxLayout()
         self._mode = QComboBox()
-        self._mode.addItems(["Merge into current settings", "Replace current DRS settings"])
+        self._mode.addItems([tr("Merge into current settings"), tr("Replace current DRS settings")])
         r2.addWidget(self._mode)
-        self._btn_apply = _tool_btn("Apply to editor", bold=True)
+        self._btn_apply = _tool_btn(tr("Apply to editor"), bold=True)
         self._btn_apply.clicked.connect(self._apply)
         self._btn_apply.setEnabled(False)
-        b_copy = _tool_btn("Copy DXVK_NVAPI_DRS_SETTINGS=…")
+        b_copy = _tool_btn(tr("Copy DXVK_NVAPI_DRS_SETTINGS=…"))
         b_copy.clicked.connect(lambda: QApplication.clipboard().setText(self._preview.text()))
         r2.addWidget(self._btn_apply)
         r2.addWidget(b_copy)
@@ -136,15 +136,18 @@ class NipImportWidget(QWidget):
             self._profiles = []
             self._prof_combo.clear()
             self._table.setRowCount(0)
-            self._info.setText(f"Could not read {path.name}: {e}")
+            self._info.setText(tr('Could not read {value_1}: {value_2}').format(value_1=path.name,
+                                  value_2=e))
             self._update_preview()
             return
         self._prof_combo.blockSignals(True)
         self._prof_combo.clear()
         for p in self._profiles:
-            self._prof_combo.addItem(f'{p["name"] or "(unnamed)"}  ·  {len(p["settings"])} setting(s)')
+            self._prof_combo.addItem(tr('{value_1}  ·  {value_2} setting(s)').format(value_1=p['name'] or '(unnamed)',
+                                        value_2=len(p['settings'])))
         self._prof_combo.blockSignals(False)
-        self._info.setText(f"{path.name}: {len(self._profiles)} profile(s)")
+        self._info.setText(tr('{value_1}: {value_2} profile(s)').format(value_1=path.name,
+                              value_2=len(self._profiles)))
         self._fill()
 
     @staticmethod
@@ -162,8 +165,8 @@ class NipImportWidget(QWidget):
             return
         prof = self._profiles[i]
         exes = ", ".join(e for e in prof["exes"] if e)
-        self._info.setText((f"Profile applies to: {exes}" if exes else "Profile has no executables listed")
-                           + "  ·  ✓ rows are converted")
+        self._info.setText((tr('Profile applies to: {value_1}').format(value_1=exes) if exes else tr("Profile has no executables listed"))
+                           + tr("  ·  ✓ rows are converted"))
         for r, s in enumerate(prof["settings"]):
             t.insertRow(r)
             key = f'0x{s["id"]:08X}'
@@ -231,4 +234,4 @@ class NipImportWidget(QWidget):
             win._pending_label = f"Import .nip ({len(pairs)} setting(s))"
         arch = self.sm.get_arch()
         self.sm.replace_state(new, arch.code if arch else None)
-        self._info.setText(f"Applied {len(pairs)} setting(s) to the editor.")
+        self._info.setText(tr('Applied {value_1} setting(s) to the editor.').format(value_1=len(pairs)))

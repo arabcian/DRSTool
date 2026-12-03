@@ -202,15 +202,15 @@ class LutrisSyncWidget(QWidget):
         layout.setContentsMargins(8, 8, 8, 8)
         layout.setSpacing(6)
 
-        header = QLabel("Lutris Game Sync")
+        header = QLabel(tr("Lutris Game Sync"))
         header.setStyleSheet("color:#e8eaf0; font-size:13px; font-weight:700;")
         layout.addWidget(header)
 
         if not _HAVE_YAML:
             warn = QLabel(
-                "PyYAML not found (import yaml failed). Install it "
+                tr("PyYAML not found (import yaml failed). Install it "
                 "(pip install pyyaml / your distro's python-yaml package) "
-                "to enable Lutris sync."
+                "to enable Lutris sync.")
             )
             warn.setWordWrap(True)
             warn.setStyleSheet("color:#e84545; font-size:12px;")
@@ -219,11 +219,11 @@ class LutrisSyncWidget(QWidget):
             return
 
         desc = QLabel(
-            "Scans your Lutris games folder and writes whatever is currently "
+            tr("Scans your Lutris games folder and writes whatever is currently "
             "configured in DRSTool directly into the game's YAML.  Gamescope env "
             "vars are automatically routed: those with a Lutris native key "
             "(output res, game res, fps limit, upscale filter, HDR, VRR, …) go "
-            "into system.* — the rest go into system.env as plain env vars."
+            "into system.* — the rest go into system.env as plain env vars.")
         )
         desc.setWordWrap(True)
         desc.setStyleSheet("color:#a8adb8; font-size:11px;")
@@ -253,7 +253,7 @@ class LutrisSyncWidget(QWidget):
         browse_btn.setFixedWidth(28)
         browse_btn.clicked.connect(self._browse_games_dir)
         browse_btn.setStyleSheet(_btn_ss)
-        rescan_btn = QPushButton("Rescan")
+        rescan_btn = QPushButton(tr("Rescan"))
         rescan_btn.clicked.connect(self._scan_games)
         rescan_btn.setStyleSheet(_btn_ss)
         scan_row.addWidget(browse_btn)
@@ -300,21 +300,21 @@ class LutrisSyncWidget(QWidget):
             QCheckBox::indicator:hover { border-color:#76b900; }
             QCheckBox::indicator:checked { background:#76b900; border:1px solid #76b900; }
         """
-        lgtune_group = QGroupBox("Lutris Game Tune")
+        lgtune_group = QGroupBox(tr("Lutris Game Tune"))
         lgtune_group.setStyleSheet(_grp_ss)
         lgtune_group.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
         lgtune_layout = QVBoxLayout(lgtune_group)
         lgtune_layout.setSpacing(10)
 
         self._chk_lgtune = QCheckBox(
-            "Wire Lutris Game Tune (per-launch supervisor)"
+            tr("Wire Lutris Game Tune (per-launch supervisor)")
         )
         self._chk_lgtune.setStyleSheet(_chk_ss)
         lgtune_layout.addWidget(self._chk_lgtune)
 
         nice_row = QHBoxLayout()
         nice_row.setSpacing(6)
-        nice_lbl = QLabel("RUN nice value:")
+        nice_lbl = QLabel(tr("RUN nice value:"))
         nice_lbl.setStyleSheet("color:#c8cdd8; font-size:13px;")
         self._lgtune_nice = QSpinBox()
         self._lgtune_nice.setRange(-20, -1)
@@ -333,11 +333,7 @@ class LutrisSyncWidget(QWidget):
         lgtune_layout.addLayout(nice_row)
 
         lgtune_note = QLabel(
-            f"When enabled, writes:\n"
-            f"  prefix_command: {self._LGTUNE_SESSION_PATH} --nice <nice> --\n"
-            "A unique PRE/POST session is managed for each launch.\n"
-            "directly into system.* — no separate prompt, same "
-            "'Write to Lutris config' confirmation as everything else."
+            tr("When enabled, writes:\n  prefix_command: {value_1} --nice <nice> --\nA unique PRE/POST session is managed for each launch.\ndirectly into system.* — no separate prompt, same 'Write to Lutris config' confirmation as everything else.").format(value_1=self._LGTUNE_SESSION_PATH)
         )
         lgtune_note.setWordWrap(True)
         lgtune_note.setStyleSheet(
@@ -356,13 +352,13 @@ class LutrisSyncWidget(QWidget):
                 color: #9fd63a; font-family: monospace; font-size: 11px; border-radius: 3px;
             }
         """)
-        self._preview.setPlaceholderText("Select a game to preview the resulting YAML changes...")
+        self._preview.setPlaceholderText(tr("Select a game to preview the resulting YAML changes..."))
         layout.addWidget(self._preview, stretch=1)
 
         # ── Actions ───────────────────────────────────────────────────────────
         btn_row = QHBoxLayout()
         btn_row.setSpacing(4)
-        self._apply_btn = QPushButton("Write to Lutris config")
+        self._apply_btn = QPushButton(tr("Write to Lutris config"))
         self._apply_btn.clicked.connect(self._apply_to_game)
         self._apply_btn.setStyleSheet("""
             QPushButton {
@@ -379,12 +375,12 @@ class LutrisSyncWidget(QWidget):
         # only — nothing was ever parsed back into the controls, so DRSTool
         # had no idea what the file already contained and every write was a
         # blind overlay of the current GUI state onto whatever was there.
-        self._import_btn = QPushButton("Load from selected game")
+        self._import_btn = QPushButton(tr("Load from selected game"))
         self._import_btn.setToolTip(
-            "Parse the selected game's YAML and populate DRSTool from it: "
+            tr("Parse the selected game's YAML and populate DRSTool from it: "
             "gamescope flags, env vars and lutris-game-tune wiring.\n"
             "Replaces the current GUI state — save a profile first if you "
-            "want to keep it."
+            "want to keep it.")
         )
         self._import_btn.clicked.connect(self._import_from_yaml)
         self._import_btn.setStyleSheet("""
@@ -463,7 +459,8 @@ class LutrisSyncWidget(QWidget):
             self._game_combo.addItem(f'{game.game_name}  ({game.slug})')
         self._game_combo.blockSignals(False)
         if entries:
-            self._status_label.setText(f'Found {len(entries)} game config(s) in {self._games_dir}')
+            self._status_label.setText(tr('Found {value_1} game config(s) in {value_2}').format(value_1=len(entries),
+                                          value_2=self._games_dir))
             self._game_combo.setCurrentIndex(0)
             self._on_game_selected(0)
         else:
@@ -481,7 +478,8 @@ class LutrisSyncWidget(QWidget):
                 with open(entry.path, "r", encoding="utf-8") as f:
                     self._current_yaml_text = f.read()
             except Exception as e:
-                self._status_label.setText(f"Could not read {entry.path}: {e}")
+                self._status_label.setText(tr('Could not read {value_1}: {value_2}').format(value_1=entry.path,
+                                              value_2=e))
             w = self.window()
             if hasattr(w, "_ext_track_lutris"):
                 w._ext_track_lutris(entry.path)
@@ -494,7 +492,8 @@ class LutrisSyncWidget(QWidget):
             try:
                 self._current_yaml_text = self._games[index].path.read_text(encoding="utf-8")
             except Exception as e:
-                self._status_label.setText(f"Could not read {self._games[index].path}: {e}")
+                self._status_label.setText(tr('Could not read {value_1}: {value_2}').format(value_1=self._games[index].path,
+                                              value_2=e))
                 return
             self._update_preview()
 
@@ -591,12 +590,12 @@ class LutrisSyncWidget(QWidget):
         place.
         """
         if self._current_yaml_text is None:
-            self._status_label.setText("Select a game first.")
+            self._status_label.setText(tr("Select a game first."))
             return
         try:
             data = yaml.load(self._current_yaml_text, Loader=_YAML_LOADER) or {}
         except Exception as e:
-            QMessageBox.critical(self, tr("Parse failed"), f"Could not parse YAML: {e}")
+            QMessageBox.critical(self, tr("Parse failed"), tr('Could not parse YAML: {value_1}').format(value_1=e))
             return
         sysdict = data.get("system") or {}
         if not isinstance(sysdict, dict):
@@ -867,7 +866,7 @@ class LutrisSyncWidget(QWidget):
             self._apply_btn.setEnabled(False)
             return
         if not system_keys and not env_vars and not any(self._owned(self._games[index].path).values()):
-            self._preview.setPlainText("(Nothing configured yet — no owned values to remove.)")
+            self._preview.setPlainText(tr("(Nothing configured yet — no owned values to remove.)"))
             self._apply_btn.setEnabled(False)
             return
 
@@ -877,7 +876,7 @@ class LutrisSyncWidget(QWidget):
                 self._owned(self._games[index].path)
             )
         except Exception as e:
-            self._preview.setPlainText(f"(Could not parse this game's YAML: {e})")
+            self._preview.setPlainText(tr("(Could not parse this game's YAML: {value_1})").format(value_1=e))
             self._apply_btn.setEnabled(False)
             return
 
@@ -1013,7 +1012,7 @@ class LutrisSyncWidget(QWidget):
                 original_text, system_keys, env_vars, ownership
             )
         except Exception as e:
-            QMessageBox.critical(self, tr("Merge failed"), f"Could not merge: {e}")
+            QMessageBox.critical(self, tr("Merge failed"), tr('Could not merge: {value_1}').format(value_1=e))
             return False
 
         # A removal-only round is still a real change. The old guard bailed
@@ -1022,7 +1021,7 @@ class LutrisSyncWidget(QWidget):
         total = (len(sys_changed) + len(env_changed)
                  + len(sys_removed) + len(env_removed))
         if total == 0:
-            self._status_label.setText("Nothing to write — file already matches the GUI.")
+            self._status_label.setText(tr("Nothing to write — file already matches the GUI."))
             self.applied.emit(self._target(entry))
             return True
         sys_line = f"\n  • {len(sys_changed)} key(s) into system.*" if sys_changed else ""
@@ -1034,9 +1033,13 @@ class LutrisSyncWidget(QWidget):
         warn_line = ("\n\n⚠ " + "\n⚠ ".join(warnings)) if warnings else ""
         reply = QMessageBox.Yes if not confirm else QMessageBox.question(
             self, tr("Write Lutris config"),
-            f"Write {total} change(s) into:\n{entry.path}"
-            f"{sys_line}{env_line}{del_line}{envdel_line}{warn_line}\n\n"
-            "A timestamped backup will be created first.",
+            tr('Write {value_1} change(s) into:\n{value_2}{value_3}{value_4}{value_5}{value_6}{value_7}\n\nA timestamped backup will be created first.').format(value_1=total,
+               value_2=entry.path,
+               value_3=sys_line,
+               value_4=env_line,
+               value_5=del_line,
+               value_6=envdel_line,
+               value_7=warn_line),
             QMessageBox.Yes | QMessageBox.No,
         )
         if reply != QMessageBox.Yes:
@@ -1048,15 +1051,15 @@ class LutrisSyncWidget(QWidget):
             with open(entry.path, "r", encoding="utf-8") as f:
                 fresh = f.read()
         except Exception as e:
-            QMessageBox.critical(self, tr("Write failed"), f"Could not re-read {entry.path}: {e}")
+            QMessageBox.critical(self, tr("Write failed"), tr('Could not re-read {value_1}: {value_2}').format(value_1=entry.path,
+                                                              value_2=e))
             return False
         if fresh != original_text:
             self._current_yaml_text = fresh
             self._update_preview()
             QMessageBox.warning(
                 self, tr("File changed on disk"),
-                f"{entry.path.name} was modified while the confirmation dialog was open.\n"
-                "Nothing was written. The preview has been refreshed — review it and apply again.")
+                tr('{value_1} was modified while the confirmation dialog was open.\nNothing was written. The preview has been refreshed — review it and apply again.').format(value_1=entry.path.name))
             return False
 
         try:
@@ -1091,10 +1094,10 @@ class LutrisSyncWidget(QWidget):
                 # The YAML write succeeded; a sidecar failure must be
                 # reported accurately and not misrepresented as a failed save.
                 QMessageBox.warning(self, tr('Ownership record unavailable'),
-                                    f'Lutris YAML was updated, but DRSTool could not save its ownership record: {ex}\n'
-                                    'Future updates will preserve untracked values rather than delete them.')
+                                    tr('Lutris YAML was updated, but DRSTool could not save its ownership record: {value_1}\nFuture updates will preserve untracked values rather than delete them.').format(value_1=ex))
         except Exception as e:
-            QMessageBox.critical(self, tr("Write failed"), f"Could not write {entry.path}: {e}")
+            QMessageBox.critical(self, tr("Write failed"), tr('Could not write {value_1}: {value_2}').format(value_1=entry.path,
+                                                              value_2=e))
             return False
 
         self._current_yaml_text = new_text
@@ -1102,7 +1105,9 @@ class LutrisSyncWidget(QWidget):
         if hasattr(w, "_ext_mark_lutris"):
             w._ext_mark_lutris()
         self._status_label.setText(
-            f"Wrote {total} change(s) to {entry.path.name}  (backup: {backup_path.name})"
+            tr('Wrote {value_1} change(s) to {value_2}  (backup: {value_3})').format(value_1=total,
+               value_2=entry.path.name,
+               value_3=backup_path.name)
         )
         self._update_preview()
         offer_undo(f"Wrote {total} change(s) to {entry.path.name}")

@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
 
 from drstool_core.models import GPUArch
 
+from .i18n import tr
 from .favorites import FAVS
 from .lookup import arch_by_code, arch_rank, detect_real_arch
 from .setting_editor import EDITOR_CRUMB_SS, EDITOR_DESC_SS, EDITOR_TITLE_SS
@@ -55,8 +56,8 @@ class ArchListWidget(QListWidget):
                                   is_set=is_sel, value=arch.code,
                                   fav=FAVS.is_fav("arch", arch.code))
             if mine:
-                item.setToolTip("This is the generation of the NVIDIA card in this machine — "
-                                "spoofing it changes nothing.")
+                item.setToolTip(tr("This is the generation of the NVIDIA card in this machine — "
+                                "spoofing it changes nothing."))
             self.addItem(item)
             if is_sel:
                 self.setCurrentItem(item)   # keyboard focus starts here, not on the first row
@@ -82,7 +83,7 @@ class ArchDetailWidget(QWidget):
         layout.setSpacing(10)
         layout.setContentsMargins(0, 0, 0, 0)
 
-        crumb = QLabel("GPU ARCH  \u203a  DXVK_NVAPI_GPU_ARCH")
+        crumb = QLabel(tr("GPU ARCH  \u203a  DXVK_NVAPI_GPU_ARCH"))
         crumb.setStyleSheet(EDITOR_CRUMB_SS)
         layout.addWidget(crumb)
 
@@ -91,8 +92,8 @@ class ArchDetailWidget(QWidget):
         self._name_label.setStyleSheet(EDITOR_TITLE_SS)
         self._name_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
         head.addWidget(self._name_label, 1)
-        self._clear_btn = QPushButton("Clear")
-        self._clear_btn.setToolTip("Stop spoofing — report the real GPU")
+        self._clear_btn = QPushButton(tr("Clear"))
+        self._clear_btn.setToolTip(tr("Stop spoofing — report the real GPU"))
         self._clear_btn.setCursor(Qt.PointingHandCursor)
         self._clear_btn.clicked.connect(self.clear_requested)
         self._clear_btn.setStyleSheet(btn_ss("danger", "sm"))
@@ -117,10 +118,10 @@ class ArchDetailWidget(QWidget):
         layout.addWidget(spec)
 
         self._desc_label = QLabel(
-            "Makes DXVK-NVAPI report this architecture instead of your real "
+            tr("Makes DXVK-NVAPI report this architecture instead of your real "
             "GPU's (DXVK_NVAPI_GPU_ARCH). It is a spoof meant for "
             "troubleshooting or unlocking features a game gates on a newer "
-            "generation — leave it unset to report the real card."
+            "generation — leave it unset to report the real card.")
         )
         self._desc_label.setWordWrap(True)
         self._desc_label.setStyleSheet(EDITOR_DESC_SS)
@@ -140,8 +141,9 @@ class ArchDetailWidget(QWidget):
         """Update the detail view with the given architecture (or clear it)."""
         if arch:
             self._name_label.setText(arch.name)
-            self._arch_label.setText(f"Architecture: {arch.arch}")
-            self._code_label.setText(f"Code: {arch.code}  ·  Example: {arch.example}")
+            self._arch_label.setText(tr('Architecture: {value_1}').format(value_1=arch.arch))
+            self._code_label.setText(tr('Code: {value_1}  ·  Example: {value_2}').format(value_1=arch.code,
+                                        value_2=arch.example))
             self._clear_btn.show()
             real = detect_real_arch()
             ra = arch_by_code(real)

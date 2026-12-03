@@ -816,41 +816,41 @@ class ToolManagerWidget(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(4, 8, 4, 4)
         lay.setSpacing(8)
-        t = QLabel("Tool Manager")
+        t = QLabel(tr("Tool Manager"))
         t.setStyleSheet(f"color:{T['text']}; font-size:15px; font-weight:700;")
         lay.addWidget(t)
         lay.addWidget(_desc_label(
-            "Downloads Proton forks, Wine builds, DXVK and vkd3d straight into the right folder — "
+            tr("Downloads Proton forks, Wine builds, DXVK and vkd3d straight into the right folder — "
             "Steam's compatibilitytools.d, Lutris, Heroic, Bottles or a folder of your choice. "
             "Archives are SHA-512-checked where the project publishes a checksum and unpacked into a "
             "staging folder first, so a failed install never leaves a half-written tool behind. "
-            "Folders are shared with protondl: tools installed by either are recognised by both."))
+            "Folders are shared with protondl: tools installed by either are recognised by both.")))
 
-        box = QGroupBox("Install")
+        box = QGroupBox(tr("Install"))
         box.setStyleSheet(_TOOL_GROUP_SS)
         g = QVBoxLayout(box)
         r = QHBoxLayout()
-        r.addWidget(QLabel("Install for"))
+        r.addWidget(QLabel(tr("Install for")))
         self._lc = QComboBox()
         self._lc.setStyleSheet(_COMBO_QSS)
         self._lc.setMinimumWidth(220)
         self._lc.activated.connect(self._on_launcher)
         r.addWidget(self._lc, 1)
-        b = _tool_btn("Rescan")
+        b = _tool_btn(tr("Rescan"))
         b.clicked.connect(self._rescan)
         r.addWidget(b)
-        b = _tool_btn("Open folder")
+        b = _tool_btn(tr("Open folder"))
         b.clicked.connect(self._open_folder)
         r.addWidget(b)
         g.addLayout(r)
         r = QHBoxLayout()
-        r.addWidget(QLabel("Tool"))
+        r.addWidget(QLabel(tr("Tool")))
         self._tc = QComboBox()
         self._tc.setStyleSheet(_COMBO_QSS)
         self._tc.setMinimumWidth(200)
         self._tc.currentIndexChanged.connect(self._on_tool)
         r.addWidget(self._tc, 1)
-        self._adv = QCheckBox("Show advanced / unstable")
+        self._adv = QCheckBox(tr("Show advanced / unstable"))
         self._adv.toggled.connect(lambda _c: self._fill_tools())
         r.addWidget(self._adv)
         g.addLayout(r)
@@ -860,24 +860,24 @@ class ToolManagerWidget(QWidget):
         self._info.setStyleSheet(f"color:{T['muted']}; font-size:12px;")
         g.addWidget(self._info)
         r = QHBoxLayout()
-        r.addWidget(QLabel("Version"))
+        r.addWidget(QLabel(tr("Version")))
         self._vc = QComboBox()
         self._vc.setStyleSheet(_COMBO_QSS)
         self._vc.setMinimumWidth(200)
         self._vc.currentIndexChanged.connect(lambda _i: self._sel_changed())
         r.addWidget(self._vc, 1)
-        self._bfetch = _tool_btn("Fetch versions")
+        self._bfetch = _tool_btn(tr("Fetch versions"))
         self._bfetch.clicked.connect(self._fetch)
         r.addWidget(self._bfetch)
         g.addLayout(r)
         r = FlowLayout()                    # the install actions wrap below on narrow windows
         r.add_stretch()
-        self._force = QCheckBox("Reinstall if present")
+        self._force = QCheckBox(tr("Reinstall if present"))
         r.addWidget(self._force)
-        self._binst = _tool_btn("Install", bg="#26330f", border="#4a7300", fg="#cfe9a0", bold=True)
+        self._binst = _tool_btn(tr("Install"), bg="#26330f", border="#4a7300", fg="#cfe9a0", bold=True)
         self._binst.clicked.connect(self._install)
         r.addWidget(self._binst)
-        self._bstop = _tool_btn("Cancel")
+        self._bstop = _tool_btn(tr("Cancel"))
         self._bstop.clicked.connect(lambda: self._worker and self._worker.cancel())
         self._bstop.setEnabled(False)
         r.addWidget(self._bstop)
@@ -897,11 +897,11 @@ class ToolManagerWidget(QWidget):
         g.addLayout(pr)
         lay.addWidget(box)
 
-        box = QGroupBox("Installed")
+        box = QGroupBox(tr("Installed"))
         box.setStyleSheet(_TOOL_GROUP_SS)
         g = QVBoxLayout(box)
         self._table = QTableWidget(0, 6)
-        self._table.setHorizontalHeaderLabels(["Tool", "Version", "Type", "Folder", "Installed", "Status"])
+        self._table.setHorizontalHeaderLabels([tr("Tool"), tr("Version"), tr("Type"), tr("Folder"), tr("Installed"), tr("Status")])
         self._table.verticalHeader().setVisible(False)
         self._table.setEditTriggers(QTableWidget.NoEditTriggers)
         self._table.setSelectionBehavior(QTableWidget.SelectRows)
@@ -918,24 +918,24 @@ class ToolManagerWidget(QWidget):
         self._table.itemSelectionChanged.connect(self._sel_changed)
         g.addWidget(self._table)
         r = FlowLayout()
-        b = _tool_btn("Refresh")
+        b = _tool_btn(tr("Refresh"))
         b.clicked.connect(self._refresh)
         r.addWidget(b)
-        self._bupd_chk = _tool_btn("Check for updates")
+        self._bupd_chk = _tool_btn(tr("Check for updates"))
         self._bupd_chk.clicked.connect(self._check_updates)
         r.addWidget(self._bupd_chk)
-        self._bupd = _tool_btn("Update selected", bg="#26330f", border="#4a7300", fg="#cfe9a0", bold=True)
+        self._bupd = _tool_btn(tr("Update selected"), bg="#26330f", border="#4a7300", fg="#cfe9a0", bold=True)
         self._bupd.clicked.connect(self._update_selected)
         r.addWidget(self._bupd)
-        self._rmold = QCheckBox("Remove the old version after updating")
+        self._rmold = QCheckBox(tr("Remove the old version after updating"))
         r.addWidget(self._rmold)
         r.add_stretch()
-        self._bdef = _tool_btn("Set as Steam default")
-        self._bdef.setToolTip("Writes Steam's global Play-compatibility tool (config.vdf, with backup). "
-                              "Steam must be closed.")
+        self._bdef = _tool_btn(tr("Set as Steam default"))
+        self._bdef.setToolTip(tr("Writes Steam's global Play-compatibility tool (config.vdf, with backup). "
+                              "Steam must be closed."))
         self._bdef.clicked.connect(self._set_default)
         r.addWidget(self._bdef)
-        self._brm = _tool_btn("Remove selected", bg="#3a1010", border="#7a2020", fg="#e07070")
+        self._brm = _tool_btn(tr("Remove selected"), bg="#3a1010", border="#7a2020", fg="#e07070")
         self._brm.clicked.connect(self._remove)
         r.addWidget(self._brm)
         g.addLayout(r)
@@ -995,7 +995,7 @@ class ToolManagerWidget(QWidget):
         self._lc.clear()
         for l in self._launchers:
             self._lc.addItem(f"{l.label}  —  {l.root}", l)
-        self._lc.addItem("Custom folder …", None)
+        self._lc.addItem(tr("Custom folder …"), None)
         if cur is not None:
             for i in range(self._lc.count()):
                 d = self._lc.itemData(i)
@@ -1058,12 +1058,12 @@ class ToolManagerWidget(QWidget):
         self._vc.clear()
         vs = self._vers.get(t.id)
         if vs is None:
-            self._vc.addItem("— press “Fetch versions” —", None)
+            self._vc.addItem(tr("— press “Fetch versions” —"), None)
         else:
             for v in vs:
                 self._vc.addItem(v.label + (f"   ({v.date})" if v.date else ""), v)
             if not vs:
-                self._vc.addItem("— no installable builds found —", None)
+                self._vc.addItem(tr("— no installable builds found —"), None)
         self._sel_changed()
 
     def _open_folder(self):
@@ -1106,10 +1106,13 @@ class ToolManagerWidget(QWidget):
                 if replacing is not None else "An additional tool installation will be created.")
         answer = QMessageBox.question(
             self, tr("Review tool installation"),
-            f"Tool: {t.name}\nVersion: {v.label}\nLauncher: {l.label}\n"
-            f"Destination: {dest}\nArchive: {v.name or 'CI artifact'}\n"
-            f"Checksum: {'SHA-512 published' if v.csum else 'not published; HTTPS only'}\n\n"
-            f"{note}\n\nDownload and install?",
+            tr('Tool: {value_1}\nVersion: {value_2}\nLauncher: {value_3}\nDestination: {value_4}\nArchive: {value_5}\nChecksum: {value_6}\n\n{value_7}\n\nDownload and install?').format(value_1=t.name,
+               value_2=v.label,
+               value_3=l.label,
+               value_4=dest,
+               value_5=v.name or 'CI artifact',
+               value_6='SHA-512 published' if v.csum else 'not published; HTTPS only',
+               value_7=note),
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
         if answer != QMessageBox.Yes:
             return
@@ -1122,7 +1125,7 @@ class ToolManagerWidget(QWidget):
         self._refresh()
         if l is not None and l.key == "steam":
             self._say("Restart Steam to see the new tool under Properties › Compatibility.")
-        toast(f"Installed {', '.join(r['tool'] + ' ' + r['version'] for r in results)}", "ok")
+        toast(tr('Installed {value_1}').format(value_1=', '.join((r['tool'] + ' ' + r['version'] for r in results))), "ok")
 
     # -- installed list -------------------------------------------------------
     def _refresh(self):
@@ -1176,8 +1179,8 @@ class ToolManagerWidget(QWidget):
                 it.setText("")
                 continue
             up = self._update_for(e)
-            it.setText(f"update available → {up.label}" if up else
-                       "up to date" if lv.label == e.version else "older (newer one installed)")
+            it.setText(tr('update available → {value_1}').format(value_1=up.label) if up else
+                       tr("up to date") if lv.label == e.version else tr("older (newer one installed)"))
             it.setForeground(QColor(T["warn"] if up else T["accent"] if lv.label == e.version else T["muted"]))
 
     def _check_updates(self):
@@ -1219,8 +1222,9 @@ class ToolManagerWidget(QWidget):
             return
         names = "\n".join(f"  • {e.path.name}" for e in sel[:15]) + (f"\n  … and {len(sel) - 15} more" if len(sel) > 15 else "")
         if QMessageBox.question(self, tr("Remove tools"),
-                                f"Delete {len(sel)} folder(s) from {sel[0].path.parent}?\n\n{names}\n\n"
-                                "Games that use them fall back to another tool.") != QMessageBox.Yes:
+                                tr('Delete {value_1} folder(s) from {value_2}?\n\n{value_3}\n\nGames that use them fall back to another tool.').format(value_1=len(sel),
+                                   value_2=sel[0].path.parent,
+                                   value_3=names)) != QMessageBox.Yes:
             return
         for e in sel:
             try:
@@ -1240,13 +1244,12 @@ class ToolManagerWidget(QWidget):
             return
         internal = _tm_steam_internal(sel[0].path)
         if QMessageBox.question(self, tr("Steam default"),
-                                f"Make “{internal}” the default Steam Play tool for all games?\n"
-                                "(config.vdf is backed up first.)") != QMessageBox.Yes:
+                                tr('Make “{value_1}” the default Steam Play tool for all games?\n(config.vdf is backed up first.)').format(value_1=internal)) != QMessageBox.Yes:
             return
         try:
             bak = tm_set_steam_default(l.root, internal)
             self._say(f"Steam default → {internal}   (backup: {bak})")
-            toast(f"Steam default: {internal}", "ok")
+            toast(tr('Steam default: {value_1}').format(value_1=internal), "ok")
         except (OSError, ValueError) as ex:
             self._say(f"✘ {ex}")
             QMessageBox.critical(self, tr("Steam default"), str(ex))

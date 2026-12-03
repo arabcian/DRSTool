@@ -753,11 +753,11 @@ class GameHintsWidget(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(4, 8, 4, 4)
         lay.setSpacing(8)
-        lay.addWidget(_title_label("Game hints (ProtonDB · PCGamingWiki)"))
+        lay.addWidget(_title_label(tr("Game hints (ProtonDB · PCGamingWiki)")))
         lay.addWidget(_desc_label(
-            "Pick one of your games (Steam, Lutris, Heroic, Bottles …): its Steam appid is found "
+            tr("Pick one of your games (Steam, Lutris, Heroic, Bottles …): its Steam appid is found "
             "automatically, then you get ProtonDB's verdict, what to try, and settings you can tick and "
-            "apply to the Environment tab. Results are cached for a week."))
+            "apply to the Environment tab. Results are cached for a week.")))
 
         # 1 ── which game
         row = QHBoxLayout()
@@ -765,7 +765,7 @@ class GameHintsWidget(QWidget):
         self._games.setEditable(True)
         self._games.setInsertPolicy(QComboBox.NoInsert)
         self._games.setStyleSheet(_COMBO_QSS)
-        self._games.lineEdit().setPlaceholderText("1 · pick your game — or type to search the list")
+        self._games.lineEdit().setPlaceholderText(tr("1 · pick your game — or type to search the list"))
         comp = QCompleter(self._games.model(), self._games)
         comp.setFilterMode(Qt.MatchContains)
         comp.setCaseSensitivity(Qt.CaseInsensitive)
@@ -778,16 +778,16 @@ class GameHintsWidget(QWidget):
         # not in the list: an appid or a name
         row = QHBoxLayout()
         self._appid = QLineEdit()
-        self._appid.setPlaceholderText("or: a Steam appid, or a game name to search for")
+        self._appid.setPlaceholderText(tr("or: a Steam appid, or a game name to search for"))
         self._appid.setStyleSheet(_LINEEDIT_QSS)
-        self._appid.setToolTip("Digits = Steam appid. Anything else is searched on Steam by name.")
+        self._appid.setToolTip(tr("Digits = Steam appid. Anything else is searched on Steam by name."))
         self._appid.returnPressed.connect(self._go_clicked)
         row.addWidget(self._appid, 1)
-        self._go = _tool_btn("Look up", bg="#26330f", border="#4a7300", fg="#cfe9a0", bold=True)
+        self._go = _tool_btn(tr("Look up"), bg="#26330f", border="#4a7300", fg="#cfe9a0", bold=True)
         self._go.clicked.connect(self._go_clicked)
         row.addWidget(self._go)
-        self._refresh = _tool_btn("Refresh")
-        self._refresh.setToolTip("Ignore the one-week cache and ask ProtonDB / PCGamingWiki again")
+        self._refresh = _tool_btn(tr("Refresh"))
+        self._refresh.setToolTip(tr("Ignore the one-week cache and ask ProtonDB / PCGamingWiki again"))
         self._refresh.clicked.connect(lambda: self._go_clicked(True))
         row.addWidget(self._refresh)
         lay.addLayout(row)
@@ -800,18 +800,18 @@ class GameHintsWidget(QWidget):
         self._matches.itemDoubleClicked.connect(lambda _i: self._use_match(False))
         lay.addWidget(self._matches)
         mrow = QHBoxLayout()
-        self._use_btn = _tool_btn("This is the game")
+        self._use_btn = _tool_btn(tr("This is the game"))
         self._use_btn.clicked.connect(lambda: self._use_match(False))
-        self._umu_btn = _tool_btn("This is the game + set as umu GAMEID")
-        self._umu_btn.setToolTip("Fills the Launch line tab's GAMEID with umu-<appid> so umu applies its protonfixes")
+        self._umu_btn = _tool_btn(tr("This is the game + set as umu GAMEID"))
+        self._umu_btn.setToolTip(tr("Fills the Launch line tab's GAMEID with umu-<appid> so umu applies its protonfixes"))
         self._umu_btn.clicked.connect(lambda: self._use_match(True))
         for b_ in (self._use_btn, self._umu_btn):
             b_.hide()
             mrow.addWidget(b_)
         mrow.addStretch(1)
         self._umudb_btn = _tool_btn("umu-database GAMEID")
-        self._umudb_btn.setToolTip("Look the game up in umu-database (store codename, then title) and put "
-                                   "its protonfix id into the Launch line tab's GAMEID")
+        self._umudb_btn.setToolTip(tr("Look the game up in umu-database (store codename, then title) and put "
+                                   "its protonfix id into the Launch line tab's GAMEID"))
         self._umudb_btn.clicked.connect(self._umu_db)
         mrow.addWidget(self._umudb_btn)
         lay.addLayout(mrow)
@@ -837,7 +837,7 @@ class GameHintsWidget(QWidget):
         self._table_title.hide()
         lay.addWidget(self._table_title)
         self._table = QTableWidget(0, 5)
-        self._table.setHorizontalHeaderLabels(["Apply", "Variable", "Value", "Why", "Source"])
+        self._table.setHorizontalHeaderLabels([tr("Apply"), tr("Variable"), tr("Value"), tr("Why"), tr("Source")])
         self._table.verticalHeader().setVisible(False)
         self._table.setEditTriggers(QTableWidget.NoEditTriggers)
         self._table.setSelectionMode(QTableWidget.NoSelection)
@@ -853,11 +853,11 @@ class GameHintsWidget(QWidget):
         lay.addWidget(self._table)
 
         btns = QHBoxLayout()
-        self._apply = _tool_btn("Apply checked", bg="#26330f", border="#4a7300", fg="#cfe9a0", bold=True)
+        self._apply = _tool_btn(tr("Apply checked"), bg="#26330f", border="#4a7300", fg="#cfe9a0", bold=True)
         self._apply.clicked.connect(self._apply_selected)
         btns.addWidget(self._apply)
-        self._ctb = _tool_btn("Community tips ⚠", bg="#33270f", border=T["warn"], fg="#f0d79a")
-        self._ctb.setToolTip("User-reported settings from ProtonDB — separate tab, use at your own risk")
+        self._ctb = _tool_btn(tr("Community tips ⚠"), bg="#33270f", border=T["warn"], fg="#f0d79a")
+        self._ctb.setToolTip(tr("User-reported settings from ProtonDB — separate tab, use at your own risk"))
         self._ctb.clicked.connect(lambda: self.window()._extra_tools.show_tab("Community tips"))
         btns.addWidget(self._ctb)
         for label, fn in (("ProtonDB ↗", lambda: self._open("https://www.protondb.com/app/{id}")),
@@ -956,12 +956,12 @@ class GameHintsWidget(QWidget):
             self._game = None
             self._search_name(text, auto=False)
         else:
-            self._status.setText("⚠ Pick a game above, or enter a Steam appid / a game name.")
+            self._status.setText(tr("⚠ Pick a game above, or enter a Steam appid / a game name."))
 
     def _search_name(self, name: str, auto: bool):
         if self._aw is not None and self._aw.isRunning():
             return
-        self._status.setText(f"Searching Steam for “{name}” …")
+        self._status.setText(tr('Searching Steam for “{value_1}” …').format(value_1=name))
         self._go.setEnabled(False)
         self._aw = _AppidWorker(name, self)
         self._auto_pick = auto
@@ -978,7 +978,7 @@ class GameHintsWidget(QWidget):
         self._go.setEnabled(True)
         self._clear_matches()
         if err:
-            self._status.setText(f"⚠ Steam search failed: {err}")
+            self._status.setText(tr('⚠ Steam search failed: {value_1}').format(value_1=err))
             return
         if not items:
             self._status.setText(tr("No Steam match: this game is probably not sold on Steam. "
@@ -997,8 +997,7 @@ class GameHintsWidget(QWidget):
         for w_ in (self._matches, self._use_btn, self._umu_btn):
             w_.show()
         self._matches.setCurrentRow(0)
-        self._status.setText(f"{len(items)} match(es) — which one is your game? "
-                             "(double-click, or pick it and press “This is the game”)")
+        self._status.setText(tr('{value_1} match(es) — which one is your game? (double-click, or pick it and press “This is the game”)').format(value_1=len(items)))
 
     def _accept_appid(self, aid: str, why: str = "", umu: bool = False):
         self._appid.setText(aid)
@@ -1008,7 +1007,7 @@ class GameHintsWidget(QWidget):
         if umu:
             ll = getattr(self.window(), "_launch_line", None)
             if ll is not None:
-                ll._umu_gid.setText(f"umu-{aid}")
+                ll._umu_gid.setText(tr('umu-{value_1}').format(value_1=aid))
                 why += f"  ·  GAMEID = umu-{aid} on the Launch line tab (tick its umu-run box to use it)"
         self._status.setText(why)
         self._fetch(False, note=why)
@@ -1031,14 +1030,14 @@ class GameHintsWidget(QWidget):
 
     def _umu_db_done(self, ids: list, err: str):
         if err or not ids:
-            self._status.setText(f"⚠ umu-database: {err}" if err else
-                                 "umu-database has no entry for this game (umu-0 works as GAMEID).")
+            self._status.setText(tr('⚠ umu-database: {value_1}').format(value_1=err) if err else
+                                 tr("umu-database has no entry for this game (umu-0 works as GAMEID)."))
             return
         ll = getattr(self.window(), "_launch_line", None)
         if ll is not None:
             ll._umu_gid.setText(ids[0])
-        self._status.setText(f"umu-database: GAMEID = {ids[0]} on the Launch line tab"
-                             + (f" (also listed: {', '.join(ids[1:4])})" if len(ids) > 1 else ""))
+        self._status.setText(tr('umu-database: GAMEID = {value_1} on the Launch line tab').format(value_1=ids[0])
+                             + (tr(' (also listed: {value_1})').format(value_1=', '.join(ids[1:4])) if len(ids) > 1 else ""))
 
     def _use_match(self, umu: bool):
         it = self._matches.currentItem()
@@ -1063,17 +1062,17 @@ class GameHintsWidget(QWidget):
         self._verdict.hide()
         self._table.hide()
         self._table_title.hide()
-        self._status.setText("Pick a game to see what ProtonDB and PCGamingWiki know about it.")
+        self._status.setText(tr("Pick a game to see what ProtonDB and PCGamingWiki know about it."))
 
     def _fetch(self, force: bool, note: str = ""):
         aid = self._appid.text().strip()
         if not aid.isdigit():
-            self._status.setText("⚠ Enter a numeric Steam appid.")
+            self._status.setText(tr("⚠ Enter a numeric Steam appid."))
             return
         if self._worker and self._worker.isRunning():
             return
         self._note = note
-        self._status.setText((note + "  ·  " if note else "") + "looking up …")
+        self._status.setText((note + "  ·  " if note else "") + tr("looking up …"))
         self._go.setEnabled(False)
         self._refresh.setEnabled(False)
         self._worker = _HintWorker(aid, force, self)
@@ -1142,14 +1141,14 @@ class GameHintsWidget(QWidget):
         has = bool(rows)
         self._table.setVisible(has)
         self._table_title.setVisible(True)
-        self._table_title.setText("Suggested settings — tick what you want, then apply to the Environment tab"
-                                  if has else "No settings to suggest for this title (nothing missing here, "
-                                              "or no data)")
+        self._table_title.setText(tr("Suggested settings — tick what you want, then apply to the Environment tab")
+                                  if has else tr("No settings to suggest for this title (nothing missing here, "
+                                              "or no data)"))
         self._ctb.setEnabled(True)
-        self._ctb.setText(f"Community tips ({len(crows)}) ⚠" if crows else "Community tips ⚠")
+        self._ctb.setText(tr('Community tips ({value_1}) ⚠').format(value_1=len(crows)) if crows else tr("Community tips ⚠"))
         note = self._note
-        self._status.setText((note + "  ·  " if note else "") + ("cached result (Refresh to ask again)"
-                                                             if info.get("cached") else "up to date"))
+        self._status.setText((note + "  ·  " if note else "") + (tr("cached result (Refresh to ask again)")
+                                                             if info.get("cached") else tr("up to date")))
         self._sync_apply()
 
     def _checked_rows(self) -> List[int]:
@@ -1159,11 +1158,11 @@ class GameHintsWidget(QWidget):
     def _sync_apply(self):
         n = len(self._checked_rows())
         self._apply.setEnabled(n > 0)
-        self._apply.setText(f"Apply {n} checked" if n else "Apply checked")
+        self._apply.setText(tr('Apply {value_1} checked').format(value_1=n) if n else tr("Apply checked"))
 
     def _apply_selected(self):
         w = self.window()
         rows = self._checked_rows()
         for r in rows:
             w.set_env_var(self._table.item(r, _C_VAR).text(), self._table.item(r, _C_VAL).text())
-        self._status.setText(f"Applied {len(rows)} variable(s) to the Environment tab (Ctrl+Z undoes it).")
+        self._status.setText(tr('Applied {value_1} variable(s) to the Environment tab (Ctrl+Z undoes it).').format(value_1=len(rows)))

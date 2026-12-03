@@ -63,42 +63,42 @@ class DxvkConfWidget(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(4, 8, 4, 4)
         lay.setSpacing(8)
-        lay.addWidget(_title_label("dxvk.conf writer"))
+        lay.addWidget(_title_label(tr("dxvk.conf writer")))
         lay.addWidget(_desc_label(
-            "Turns the DXVK_CONFIG key picker (Environment tab) into a real dxvk.conf. DXVK reads "
+            tr("Turns the DXVK_CONFIG key picker (Environment tab) into a real dxvk.conf. DXVK reads "
             "dxvk.conf from the game's working directory, or from the file named by DXVK_CONFIG_FILE. "
             "Hand-written lines in an existing file are kept; DRSTool's keys live in one marked block. "
-            "vkd3d-proton has no config file — VKD3D_CONFIG stays an environment variable."))
+            "vkd3d-proton has no config file — VKD3D_CONFIG stays an environment variable.")))
         row = QHBoxLayout()
-        row.addWidget(QLabel("Mode:"))
+        row.addWidget(QLabel(tr("Mode:")))
         self._mode = QComboBox()
         self._mode.setStyleSheet(_COMBO_QSS)
-        self._mode.addItem("dxvk.conf in the game folder", 0)
-        self._mode.addItem("File in ~/.config/drstool/dxvk/ + set DXVK_CONFIG_FILE", 1)
+        self._mode.addItem(tr("dxvk.conf in the game folder"), 0)
+        self._mode.addItem(tr("File in ~/.config/drstool/dxvk/ + set DXVK_CONFIG_FILE"), 1)
         self._mode.currentIndexChanged.connect(lambda _i: self.refresh())
         row.addWidget(self._mode, 1)
         lay.addLayout(row)
         row = QHBoxLayout()
         self._steam = QComboBox()
         self._steam.setStyleSheet(_COMBO_QSS)
-        self._steam.addItem("Steam game…", None)
+        self._steam.addItem(tr("Steam game…"), None)
         for label, p, _aid in steam_install_dirs():
             self._steam.addItem(label, p)
         self._steam.currentIndexChanged.connect(self._pick_steam)
         row.addWidget(self._steam, 1)
         self._dir = QLineEdit()
-        self._dir.setPlaceholderText("game folder (where the .exe runs) / name for mode 2")
+        self._dir.setPlaceholderText(tr("game folder (where the .exe runs) / name for mode 2"))
         self._dir.setStyleSheet(_LINEEDIT_QSS)
         self._dir.textChanged.connect(lambda _t: self.refresh())
         self._dir_check = watch(self._dir, lambda t: check_dir(t) if self._mode.currentData() == 0 else "")
         self._mode.currentIndexChanged.connect(lambda _i: self._dir_check())
         row.addWidget(self._dir, 2)
-        b = _tool_btn("Browse…")
+        b = _tool_btn(tr("Browse…"))
         b.clicked.connect(self._browse)
         row.addWidget(b)
         lay.addLayout(row)
-        self._clear_env = QCheckBox("clear DXVK_CONFIG from the environment after writing "
-                                    "(the file replaces it)")
+        self._clear_env = QCheckBox(tr("clear DXVK_CONFIG from the environment after writing "
+                                    "(the file replaces it)"))
         self._clear_env.setStyleSheet(f"color:{T['text2']};")
         lay.addWidget(self._clear_env)
         self._out = QPlainTextEdit()
@@ -106,10 +106,10 @@ class DxvkConfWidget(QWidget):
         self._out.setStyleSheet(_MONO_BOX_QSS)
         lay.addWidget(self._out, 1)
         btns = QHBoxLayout()
-        self._wr = _tool_btn("Write dxvk.conf", bg="#26330f", border="#4a7300", fg="#cfe9a0", bold=True)
+        self._wr = _tool_btn(tr("Write dxvk.conf"), bg="#26330f", border="#4a7300", fg="#cfe9a0", bold=True)
         self._wr.clicked.connect(self._write)
         btns.addWidget(self._wr)
-        rm = _tool_btn("Remove DRSTool block")
+        rm = _tool_btn(tr("Remove DRSTool block"))
         rm.clicked.connect(self._remove)
         btns.addWidget(rm)
         btns.addStretch(1)
@@ -156,10 +156,10 @@ class DxvkConfWidget(QWidget):
         pairs = self._pairs()
         path = self._target()
         if not pairs:
-            self._out.setPlainText("DXVK_CONFIG is empty — set some keys in Environment → DXVK_CONFIG first.")
+            self._out.setPlainText(tr("DXVK_CONFIG is empty — set some keys in Environment → DXVK_CONFIG first."))
             return
         if path is None:
-            self._out.setPlainText("Pick a game folder (or a name in mode 2).\n\nGenerated block:\n" +
+            self._out.setPlainText(tr("Pick a game folder (or a name in mode 2).\n\nGenerated block:\n") +
                                    "\n".join(f"{k} = {v}" for k, v in pairs))
             return
         new, old = self._new_text(path)
@@ -174,11 +174,11 @@ class DxvkConfWidget(QWidget):
     def _write(self):
         path = self._target()
         if path is None or not self._pairs():
-            self._status.setText("⚠ Nothing to write (no DXVK_CONFIG keys or no destination).")
+            self._status.setText(tr("⚠ Nothing to write (no DXVK_CONFIG keys or no destination)."))
             return
         new, old = self._new_text(path)
         if new == old:
-            self._status.setText("Already up to date.")
+            self._status.setText(tr("Already up to date."))
             return
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -203,12 +203,12 @@ class DxvkConfWidget(QWidget):
     def _remove(self):
         path = self._target()
         if path is None or not path.exists():
-            self._status.setText("No file at the destination.")
+            self._status.setText(tr("No file at the destination."))
             return
         old = path.read_text(errors="replace")
         new = _strip_dxvk_block(old)
         if new == old:
-            self._status.setText("No DRSTool block in that file.")
+            self._status.setText(tr("No DRSTool block in that file."))
             return
         try:
             _backup_file(path)
@@ -216,6 +216,6 @@ class DxvkConfWidget(QWidget):
         except OSError as ex:
             self._status.setText(f"⚠ {ex}")
             return
-        self._status.setText(f"✔ Removed the DRSTool block from {path}")
+        self._status.setText(tr('✔ Removed the DRSTool block from {value_1}').format(value_1=path))
         offer_undo(f"Removed the DRSTool block from {path.name}")
         self.refresh()

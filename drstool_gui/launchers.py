@@ -486,11 +486,11 @@ class LauncherSyncWidget(QWidget):
         self._acct.currentIndexChanged.connect(lambda _i: self.rescan(keep_account=True))
         row.addWidget(self._acct)
         self._filter = QLineEdit()
-        self._filter.setPlaceholderText("Filter targets…")
+        self._filter.setPlaceholderText(tr("Filter targets…"))
         self._filter.setClearButtonEnabled(True)
         self._filter.textChanged.connect(self._apply_filter)
         row.addWidget(self._filter, 1)
-        b = _tool_btn("Rescan")
+        b = _tool_btn(tr("Rescan"))
         b.clicked.connect(lambda: self.rescan())
         row.addWidget(b)
         lay.addLayout(row)
@@ -501,7 +501,7 @@ class LauncherSyncWidget(QWidget):
         self._list.currentItemChanged.connect(lambda *_: self.refresh_preview())
         lay.addWidget(self._list, 1)
 
-        self._use_env = QCheckBox("Prefix variables with  env  (env A=1 gamescope … -- %command%)")
+        self._use_env = QCheckBox(tr("Prefix variables with  env  (env A=1 gamescope … -- %command%)"))
         self._use_env.setChecked(True)
         self._use_env.setVisible(backend.name == "Steam")
         self._use_env.toggled.connect(lambda _c: self.refresh_preview())
@@ -512,8 +512,8 @@ class LauncherSyncWidget(QWidget):
         self._compat = QComboBox()
         self._compat.setStyleSheet(_COMBO_QSS)
         self._compat.setVisible(backend.name == "Steam")
-        self._compat.setToolTip("Writes the per-game compatibility tool (CompatToolMapping in "
-                                "config.vdf) together with the launch options.")
+        self._compat.setToolTip(tr("Writes the per-game compatibility tool (CompatToolMapping in "
+                                "config.vdf) together with the launch options."))
         self._compat.currentIndexChanged.connect(lambda _i: self.refresh_preview())
         lay.addWidget(self._compat)
 
@@ -524,11 +524,11 @@ class LauncherSyncWidget(QWidget):
         lay.addWidget(self._preview, 1)
 
         btns = QHBoxLayout()
-        self._apply_btn = _tool_btn(f"Apply to {backend.name}", bg="#26330f", border="#4a7300",
+        self._apply_btn = _tool_btn(tr('Apply to {value_1}').format(value_1=backend.name), bg="#26330f", border="#4a7300",
                                     fg="#cfe9a0", bold=True)
         self._apply_btn.clicked.connect(self._apply)
         btns.addWidget(self._apply_btn)
-        cp = _tool_btn("Copy new value")
+        cp = _tool_btn(tr("Copy new value"))
         cp.clicked.connect(self._copy)
         btns.addWidget(cp)
         btns.addStretch(1)
@@ -598,9 +598,9 @@ class LauncherSyncWidget(QWidget):
             it.setData(Qt.UserRole, e)
             self._list.addItem(it)
         self._apply_filter(self._filter.text())
-        self._status.setText((f'⚠ scan failed: {error}' if error else
-                              f'{len(self._entries)} target(s) found.' if self._entries else
-                              'No targets found.'))
+        self._status.setText((tr('⚠ scan failed: {value_1}').format(value_1=error) if error else
+                              tr('{value_1} target(s) found.').format(value_1=len(self._entries)) if self._entries else
+                              tr('No targets found.')))
         self._apply_btn.setEnabled(bool(self._entries))
         self.refresh_preview()
 
@@ -627,16 +627,16 @@ class LauncherSyncWidget(QWidget):
         self._compat_root = root
         self._compat.blockSignals(True)
         self._compat.clear()
-        self._compat.addItem("Proton: leave unchanged", "")
-        self._compat.addItem("Proton: Steam default (remove per-game override)", "__default__")
+        self._compat.addItem(tr("Proton: leave unchanged"), "")
+        self._compat.addItem(tr("Proton: Steam default (remove per-game override)"), "__default__")
         for name, label in steam_compat_tools(root):
-            self._compat.addItem("Proton: " + label, name)
+            self._compat.addItem(tr("Proton: ") + label, name)
         self._compat.blockSignals(False)
 
     def refresh_preview(self):
         e = self._sel()
         if e is None:
-            self._preview.setPlainText("Select a target above to preview what will be written.")
+            self._preview.setPlainText(tr("Select a target above to preview what will be written."))
             return
         p = self._payload()
         try:
@@ -647,7 +647,8 @@ class LauncherSyncWidget(QWidget):
         except Exception as ex:
             self._preview.setPlainText(f"⚠ {ex}")
             return
-        self._preview.setPlainText(f"── current ──\n{cur or '(empty)'}\n\n── new ──\n{new or '(empty)'}"
+        self._preview.setPlainText(tr('── current ──\n{value_1}\n\n── new ──\n{value_2}').format(value_1=cur or '(empty)',
+                                      value_2=new or '(empty)')
                                    + (f"\n\n{more}" if more else ""))
 
     def _copy(self):
@@ -656,21 +657,20 @@ class LauncherSyncWidget(QWidget):
         txt = (self.backend.proposed(e, p, self._opts()) if e else
                build_launch_line(p, "%command%", True))
         QApplication.clipboard().setText(txt)
-        self._status.setText("Copied.")
+        self._status.setText(tr("Copied."))
 
     def _apply(self):
         e = self._sel()
         if e is None:
-            self._status.setText("Pick a target first.")
+            self._status.setText(tr("Pick a target first."))
             return
         busy = self.backend.busy()
         if busy:
             QMessageBox.warning(self, self.backend.name, busy)
             return
         if QMessageBox.question(
-                self, f"Write to {self.backend.name}",
-                f"Write the current DRSTool configuration to:\n\n{e.title}\n\n"
-                "A timestamped backup of the file is kept.",
+                self, tr('Write to {value_1}').format(value_1=self.backend.name),
+                tr('Write the current DRSTool configuration to:\n\n{value_1}\n\nA timestamped backup of the file is kept.').format(value_1=e.title),
                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
             return
         try:
@@ -683,7 +683,7 @@ class LauncherSyncWidget(QWidget):
                 offer_undo(msg)
             self.applied.emit(self._target(e))
         except Exception as ex:
-            self._status.setText(f"⚠ failed: {ex}")
+            self._status.setText(tr('⚠ failed: {value_1}').format(value_1=ex))
             QMessageBox.critical(self, self.backend.name, str(ex))
         self.refresh_preview()
 
@@ -737,18 +737,18 @@ class LaunchLineWidget(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(4, 8, 4, 4)
         lay.setSpacing(8)
-        t = QLabel("Runnable launch line")
+        t = QLabel(tr("Runnable launch line"))
         t.setStyleSheet(f"color:{T['text']}; font-size:15px; font-weight:700;")
         lay.addWidget(t)
-        d = QLabel("Built from everything currently set (arch, DRS settings, environment, "
+        d = QLabel(tr("Built from everything currently set (arch, DRS settings, environment, "
                    "gamescope, MangoHud). Use %command% for Steam, or type your own command to "
-                   "get a line you can paste into a terminal or save as a launcher script.")
+                   "get a line you can paste into a terminal or save as a launcher script."))
         d.setWordWrap(True)
         d.setStyleSheet(f"color:{T['muted']}; font-size:12px;")
         lay.addWidget(d)
 
         form = QHBoxLayout()
-        _cl = QLabel("Command:")
+        _cl = QLabel(tr("Command:"))
         _cl.setStyleSheet(f"color:{T['text2']};")
         form.addWidget(_cl)
         self._cmd = QLineEdit("%command%")
@@ -757,7 +757,7 @@ class LaunchLineWidget(QWidget):
                                 f"font-family:{T['mono']};}}")
         self._cmd.textChanged.connect(lambda _t: self.refresh())
         form.addWidget(self._cmd, 1)
-        self._use_env = QCheckBox("use  env  prefix")
+        self._use_env = QCheckBox(tr("use  env  prefix"))
         self._use_env.setChecked(True)
         self._use_env.setStyleSheet(f"color:{T['text2']};")
         self._use_env.toggled.connect(lambda _c: self.refresh())
@@ -766,16 +766,16 @@ class LaunchLineWidget(QWidget):
 
         # umu-launcher: run the .exe through umu-run with PROTONPATH / GAMEID / STORE
         urow = QHBoxLayout()
-        self._umu = QCheckBox("umu-run")
-        self._umu.setToolTip("Wrap the command with umu-launcher (command = path to the .exe). "
-                             "Adds PROTONPATH, GAMEID, STORE and WINEPREFIX.")
+        self._umu = QCheckBox(tr("umu-run"))
+        self._umu.setToolTip(tr("Wrap the command with umu-launcher (command = path to the .exe). "
+                             "Adds PROTONPATH, GAMEID, STORE and WINEPREFIX."))
         self._umu.setStyleSheet(f"color:{T['text2']};")
         self._umu.toggled.connect(lambda _c: self.refresh())
         urow.addWidget(self._umu)
         self._umu_proton = QComboBox()
         self._umu_proton.setEditable(True)
         self._umu_proton.setStyleSheet(_COMBO_QSS)
-        self._umu_proton.setToolTip("PROTONPATH: GE-Proton / UMU-Latest (umu downloads it) or an installed Proton directory")
+        self._umu_proton.setToolTip(tr("PROTONPATH: GE-Proton / UMU-Latest (umu downloads it) or an installed Proton directory"))
         self._umu_proton.addItem("GE-Proton")
         self._umu_proton.addItem("UMU-Latest")
         for label, d in proton_tool_dirs():
@@ -783,7 +783,7 @@ class LaunchLineWidget(QWidget):
         self._umu_proton.currentTextChanged.connect(lambda _t: self.refresh())
         urow.addWidget(self._umu_proton, 2)
         self._umu_gid = QLineEdit("umu-0")
-        self._umu_gid.setToolTip("GAMEID: umu-<steam appid> picks umu's protonfixes for that game; umu-0 = none")
+        self._umu_gid.setToolTip(tr("GAMEID: umu-<steam appid> picks umu's protonfixes for that game; umu-0 = none"))
         self._umu_gid.setStyleSheet(_LINEEDIT_QSS)
         self._umu_gid.setMaximumWidth(120)
         self._umu_gid.textChanged.connect(lambda _t: self.refresh())
@@ -796,7 +796,7 @@ class LaunchLineWidget(QWidget):
         self._umu_store.currentIndexChanged.connect(lambda _i: self.refresh())
         urow.addWidget(self._umu_store)
         self._umu_pfx = QLineEdit()
-        self._umu_pfx.setPlaceholderText("WINEPREFIX (optional)")
+        self._umu_pfx.setPlaceholderText(tr("WINEPREFIX (optional)"))
         self._umu_pfx.setStyleSheet(_LINEEDIT_QSS)
         self._umu_pfx.textChanged.connect(lambda _t: self.refresh())
         urow.addWidget(self._umu_pfx, 2)
@@ -809,20 +809,20 @@ class LaunchLineWidget(QWidget):
         lay.addWidget(self._out, 1)
 
         row = FlowLayout()                  # wraps on narrow windows / longer translations
-        b1 = _tool_btn("Copy line", bg="#26330f", border="#4a7300", fg="#cfe9a0", bold=True)
+        b1 = _tool_btn(tr("Copy line"), bg="#26330f", border="#4a7300", fg="#cfe9a0", bold=True)
         b1.clicked.connect(self._copy)
         row.addWidget(b1)
-        b2 = _tool_btn("Copy for Steam (%command%)")
+        b2 = _tool_btn(tr("Copy for Steam (%command%)"))
         b2.clicked.connect(self._copy_steam)
         row.addWidget(b2)
-        b3 = _tool_btn("Save as launcher script…")
+        b3 = _tool_btn(tr("Save as launcher script…"))
         b3.clicked.connect(self._save_script)
         row.addWidget(b3)
-        b4 = _tool_btn("Copy live line")
-        b4.setToolTip("drstool --run PROFILE -- <command>\n"
+        b4 = _tool_btn(tr("Copy live line"))
+        b4.setToolTip(tr("drstool --run PROFILE -- <command>\n"
                       "Reads the saved profile every time the game starts, so later edits apply\n"
                       "without pasting the line or syncing the launcher again.\n"
-                      "Needs a saved profile, and `drstool` on the PATH the launcher uses.")
+                      "Needs a saved profile, and `drstool` on the PATH the launcher uses."))
         b4.clicked.connect(self._copy_live)
         row.addWidget(b4)
         lay.addLayout(row)
@@ -863,11 +863,11 @@ class LaunchLineWidget(QWidget):
 
     def _copy(self):
         QApplication.clipboard().setText(self._out.toPlainText())
-        self._status.setText("Copied.")
+        self._status.setText(tr("Copied."))
 
     def _copy_steam(self):
         QApplication.clipboard().setText(self.build_line("%command%", steam=True))
-        self._status.setText("Copied Steam launch options.")
+        self._status.setText(tr("Copied Steam launch options."))
 
     def _copy_live(self):
         w = self.window()
@@ -877,7 +877,7 @@ class LaunchLineWidget(QWidget):
             return
         cmd = self._cmd.text().strip() or "%command%"
         QApplication.clipboard().setText(f"drstool --run {shlex.quote(name)} -- {cmd}")
-        self._status.setText(f'Copied. The game reads the saved profile "{name}" at every start.')
+        self._status.setText(tr('Copied. The game reads the saved profile "{value_1}" at every start.').format(value_1=name))
 
     def _save_script(self):
         path, _ = QFileDialog.getSaveFileName(self, tr("Save launcher script"),
@@ -891,6 +891,6 @@ class LaunchLineWidget(QWidget):
         try:
             Path(path).write_text(f"#!/bin/sh\n# generated by DRSTool\nexec {line}\n")
             os.chmod(path, 0o755)
-            self._status.setText(f"Saved {path}")
+            self._status.setText(tr('Saved {value_1}').format(value_1=path))
         except OSError as ex:
             self._status.setText(f"⚠ {ex}")

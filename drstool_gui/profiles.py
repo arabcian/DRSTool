@@ -39,7 +39,7 @@ class ProfileManagerWidget(QWidget):
         create_layout.setSpacing(4)
 
         self._profile_name = QLineEdit()
-        self._profile_name.setPlaceholderText("Profile name")
+        self._profile_name.setPlaceholderText(tr("Profile name"))
         self._profile_name.setStyleSheet("""
             QLineEdit {
                 background: #12151b;
@@ -57,7 +57,7 @@ class ProfileManagerWidget(QWidget):
         self._profile_name.returnPressed.connect(self._create_profile)
         create_layout.addWidget(self._profile_name)
 
-        save_btn = QPushButton("Save Profile")
+        save_btn = QPushButton(tr("Save Profile"))
         save_btn.clicked.connect(self._create_profile)
         save_btn.setStyleSheet("""
             QPushButton {
@@ -108,7 +108,7 @@ class ProfileManagerWidget(QWidget):
         btn_layout = QHBoxLayout()
         btn_layout.setSpacing(4)
 
-        load_btn = QPushButton("Load")
+        load_btn = QPushButton(tr("Load"))
         load_btn.clicked.connect(self._load_selected)
         load_btn.setStyleSheet("""
             QPushButton {
@@ -126,7 +126,7 @@ class ProfileManagerWidget(QWidget):
         """)
         btn_layout.addWidget(load_btn)
 
-        del_btn = QPushButton("Delete")
+        del_btn = QPushButton(tr("Delete"))
         del_btn.clicked.connect(self._delete_selected)
         del_btn.setStyleSheet("""
             QPushButton {
@@ -145,7 +145,7 @@ class ProfileManagerWidget(QWidget):
         btn_layout.addWidget(del_btn)
 
         more_btn = QToolButton()
-        more_btn.setText("More ▾")
+        more_btn.setText(tr("More ▾"))
         more_btn.setPopupMode(QToolButton.InstantPopup)
         more_btn.setStyleSheet("""
             QToolButton { border:1px solid #1d222c; border-radius:3px; padding:3px 10px;
@@ -176,8 +176,7 @@ class ProfileManagerWidget(QWidget):
         if name and name in self.settings_manager.get_profiles():
             reply = QMessageBox.question(
                 self, tr("Overwrite profile"),
-                f'A profile named "{name}" already exists.\n\n'
-                "Replace it with the current settings?",
+                tr('A profile named "{value_1}" already exists.\n\nReplace it with the current settings?').format(value_1=name),
                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
             if reply != QMessageBox.Yes:
                 return
@@ -211,7 +210,7 @@ class ProfileManagerWidget(QWidget):
     def _delete_selected(self):
         item = self._profile_list.currentItem()
         if item and item.data(Qt.UserRole):
-            reply = QMessageBox.question(self, "Delete", f'Delete "{item.text()}"?',
+            reply = QMessageBox.question(self, tr("Delete"), tr('Delete "{value_1}"?').format(value_1=item.text()),
                                         QMessageBox.Yes | QMessageBox.No)
             if reply == QMessageBox.Yes:
                 self.settings_manager.delete_profile(item.text())
@@ -248,8 +247,8 @@ class ProfileManagerWidget(QWidget):
             a.setEnabled(bool(name) and (label != "Copy share code" or not _CORE_ERR))
             a.triggered.connect(fn)
         menu.addSeparator()
-        menu.addAction("Import from file…").triggered.connect(self._import_file)
-        a = menu.addAction("Import share code…")
+        menu.addAction(tr("Import from file…")).triggered.connect(self._import_file)
+        a = menu.addAction(tr("Import share code…"))
         a.setEnabled(not _CORE_ERR)
         a.triggered.connect(lambda: self.open_share_import())
 
@@ -267,11 +266,12 @@ class ProfileManagerWidget(QWidget):
         try:
             code = profile_share_code(name, prof)
         except share_code.ShareCodeError as ex:
-            QMessageBox.information(self, tr("Share profile"), f'Cannot share "{name}": {ex}.')
+            QMessageBox.information(self, tr("Share profile"), tr('Cannot share "{value_1}": {value_2}.').format(value_1=name,
+                                                                  value_2=ex))
             return
         QApplication.clipboard().setText(code)
-        toast(f"Copied share code for “{name}” ({len(code)} characters) — paste it anywhere; "
-              "DRSTool imports it with Profiles › Import share code or Ctrl+Shift+V.", "ok", 6000)
+        toast(tr('Copied share code for “{value_1}” ({value_2} characters) — paste it anywhere; DRSTool imports it with Profiles › Import share code or Ctrl+Shift+V.').format(value_1=name,
+                 value_2=len(code)), "ok", 6000)
 
     def open_share_import(self, text: str = ""):
         if not text:
@@ -283,7 +283,7 @@ class ProfileManagerWidget(QWidget):
             if dlg.load_after:
                 self.settings_manager.load_profile(dlg.saved_name)
                 self.profile_loaded.emit(dlg.saved_name)
-            toast(f"Imported shared profile “{dlg.saved_name}”", "ok")
+            toast(tr('Imported shared profile “{value_1}”').format(value_1=dlg.saved_name), "ok")
 
     def _set_base_selected(self):
         name = self._selected_name()
@@ -296,11 +296,10 @@ class ProfileManagerWidget(QWidget):
         cur = sm.get_base(name)
         pick, ok = QInputDialog.getItem(
             self, tr("Base profile"),
-            f"“{name}” keeps only its differences from the base; a change saved to the base\n"
-            "reaches every profile built on it. The settings of this profile stay the same.",
+            tr('“{value_1}” keeps only its differences from the base; a change saved to the base\nreaches every profile built on it. The settings of this profile stay the same.').format(value_1=name),
             opts, opts.index(cur) if cur in opts else 0, False)
         if ok and sm.set_base(name, None if pick == none else pick):
-            toast(f"“{name}” is now " + ("standalone" if pick == none else f"based on “{pick}”"), "ok")
+            toast(tr('“{value_1}” is now ').format(value_1=name) + (tr("standalone") if pick == none else tr('based on “{value_1}”').format(value_1=pick)), "ok")
             self._refresh()
 
     def _edit_notes_selected(self):
@@ -328,7 +327,7 @@ class ProfileManagerWidget(QWidget):
         if not ok or not new or new == old:
             return
         if new in self.settings_manager.get_profiles():
-            QMessageBox.warning(self, tr("Rename profile"), f'A profile named "{new}" already exists.')
+            QMessageBox.warning(self, tr("Rename profile"), tr('A profile named "{value_1}" already exists.').format(value_1=new))
             return
         self.settings_manager.rename_profile(old, new)
         w = self.window()
@@ -366,7 +365,8 @@ class ProfileManagerWidget(QWidget):
         try:
             _atomic_write(Path(path), profile_export_text(name, prof))
         except OSError as ex:
-            QMessageBox.warning(self, tr("Export profile"), f"Could not write {path}:\n{ex}")
+            QMessageBox.warning(self, tr("Export profile"), tr('Could not write {value_1}:\n{value_2}').format(value_1=path,
+                                                               value_2=ex))
 
     def _import_file(self):
         path, _f = QFileDialog.getOpenFileName(self, tr("Import profile(s)"), str(Path.home()),
@@ -376,16 +376,17 @@ class ProfileManagerWidget(QWidget):
         try:
             profs = parse_profile_import(Path(path).read_text(encoding="utf-8"))
         except (OSError, ValueError) as ex:
-            QMessageBox.warning(self, tr("Import profile"), f"Could not import {Path(path).name}:\n{ex}")
+            QMessageBox.warning(self, tr("Import profile"), tr('Could not import {value_1}:\n{value_2}').format(value_1=Path(path).name,
+                                                               value_2=ex))
             return
         flags = import_flags(profs)
         if flags:
             lines = [f"{n}: {k} — {why}" for n, f in flags.items() for k, why in f.items()]
             ans = QMessageBox.question(
                 self, tr("Import profile"),
-                "Some variables change which libraries / layers / programs a game loads:\n\n"
+                tr("Some variables change which libraries / layers / programs a game loads:\n\n")
                 + "\n".join(lines[:12]) + ("\n…" if len(lines) > 12 else "")
-                + "\n\nKeep them? (No = import without them)",
+                + tr("\n\nKeep them? (No = import without them)"),
                 QMessageBox.Yes | QMessageBox.No | QMessageBox.Cancel, QMessageBox.No)
             if ans == QMessageBox.Cancel:
                 return
@@ -398,7 +399,7 @@ class ProfileManagerWidget(QWidget):
             self._select_name(names[0])
             w = self.window()
             if w and w.statusBar():
-                w.statusBar().showMessage(f"Imported {len(names)} profile(s): " + ", ".join(names[:4]), 6000)
+                w.statusBar().showMessage(tr('Imported {value_1} profile(s): ').format(value_1=len(names)) + ", ".join(names[:4]), 6000)
 
     def _select_name(self, name: str):
         for i in range(self._profile_list.count()):

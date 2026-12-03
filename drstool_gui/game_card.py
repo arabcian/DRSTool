@@ -335,14 +335,14 @@ class GameListWidget(QWidget):
         self._preset = QComboBox()
         for label, code in _PRESETS:
             self._preset.addItem(label, code)
-        self._preset.setToolTip("Anti-cheat and DLSS are known for the games whose card was opened")
+        self._preset.setToolTip(tr("Anti-cheat and DLSS are known for the games whose card was opened"))
         self._preset.currentIndexChanged.connect(lambda _i: self.refresh())
         row.addWidget(self._preset)
-        self._rescan_btn = QPushButton("↻ Rescan")
+        self._rescan_btn = QPushButton(tr("↻ Rescan"))
         self._rescan_btn.setCursor(Qt.PointingHandCursor)
         self._rescan_btn.setStyleSheet(btn_ss("ghost", "sm"))
-        self._rescan_btn.setToolTip("Find games again (Steam, Lutris, Heroic, Bottles and the "
-                                    "folders added in the DLL Manager)")
+        self._rescan_btn.setToolTip(tr("Find games again (Steam, Lutris, Heroic, Bottles and the "
+                                    "folders added in the DLL Manager)"))
         self._rescan_btn.clicked.connect(self.rescan)
         row.addWidget(self._rescan_btn)
         lay.addLayout(row)
@@ -370,7 +370,7 @@ class GameListWidget(QWidget):
         if isinstance(v, str):
             v = [v] if v else []
         custom = [str(x) for x in (v or [])]
-        self._count.setText("finding games …")
+        self._count.setText(tr("finding games …"))
         self.list.empty_hint.set_text(tr("Finding games …"))
         self._rescan_btn.setEnabled(False)
         w = _GameScanWorker(custom, self)
@@ -391,7 +391,8 @@ class GameListWidget(QWidget):
         self.refresh()
         self.scanned.emit()
         tail = f"  ·  {len(res.errors)} launcher error(s)" if res.errors else ""
-        self._count.setText(f"{len(self.games)} game(s){tail}")
+        self._count.setText(tr('{value_1} game(s){value_2}').format(value_1=len(self.games),
+                               value_2=tail))
         self._count.setToolTip("\n".join(res.errors))
         if self.list.currentItem() is None:
             for i in range(self.list.count()):
@@ -435,7 +436,8 @@ class GameListWidget(QWidget):
                 prof = ln.get("profile") or ""
                 val = ("⟳ " if code in ("behind", "never") else "") + prof
                 it = make_list_item(g.name, g.key, is_set=bool(prof), value=val)
-                it.setToolTip(f"{g.name}\n{g.key}" + (f"\nProfile: {prof} — {why}" if prof else ""))
+                it.setToolTip(f"{g.name}\n{g.key}" + (tr('\nProfile: {value_1} — {value_2}').format(value_1=prof,
+                                                         value_2=why) if prof else ""))
                 self.list.addItem(it)
                 if g.key == cur_key:
                     self.list.setCurrentItem(it)
@@ -562,7 +564,7 @@ class GameCardWidget(QWidget):
         self._reload_btn.setToolTip(tr("Read the game's files, logs and captures again"))
         self._reload_btn.clicked.connect(self.reload)
         head.addWidget(self._reload_btn, 0, Qt.AlignTop)
-        self._folder_btn = QPushButton("Open folder")
+        self._folder_btn = QPushButton(tr("Open folder"))
         self._folder_btn.setStyleSheet(btn_ss("ghost", "sm"))
         self._folder_btn.setCursor(Qt.PointingHandCursor)
         self._folder_btn.clicked.connect(self._open_folder)
@@ -570,36 +572,36 @@ class GameCardWidget(QWidget):
         lay.addLayout(head)
 
         # ── tiles ───────────────────────────────────────────────────────────
-        self.t_profile = _Tile("Profile")
+        self.t_profile = _Tile(tr("Profile"))
         prow = QHBoxLayout()
         self._prof_combo = QComboBox()
         self._prof_combo.setStyleSheet(_COMBO_QSS)
-        self._prof_combo.setToolTip("Link a profile to this game. Writing it to the game is a separate step.")
+        self._prof_combo.setToolTip(tr("Link a profile to this game. Writing it to the game is a separate step."))
         self._prof_combo.activated.connect(self._assign_from_combo)
         prow.addWidget(self._prof_combo, 1)
         self.t_profile.body.addLayout(prow)
-        self._write_btn = self.t_profile.add_button("Write to game", self._write, "primary")
-        self._load_btn = self.t_profile.add_button("Load in editor", self._load_profile)
-        self._unlink_btn = self.t_profile.add_button("Unlink", lambda: self._assign(None), "ghost")
+        self._write_btn = self.t_profile.add_button(tr("Write to game"), self._write, "primary")
+        self._load_btn = self.t_profile.add_button(tr("Load in editor"), self._load_profile)
+        self._unlink_btn = self.t_profile.add_button(tr("Unlink"), lambda: self._assign(None), "ghost")
 
-        self.t_runtime = _Tile("Proton / Wine")
+        self.t_runtime = _Tile(tr("Proton / Wine"))
         self._tricks_btn = self.t_runtime.add_button(
-            "Windows libraries…", lambda: self._open_tricks(), "default",
-            "Install Visual C++, DirectX / D3DX, .NET and every other winetricks library into this game's prefix")
-        self.t_runtime.add_button("Prefix tools", self._prefix_menu, "ghost",
-                                  "winecfg, regedit, stop wineserver, back up or reset the prefix")
+            tr("Windows libraries…"), lambda: self._open_tricks(), "default",
+            tr("Install Visual C++, DirectX / D3DX, .NET and every other winetricks library into this game's prefix"))
+        self.t_runtime.add_button(tr("Prefix tools"), self._prefix_menu, "ghost",
+                                  tr("winecfg, regedit, stop wineserver, back up or reset the prefix"))
 
         self.t_dlls = _Tile("DLSS / DXVK")
-        self.t_dlls.add_button("DLL Manager", lambda: self._open_tool("DLL Manager"), "ghost")
+        self.t_dlls.add_button(tr("DLL Manager"), lambda: self._open_tool("DLL Manager"), "ghost")
 
-        self.t_ft = _Tile("Last frametime capture")
-        self.t_ft.add_button("Pick capture…", self._pick_capture, "ghost",
-                             "Use this MangoHud / FLM_CSV file for the game (the newest capture wins)")
-        self._ft_open = self.t_ft.add_button("Open in Frametime", self._open_frametime, "ghost")
+        self.t_ft = _Tile(tr("Last frametime capture"))
+        self.t_ft.add_button(tr("Pick capture…"), self._pick_capture, "ghost",
+                             tr("Use this MangoHud / FLM_CSV file for the game (the newest capture wins)"))
+        self._ft_open = self.t_ft.add_button(tr("Open in Frametime"), self._open_frametime, "ghost")
         self.t_ft.add_button(tr("Compare runs…"), self._compare_performance, "ghost",
                              tr("Compare repeated captures grouped by profile, scene and runtime"))
 
-        self.t_advisor = _Tile("Launch advisor")
+        self.t_advisor = _Tile(tr("Launch advisor"))
         self.t_advisor.set(tr("Read-only checks"), tr("Run the preflight, pacing and component-version checks without changing game settings."))
         self.t_advisor.add_button(tr("Preflight"), self._advice_preflight, "default")
         self.t_advisor.add_button(tr("Pacing…"), self._advice_pacing, "ghost")
@@ -614,29 +616,29 @@ class GameCardWidget(QWidget):
                                    tr("Correlate visible kernel errors with the latest recorded session (read-only)"))
         self.t_sessions.add_button(tr("Export diagnosis…"), self._export_diagnosis, "default",
                                    tr("Write a private diagnostic ZIP for this game; log and journal are opt-in"))
-        self.t_sessions.add_button("Recovery Center", lambda: self._open_tool("Recovery Center"), "ghost")
+        self.t_sessions.add_button(tr("Recovery Center"), lambda: self._open_tool("Recovery Center"), "ghost")
 
-        self.t_log = _Tile("Last log errors")
+        self.t_log = _Tile(tr("Last log errors"))
         self._fix_btn = self.t_log.add_button("", lambda: self._open_tricks(self._fixes()), "primary")
         self._fix_btn.hide()
-        self._log_open = self.t_log.add_button("Open in Logs", self._open_log, "ghost")
+        self._log_open = self.t_log.add_button(tr("Open in Logs"), self._open_log, "ghost")
 
         self.t_pdb = _Tile("ProtonDB")
         arow = QHBoxLayout()
         self._appid = QLineEdit()
-        self._appid.setPlaceholderText("Steam appid")
+        self._appid.setPlaceholderText(tr("Steam appid"))
         self._appid.setStyleSheet(_LINEEDIT_QSS)
         self._appid.setMaximumWidth(150)
-        self._appid.setToolTip("Games that are not on Steam: the Steam appid of the same game. It is found "
-                               "automatically when possible; type one to set it yourself, Enter fetches it.")
+        self._appid.setToolTip(tr("Games that are not on Steam: the Steam appid of the same game. It is found "
+                               "automatically when possible; type one to set it yourself, Enter fetches it."))
         self._appid.editingFinished.connect(self._save_appid)
         self._appid.returnPressed.connect(lambda: self._use_appid(self._appid.text().strip(), False))
         arow.addWidget(self._appid)
         arow.addStretch(1)
         self.t_pdb.body.addLayout(arow)
-        self._pdb_btn = self.t_pdb.add_button("Fetch", self._fetch_pdb, "default",
-                                              "Download the ProtonDB summary (network)")
-        self.t_pdb.add_button("Game hints", self._open_hints, "ghost")
+        self._pdb_btn = self.t_pdb.add_button(tr("Fetch"), self._fetch_pdb, "default",
+                                              tr("Download the ProtonDB summary (network)"))
+        self.t_pdb.add_button(tr("Game hints"), self._open_hints, "ghost")
 
         self._tiles = [self.t_profile, self.t_advisor, self.t_runtime, self.t_dlls, self.t_ft,
                        self.t_sessions, self.t_log, self.t_pdb]
@@ -701,8 +703,8 @@ class GameCardWidget(QWidget):
         self._folder_btn.setEnabled(bool(game.folders))
         self._tricks_btn.setEnabled(game.prefix is not None and winetricks is not None)
         self._tricks_btn.setToolTip(
-            "Install Visual C++, DirectX / D3DX, .NET and every other winetricks library into this "
-            "game's prefix" if game.prefix is not None else "This game has no Wine prefix")
+            tr("Install Visual C++, DirectX / D3DX, .NET and every other winetricks library into this "
+            "game's prefix") if game.prefix is not None else tr("This game has no Wine prefix"))
         self._fix_btn.hide()
         for t in self._tiles[1:]:
             t.set("…", "reading …", T["muted"])
@@ -790,8 +792,8 @@ class GameCardWidget(QWidget):
         dialog.setWindowTitle(tr('VRR / MFG / frame pacing advisor'))
         dialog.resize(760, 620)
         layout = QVBoxLayout(dialog)
-        note = QLabel('Optional measured values: leave fields empty if unknown. '
-                      'No changes are applied. Base FPS means measured real rendered frames, not output FPS.')
+        note = QLabel(tr('Optional measured values: leave fields empty if unknown. '
+                      'No changes are applied. Base FPS means measured real rendered frames, not output FPS.'))
         note.setWordWrap(True)
         layout.addWidget(note)
         form = QFormLayout()
@@ -799,7 +801,7 @@ class GameCardWidget(QWidget):
         for key, label in (('base_fps', tr('Measured base FPS')), ('refresh_hz', tr('Panel refresh (Hz)')),
                            ('vrr_min', tr('VRR min (Hz)')), ('vrr_max', tr('VRR max (Hz)'))):
             edit = QLineEdit(dialog)
-            edit.setPlaceholderText('Unknown')
+            edit.setPlaceholderText(tr('Unknown'))
             edits[key] = edit
             form.addRow(tr(label), edit)
         mode = QComboBox(dialog)
@@ -834,11 +836,11 @@ class GameCardWidget(QWidget):
                 lines += [tr('Hypothetical output: {fps:.1f} FPS (not a measurement)').format(fps=estimate)]
             view.setPlainText('\n'.join(lines))
         actions = QHBoxLayout()
-        run = QPushButton('Analyze', dialog)
+        run = QPushButton(tr('Analyze'), dialog)
         run.clicked.connect(calculate)
         actions.addWidget(run)
         actions.addStretch(1)
-        close = QPushButton('Close', dialog)
+        close = QPushButton(tr('Close'), dialog)
         close.clicked.connect(dialog.reject)
         actions.addWidget(close)
         layout.addLayout(actions)
@@ -905,7 +907,7 @@ class GameCardWidget(QWidget):
 
         self._prof_combo.blockSignals(True)
         self._prof_combo.clear()
-        self._prof_combo.addItem("— link a profile —", None)
+        self._prof_combo.addItem(tr("— link a profile —"), None)
         for n in sorted(profiles, key=str.lower):
             self._prof_combo.addItem(n, n)
         i = self._prof_combo.findData(prof) if prof else 0
@@ -915,12 +917,12 @@ class GameCardWidget(QWidget):
         tgt = ln.get("target") or default_target(self.game)
         can_write = tgt is not None and code != "missing"
         self._write_btn.setEnabled(can_write)
-        self._write_btn.setText("Write to game" if prof else "Write editor to game")
+        self._write_btn.setText(tr("Write to game") if prof else tr("Write editor to game"))
         self._write_btn.setToolTip(
-            ("Write into this game's launcher config. If the editor holds another profile "
-             "you choose: write the editor as it is, or load the linked profile first." if prof else
-             "Write the editor's current configuration into the launcher's config of this game.")
-            if can_write else "No launcher config to write to (custom folder or launcher not found).")
+            (tr("Write into this game's launcher config. If the editor holds another profile "
+             "you choose: write the editor as it is, or load the linked profile first.") if prof else
+             tr("Write the editor's current configuration into the launcher's config of this game."))
+            if can_write else tr("No launcher config to write to (custom folder or launcher not found)."))
         self._load_btn.setEnabled(bool(prof) and prof in profiles)
         self._unlink_btn.setEnabled(bool(prof))
         self._equalize()
@@ -982,11 +984,11 @@ class GameCardWidget(QWidget):
     def _render_ft(self, ft: dict):
         self._ft_open.setEnabled(bool(ft.get("path")))
         if ft.get("error"):
-            self.t_ft.set("unreadable", _esc(ft["error"]), T["danger"])
+            self.t_ft.set(tr("unreadable"), _esc(ft["error"]), T["danger"])
             return
         if not ft.get("path"):
-            self.t_ft.set("no capture", "No MangoHud log with this game's name in the MangoHud "
-                          "output folder. Log a run (MangoHud tab: output_folder + toggle key) or pick a file.",
+            self.t_ft.set(tr("no capture"), tr("No MangoHud log with this game's name in the MangoHud "
+                          "output folder. Log a run (MangoHud tab: output_folder + toggle key) or pick a file."),
                           T["muted"])
             return
         fmt = lambda v, f="{:.1f}": "—" if v is None else f.format(v)   # noqa: E731
@@ -1006,7 +1008,7 @@ class GameCardWidget(QWidget):
                 state, version = prefix.get(component, ('', ''))
                 record[key] = version if state == 'ok' else ''
             LINKS.add_perf(self.game.key, record)
-        self.t_ft.set(f"{fmt(ft.get('avg'))} FPS avg", _rows_html(rows) + src + self._perf_history_html())
+        self.t_ft.set(tr('{value_1} FPS avg').format(value_1=fmt(ft.get('avg'))), _rows_html(rows) + src + self._perf_history_html())
 
     def _perf_history_html(self) -> str:
         """Captures grouped by the configuration that was written when they were recorded."""
@@ -1029,12 +1031,12 @@ class GameCardWidget(QWidget):
 
     def _render_sessions(self, sessions: list):
         if isinstance(sessions, dict) and sessions.get('error'):
-            self.t_sessions.set('unavailable', _esc(sessions['error']), T['warn'])
+            self.t_sessions.set(tr('unavailable'), _esc(sessions['error']), T['warn'])
             return
         if not isinstance(sessions, list) or not sessions:
             self.t_sessions.set(tr('No recordings'),
-                'Use drstool --record PROFILE -- COMMAND (Steam launch options supported). '
-                'A game key is inferred for Steam or supplied with --game-key.', T['muted'])
+                tr('Use drstool --record PROFILE -- COMMAND (Steam launch options supported). '
+                'A game key is inferred for Steam or supplied with --game-key.'), T['muted'])
             return
         most = sessions[0]
         rows = [(tr('Last session'), _when(most.get('started_at') or 0), ''),
@@ -1284,12 +1286,12 @@ class GameCardWidget(QWidget):
         if p.get("error"):
             self.t_pdb.set("?", _esc(p["error"]), T["danger"])
         elif not appid:
-            self.t_pdb.set("no appid", "Press Fetch to find this game on Steam, or type its Steam appid.",
+            self.t_pdb.set(tr("no appid"), tr("Press Fetch to find this game on Steam, or type its Steam appid."),
                            T["muted"])
         elif p.get("norating"):
-            self.t_pdb.set("no rating", f"ProtonDB has no summary for appid {appid} yet.", T["muted"])
+            self.t_pdb.set(tr("no rating"), tr('ProtonDB has no summary for appid {value_1} yet.').format(value_1=appid), T["muted"])
         elif not pd or not pd.get("tier"):
-            self.t_pdb.set("not fetched", f"appid {appid}", T["muted"])
+            self.t_pdb.set(tr("not fetched"), tr('appid {value_1}').format(value_1=appid), T["muted"])
         else:
             tier = str(pd.get("tier"))
             rows = [("trending", str(pd.get("trendingTier") or "—"), _TIER_COLOR.get(str(pd.get("trendingTier")), "")),
@@ -1302,7 +1304,9 @@ class GameCardWidget(QWidget):
                              {"Supported": T["accent"], "Running": T["accent"], "Broken": T["danger"],
                               "Denied": T["danger"]}.get(ac.get("status"), T["warn"])))
             self.t_pdb.set(tier.capitalize(), _rows_html(rows) +
-                           f'<br><span style="color:{T["muted"]}">appid {_esc(appid)} · fetched {_ago(p.get("ts", 0))}</span>',
+                           tr('<br><span style="color:{value_1}">appid {value_2} · fetched {value_3}</span>').format(value_1=T['muted'],
+                              value_2=_esc(appid),
+                              value_3=_ago(p.get('ts', 0))),
                            _TIER_COLOR.get(tier, T["text"]))
 
     # ── actions ─────────────────────────────────────────────────────────────
@@ -1314,7 +1318,8 @@ class GameCardWidget(QWidget):
             return
         LINKS.assign(self.game.key, profile, name=self.game.name, launcher=self.game.launcher)
         if profile:
-            toast(f"Linked “{profile}” to {self.game.name} — Write to game puts it into the launcher", "ok")
+            toast(tr('Linked “{value_1}” to {value_2} — Write to game puts it into the launcher').format(value_1=profile,
+                     value_2=self.game.name), "ok")
 
     def _write(self):
         w = self._win()
@@ -1369,7 +1374,8 @@ class GameCardWidget(QWidget):
         proc.setProcessEnvironment(env)
         proc.finished.connect(proc.deleteLater)
         proc.start(plan.argv[0], plan.argv[1:])
-        toast(f"{self.game.name}: {' '.join(plan.argv[1:]) or action} started", "info")
+        toast(tr('{value_1}: {value_2} started').format(value_1=self.game.name,
+                 value_2=' '.join(plan.argv[1:]) or action), "info")
 
     def _prefix_backup(self):
         from PySide6.QtCore import QProcess
@@ -1379,11 +1385,11 @@ class GameCardWidget(QWidget):
         out = dest / f"{re.sub(r'[^A-Za-z0-9._-]+', '_', self.game.name)}-{time.strftime('%Y%m%d-%H%M%S')}.tar.gz"
         proc = QProcess(self)
         proc.finished.connect(lambda code, _s: toast(
-            f"Prefix backed up to {out}" if code == 0 else f"Prefix backup failed (tar exit {code})",
+            tr('Prefix backed up to {value_1}').format(value_1=out) if code == 0 else tr('Prefix backup failed (tar exit {value_1})').format(value_1=code),
             "ok" if code == 0 else "error", 8000))
         proc.finished.connect(proc.deleteLater)
         proc.start("tar", ["-czf", str(out), "-C", str(pfx.parent), pfx.name])
-        toast(f"Backing up {pfx} …", "info")
+        toast(tr('Backing up {value_1} …').format(value_1=pfx), "info")
 
     def _prefix_reset(self):
         from PySide6.QtWidgets import QMessageBox
@@ -1391,17 +1397,16 @@ class GameCardWidget(QWidget):
         aside = pfx.with_name(f"{pfx.name}.drstool-reset-{time.strftime('%Y%m%d-%H%M%S')}")
         if QMessageBox.question(
                 self, tr("Reset prefix"),
-                f"Move the prefix aside so the launcher creates a fresh one on the next start?\n\n"
-                f"{pfx}\n→ {aside.name}\n\nSaves inside the prefix stay in the moved folder; "
-                "rename it back to undo.", QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+                tr('Move the prefix aside so the launcher creates a fresh one on the next start?\n\n{value_1}\n→ {value_2}\n\nSaves inside the prefix stay in the moved folder; rename it back to undo.').format(value_1=pfx,
+                   value_2=aside.name), QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
             return
         self._prefix_run("kill")
         try:
             pfx.rename(aside)
         except OSError as ex:
-            toast(f"Reset failed: {ex}", "error")
+            toast(tr('Reset failed: {value_1}').format(value_1=ex), "error")
             return
-        toast(f"Prefix moved to {aside}", "ok", 8000)
+        toast(tr('Prefix moved to {value_1}').format(value_1=aside), "ok", 8000)
         self.reload()
 
     def _open_folder(self):
@@ -1418,7 +1423,7 @@ class GameCardWidget(QWidget):
         if self.game is None:
             return
         start = str(QSettings(APP_ID, APP_ID).value("frametime/last_dir", str(Path.home())))
-        p, _ = QFileDialog.getOpenFileName(self, f"Frametime capture of {self.game.name}", start,
+        p, _ = QFileDialog.getOpenFileName(self, tr('Frametime capture of {value_1}').format(value_1=self.game.name), start,
                                            "Logs (*.csv *.log *.txt);;All files (*)")
         if p:
             scene, accepted = QInputDialog.getText(self, tr('Benchmark scene'),
@@ -1503,15 +1508,15 @@ class GameCardWidget(QWidget):
                 self._start_pdb(appid, False)
             return
         if self._link_time("appid_miss") and time.time() - self._link_time("appid_miss") < _MISS_TTL:
-            self._set_over("not on Steam", "No Steam game matched this title (searched again after 30 days). "
-                           "Type its appid to set it yourself.", T["muted"])
+            self._set_over(tr("not on Steam"), tr("No Steam game matched this title (searched again after 30 days). "
+                           "Type its appid to set it yourself."), T["muted"])
             return
         self._find_appid()
 
     def _find_appid(self):
         """No appid known: search Steam by the game's name."""
         g = self.game
-        token = self._begin("looking up …", f"searching Steam for “{g.name}”")
+        token = self._begin(tr("looking up …"), tr('searching Steam for “{value_1}”').format(value_1=g.name))
         w = _AppidFindWorker(g.name, self)
         self._threads = [t for t in self._threads if t.isRunning()] + [w]
         w.done.connect(lambda items, err, t=token, k=g.key: self._on_found(t, k, items, err))
@@ -1522,7 +1527,7 @@ class GameCardWidget(QWidget):
         if not self._end(token) or self.game is None or self.game.key != key:
             return
         if err:
-            self._set_over("?", f"Steam search failed: {err}", T["danger"])
+            self._set_over("?", tr('Steam search failed: {value_1}').format(value_1=err), T["danger"])
             return
         best = pick_appid(list(items or []))
         if best is not None:                        # a clear winner: take it, the user can still change it
@@ -1533,16 +1538,15 @@ class GameCardWidget(QWidget):
             self._start_pdb(best["id"], False)
             return
         if items:
-            self._set_over("choose", f"{len(items)} Steam games look similar: type the right appid above, "
-                           "or pick it in Game hints.", T["warn"])
+            self._set_over(tr("choose"), tr('{value_1} Steam games look similar: type the right appid above, or pick it in Game hints.').format(value_1=len(items)), T["warn"])
             return
         LINKS.set_field(key, "appid_miss", str(time.time()))
-        self._set_over("not on Steam", "No Steam game matched this title. Type its appid to set it yourself.",
+        self._set_over(tr("not on Steam"), tr("No Steam game matched this title. Type its appid to set it yourself."),
                        T["muted"])
 
     def _start_pdb(self, appid: str, force: bool):
         key = self.game.key
-        token = self._begin("fetching …", f"appid {appid} · ProtonDB")
+        token = self._begin(tr("fetching …"), tr('appid {value_1} · ProtonDB').format(value_1=appid))
         th = _HintWorker(appid, force, self)
         self._threads = [t for t in self._threads if t.isRunning()] + [th]
         th.done.connect(lambda res, t=token, k=key, a=appid: self._on_pdb(t, k, a, res))
@@ -1603,7 +1607,7 @@ class LinkedGamesDialog(QDialog):
     def __init__(self, profile: str, profiles: dict, parent=None, only_outdated: bool = True):
         super().__init__(parent)
         self.chosen: List[tuple] = []          # [(game key, name, target)]
-        self.setWindowTitle(f"Games using “{profile}”")
+        self.setWindowTitle(tr('Games using “{value_1}”').format(value_1=profile))
         self.resize(720, 420)
         lay = QVBoxLayout(self)
         links = LINKS.all(fields=("profile", "name", "launcher", "target", "fp", "applied_at"), profile=profile)
@@ -1611,15 +1615,15 @@ class LinkedGamesDialog(QDialog):
         fp = profile_fp(profiles.get(profile))
         behind = [k for k in keys if links[k].get("fp") != fp]
         intro = QLabel(
-            f"<b>{len(keys)}</b> game(s) are linked to <b>{_esc(profile)}</b>; "
-            f"<b>{len(behind)}</b> of them still have an older version of it." if keys else
-            f"No game is linked to <b>{_esc(profile)}</b> yet — write it to a game from the Games tab "
-            "or a sync tab.")
+            tr('<b>{value_1}</b> game(s) are linked to <b>{value_2}</b>; <b>{value_3}</b> of them still have an older version of it.').format(value_1=len(keys),
+               value_2=_esc(profile),
+               value_3=len(behind)) if keys else
+            tr('No game is linked to <b>{value_1}</b> yet — write it to a game from the Games tab or a sync tab.').format(value_1=_esc(profile)))
         intro.setWordWrap(True)
         intro.setStyleSheet(f"color:{T['text2']};")
         lay.addWidget(intro)
         self._tree = QTreeWidget()
-        self._tree.setHeaderLabels(["Game", "Launcher", "Last written", "Status"])
+        self._tree.setHeaderLabels([tr("Game"), tr("Launcher"), tr("Last written"), tr("Status")])
         self._tree.setRootIsDecorated(False)
         self._tree.setStyleSheet(_pack2_table_ss())
         self._tree.header().setSectionResizeMode(0, QHeaderView.Stretch)
@@ -1640,15 +1644,15 @@ class LinkedGamesDialog(QDialog):
                 it.setText(3, "not written yet — use Write to game on its card once")
             self._tree.addTopLevelItem(it)
         btns = QHBoxLayout()
-        note = QLabel("The saved profile is loaded into the editor and written with a backup of each file. "
-                      "Steam must be closed for Steam games.")
+        note = QLabel(tr("The saved profile is loaded into the editor and written with a backup of each file. "
+                      "Steam must be closed for Steam games."))
         note.setWordWrap(True)
         note.setStyleSheet(f"color:{T['muted']}; font-size:11px;")
         btns.addWidget(note, 1)
-        self._ok = QPushButton("Update selected")
+        self._ok = QPushButton(tr("Update selected"))
         self._ok.setStyleSheet(btn_ss("primary"))
         self._ok.clicked.connect(self._accept)
-        cancel = QPushButton("Close")
+        cancel = QPushButton(tr("Close"))
         cancel.setStyleSheet(btn_ss("ghost"))
         cancel.clicked.connect(self.reject)
         btns.addWidget(cancel)
@@ -1668,7 +1672,8 @@ class LinkedGamesDialog(QDialog):
     def _sync(self):
         n = len(self._checked())
         self._ok.setEnabled(n > 0)
-        self._ok.setText(f"Update {n} game{'s' if n != 1 else ''}" if n else "Update selected")
+        self._ok.setText(tr('Update {value_1} game{value_2}').format(value_1=n,
+                            value_2='s' if n != 1 else '') if n else tr("Update selected"))
 
     def _accept(self):
         self.chosen = self._checked()

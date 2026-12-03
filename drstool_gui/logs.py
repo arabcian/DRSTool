@@ -157,11 +157,11 @@ class LogViewerWidget(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(4, 8, 4, 4)
         lay.setSpacing(8)
-        lay.addWidget(_title_label("Log viewer"))
+        lay.addWidget(_title_label(tr("Log viewer")))
         lay.addWidget(_desc_label(
-            "Opens a Proton log (PROTON_LOG=1 → ~/steam-<appid>.log), DXVK / vkd3d-proton logs, or any text log. "
+            tr("Opens a Proton log (PROTON_LOG=1 → ~/steam-<appid>.log), DXVK / vkd3d-proton logs, or any text log. "
             "Filters by severity, follows a running game, and recognises common failure signatures "
-            "(NVAPI, ntsync, device lost, OOM, esync limits …)."))
+            "(NVAPI, ntsync, device lost, OOM, esync limits …).")))
         row = QHBoxLayout()
         self._combo = QComboBox()
         self._combo.setStyleSheet(_COMBO_QSS)
@@ -184,7 +184,7 @@ class LogViewerWidget(QWidget):
             self._chk[key] = c
             row.addWidget(c)
         self._find = QLineEdit()
-        self._find.setPlaceholderText("search…")
+        self._find.setPlaceholderText(tr("search…"))
         self._find.setClearButtonEnabled(True)
         self._find.setStyleSheet(_LINEEDIT_QSS)
         # debounce: each keystroke used to re-render up to MAX_SHOW lines + the highlighter
@@ -194,13 +194,13 @@ class LogViewerWidget(QWidget):
         self._find_timer.timeout.connect(self._render)
         self._find.textChanged.connect(lambda _t: self._find_timer.start())
         row.addWidget(self._find, 1)
-        self._follow = QCheckBox("follow")
+        self._follow = QCheckBox(tr("follow"))
         self._follow.setStyleSheet(f"color:{T['text2']};")
         self._follow.toggled.connect(lambda on: self._timer.start() if on else self._timer.stop())
         row.addWidget(self._follow)
         lay.addLayout(row)
         self._rules = QTableWidget(0, 4)
-        self._rules.setHorizontalHeaderLabels(["Detected", "×", "Hint", ""])
+        self._rules.setHorizontalHeaderLabels([tr("Detected"), "×", tr("Hint"), ""])
         self._rules.verticalHeader().setVisible(False)
         self._rules.setEditTriggers(QTableWidget.NoEditTriggers)
         self._rules.setSelectionMode(QTableWidget.NoSelection)
@@ -251,7 +251,7 @@ class LogViewerWidget(QWidget):
         cur = self._combo.currentData()
         self._combo.blockSignals(True)
         self._combo.clear()
-        self._combo.addItem("Select a log…", None)
+        self._combo.addItem(tr("Select a log…"), None)
         for p, mt in sorted(found.items(), key=lambda kv: -kv[1])[:60]:
             self._combo.addItem(f"{p.name}   {datetime.fromtimestamp(mt):%m-%d %H:%M}   "
                                 f"{p.stat().st_size / 1048576:.1f} MB   {p.parent}", p)
@@ -299,8 +299,7 @@ class LogViewerWidget(QWidget):
         # Proton's logging defaults and leave the log nearly empty.
         for k, v in (*LOG_ENV_ON.items(), ("PROTON_LOG_DIR", str(d)), ("DXVK_LOG_PATH", str(d))):
             w.set_env_var(k, v)
-        self._status.setText(f"Verbose logging profile set (Log on; PROTON_LOG_DIR, DXVK_LOG_PATH → {d}). "
-                             "Run the game, then Rescan.")
+        self._status.setText(tr('Verbose logging profile set (Log on; PROTON_LOG_DIR, DXVK_LOG_PATH → {value_1}). Run the game, then Rescan.').format(value_1=d))
 
     # -- reading ----------------------------------------------------------
     @staticmethod
@@ -348,7 +347,7 @@ class LogViewerWidget(QWidget):
         self._path = path
         self._gen += 1
         self._loading = True
-        self._status.setText(f"Loading {path.name}…")
+        self._status.setText(tr('Loading {value_1}…').format(value_1=path.name))
         th = _LogLoadThread(self._gen, path, self.MAX_READ)
         self._loaders.append(TASKS.retain(th))
         th.done.connect(self._on_loaded)
@@ -442,10 +441,12 @@ class LogViewerWidget(QWidget):
             self._rules.setItem(r, 1, QTableWidgetItem(str(hits)))
             self._rules.setItem(r, 2, QTableWidgetItem(tr(hint)))
             if fixes and hasattr(w, "set_env_var"):
-                b = _tool_btn("Apply: " + ", ".join(f"{k}={v}" for k, v in fixes))
+                b = _tool_btn(tr("Apply: ") + ", ".join(f"{k}={v}" for k, v in fixes))
                 b.clicked.connect(lambda _c=False, fx=fixes: [w.set_env_var(k, v) for k, v in fx])
                 self._rules.setCellWidget(r, 3, b)
         self._rules.resizeRowsToContents()
         n_err = self._levels.count("err")
-        self._status.setText(f"{self._path.name if self._path else ''}: {len(self._lines)} lines, {n_err} error line(s)"
-                             + (f" — showing the last {self.MAX_SHOW}" if trimmed else ""))
+        self._status.setText(tr('{value_1}: {value_2} lines, {value_3} error line(s)').format(value_1=self._path.name if self._path else '',
+                                value_2=len(self._lines),
+                                value_3=n_err)
+                             + (tr(' — showing the last {value_1}').format(value_1=self.MAX_SHOW) if trimmed else ""))

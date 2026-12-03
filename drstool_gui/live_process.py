@@ -175,19 +175,19 @@ class LiveProcessWidget(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(4, 8, 4, 4)
         lay.setSpacing(8)
-        lay.addWidget(_title_label("Live process check"))
+        lay.addWidget(_title_label(tr("Live process check")))
         lay.addWidget(_desc_label(
-            "Select the running game and compare what DRSTool is configured to set with the environment "
+            tr("Select the running game and compare what DRSTool is configured to set with the environment "
             "the process really received, plus which DXVK / vkd3d-proton / dxvk-nvapi / NGX DLLs and Vulkan "
-            "layers are actually mapped into it. Answers “did the launcher swallow my variables?”."))
+            "layers are actually mapped into it. Answers “did the launcher swallow my variables?”.")))
         row = QHBoxLayout()
-        self._only = QCheckBox("only Wine / Proton processes")
+        self._only = QCheckBox(tr("only Wine / Proton processes"))
         self._only.setChecked(True)
         self._only.setStyleSheet(f"color:{T['text2']};")
         self._only.toggled.connect(lambda _c: self.rescan())
         row.addWidget(self._only)
         row.addStretch(1)
-        rb = _tool_btn("Refresh")
+        rb = _tool_btn(tr("Refresh"))
         rb.clicked.connect(self.rescan)
         row.addWidget(rb)
         lay.addLayout(row)
@@ -205,7 +205,7 @@ class LiveProcessWidget(QWidget):
         for col, width in enumerate((185, 200, 160, 160)):
             self._env.setColumnWidth(col, width)
         self._mod = QTableWidget(0, 3)
-        self._mod.setHorizontalHeaderLabels(["Component", "File", "Origin"])
+        self._mod.setHorizontalHeaderLabels([tr("Component"), tr("File"), tr("Origin")])
         for t, stretch in ((self._env, 1), (self._mod, 1)):
             t.verticalHeader().setVisible(False)
             t.setEditTriggers(QTableWidget.NoEditTriggers)
@@ -234,7 +234,7 @@ class LiveProcessWidget(QWidget):
         else:
             self._env.setRowCount(0)
             self._mod.setRowCount(0)
-            self._sum.setText("No matching process running.")
+            self._sum.setText(tr("No matching process running."))
 
     def inspect(self):
         it = self._plist.currentItem()
@@ -275,8 +275,8 @@ class LiveProcessWidget(QWidget):
         m = self._mod
         m.setRowCount(0)
         if read_error:
-            self._sum.setText(f"⚠ pid {pid}: /proc unavailable ({read_error}). "
-                              "Configured values are unverifiable, not necessarily missing.")
+            self._sum.setText(tr('⚠ pid {value_1}: /proc unavailable ({value_2}). Configured values are unverifiable, not necessarily missing.').format(value_1=pid,
+                                 value_2=read_error))
             return
         found = {}
         for path in mods:
@@ -307,7 +307,7 @@ class LiveProcessWidget(QWidget):
                              + (f" — not mentioned: {', '.join(missing[:6])}" if missing else "") + ".")
         if _on(exp, "MANGOHUD") and "MangoHud" not in found:
             notes.append("⚠ MANGOHUD is set but libMangoHud is not loaded.")
-        self._sum.setText(f"pid {pid}: {ok} variable(s) match, {bad} absent/overridden. "
-                          f"{len(found)} component group(s) loaded. "
-                          "Profile → launcher → process is inferred from configured values and /proc; "
-                          "the exact stage that changed a variable cannot be proven. " + " ".join(notes))
+        self._sum.setText(tr('pid {value_1}: {value_2} variable(s) match, {value_3} absent/overridden. {value_4} component group(s) loaded. Profile → launcher → process is inferred from configured values and /proc; the exact stage that changed a variable cannot be proven. ').format(value_1=pid,
+                             value_2=ok,
+                             value_3=bad,
+                             value_4=len(found)) + " ".join(notes))

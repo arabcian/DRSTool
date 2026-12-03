@@ -117,22 +117,22 @@ class CrashTriageWidget(QWidget):
         self.collect = kernel_events.collect_any
         lay = QVBoxLayout(self)
         self._files = _text()
-        self._files.setText("1. Add the game / Proton log of a crashed run (a saved “sudo dmesg > dmesg.txt” "
+        self._files.setText(tr("1. Add the game / Proton log of a crashed run (a saved “sudo dmesg > dmesg.txt” "
                             "can be added too).\n2. Optional: add the log of a run that did not crash, to see "
-                            "what differed.\n3. Send the suspects to the search.")
+                            "what differed.\n3. Send the suspects to the search."))
         lay.addWidget(self._files)
-        self._journal = QCheckBox("Read the kernel log around the run's time (journal, then dmesg)")
+        self._journal = QCheckBox(tr("Read the kernel log around the run's time (journal, then dmesg)"))
         self._journal.setChecked(True)
         lay.addWidget(self._journal)
         self._view = _mono(QPlainTextEdit())
         self._view.setReadOnly(True)
         lay.addWidget(self._view, 1)
         row = FlowLayout()                  # wraps on narrow windows / longer translations
-        add = QPushButton("Crashed run log(s)…")
+        add = QPushButton(tr("Crashed run log(s)…"))
         add.setStyleSheet(btn_ss("primary"))
-        clean = QPushButton("Clean run log…")
-        self._export = QPushButton("Export Markdown…")
-        self._send = QPushButton("Search, suspects first →")
+        clean = QPushButton(tr("Clean run log…"))
+        self._export = QPushButton(tr("Export Markdown…"))
+        self._send = QPushButton(tr("Search, suspects first →"))
         add.clicked.connect(self._pick)
         clean.clicked.connect(self._pick_clean)
         self._export.clicked.connect(self._save)
@@ -229,13 +229,13 @@ class CrashSearchWidget(QWidget):
         lay = QVBoxLayout(self)
         self._intro = _text()
         lay.addWidget(self._intro)
-        self._keep_drs = QCheckBox("Keep DRS settings on (test only env vars, VKD3D_CONFIG flags and gamescope)")
+        self._keep_drs = QCheckBox(tr("Keep DRS settings on (test only env vars, VKD3D_CONFIG flags and gamescope)"))
         self._keep_drs.setChecked(True)
         lay.addWidget(self._keep_drs)
-        self._repeat = QCheckBox("Repeat each deterministic test twice (intermittent crashes)")
+        self._repeat = QCheckBox(tr("Repeat each deterministic test twice (intermittent crashes)"))
         lay.addWidget(self._repeat)
-        self._adaptive = QCheckBox("Adaptive search: weighs play time and the Xid, tolerates intermittent "
-                                   "crashes and a wrong answer")
+        self._adaptive = QCheckBox(tr("Adaptive search: weighs play time and the Xid, tolerates intermittent "
+                                   "crashes and a wrong answer"))
         lay.addWidget(self._adaptive)
         self._bayes_options = QWidget()
         opts = QHBoxLayout(self._bayes_options)
@@ -269,20 +269,20 @@ class CrashSearchWidget(QWidget):
         lay.addWidget(self._evidence)
         lay.addStretch(1)
         row = QHBoxLayout()
-        self._start = QPushButton("Start with the editor's configuration")
+        self._start = QPushButton(tr("Start with the editor's configuration"))
         self._start.setStyleSheet(btn_ss("primary"))
-        self._resume = QPushButton("Continue the saved search")
+        self._resume = QPushButton(tr("Continue the saved search"))
         self._resume.setStyleSheet(btn_ss("primary"))
-        self._ok = QPushButton("✓ Works")
-        self._bad = QPushButton("✗ Still crashes")
+        self._ok = QPushButton(tr("✓ Works"))
+        self._bad = QPushButton(tr("✗ Still crashes"))
         self._bad.setStyleSheet(btn_ss("danger"))
-        self._retest = QPushButton("Inconclusive / Retest")
+        self._retest = QPushButton(tr("Inconclusive / Retest"))
         self._retest.clicked.connect(self._retest_current_step)
-        self._undo = QPushButton("Undo")
-        self._kernel = QPushButton("Check kernel log")
-        self._restart = QPushButton("Start over")
-        self._finish_btn = QPushButton("Keep result")
-        self._stop = QPushButton("Stop and restore")
+        self._undo = QPushButton(tr("Undo"))
+        self._kernel = QPushButton(tr("Check kernel log"))
+        self._restart = QPushButton(tr("Start over"))
+        self._finish_btn = QPushButton(tr("Keep result"))
+        self._stop = QPushButton(tr("Stop and restore"))
         self._start.clicked.connect(self.start)
         self._resume.clicked.connect(self.resume)
         self._ok.clicked.connect(self._answer_works)
@@ -698,8 +698,8 @@ class CrashLabWidget(QTabWidget):
         self.setStyleSheet(ExtraToolsWidget._TAB_SS)
         self.triage = CrashTriageWidget()
         self.search = CrashSearchWidget(win)
-        self.addTab(self.triage, TRIAGE)
-        self.addTab(self.search, SEARCH)
+        self.tabBar().setTabData(self.addTab(self.triage, tr(TRIAGE)), TRIAGE)
+        self.tabBar().setTabData(self.addTab(self.search, tr(SEARCH)), SEARCH)
         self.triage.send_to_search.connect(self._hand_over)
 
     def _hand_over(self, suspects, seconds, xid=None):
@@ -708,7 +708,7 @@ class CrashLabWidget(QTabWidget):
 
     def show_tab(self, title: str) -> bool:
         for i in range(self.count()):
-            if self.tabText(i) == title:
+            if self.tabBar().tabData(i) == title:
                 self.setCurrentIndex(i)
                 return True
         return False
