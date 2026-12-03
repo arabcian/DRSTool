@@ -3,7 +3,7 @@
 import logging
 import re
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional
+from typing import Callable, Dict, List, Optional
 
 from .catalog_data import ALL_SETTINGS, vkd3d_config_tokens
 from .lookup import (
@@ -47,13 +47,13 @@ def _driver_tuple(v: str):
 
 def lint_config(env: Dict[str, str], drs: Dict[str, str], arch_code: str,
                 gs_on: bool, gs_flags: Dict[str, str], mangohud: bool,
-                si: Optional[SysInfo] = None) -> List[LintIssue]:
+                si: Optional[SysInfo] = None, *, tr: Callable[[str], str] = str) -> List[LintIssue]:
     """Pure function: configuration in, list of issues out (unit-testable)."""
     si = si or SysInfo()
     out: List[LintIssue] = []
 
     def add(sev, code, msg, involved=(), fixes=(), label="Fix"):
-        out.append(LintIssue(sev, code, msg, list(involved), list(fixes), label))
+        out.append(LintIssue(sev, code, tr(msg), list(involved), list(fixes), tr(label)))
 
     def unset(*names):
         return [("env_unset", n) for n in names]
@@ -70,10 +70,7 @@ def lint_config(env: Dict[str, str], drs: Dict[str, str], arch_code: str,
     if _on(env, "PROTON_NVIDIA_LIBS") and _on(env, "PROTON_USE_WOW64"):
         sev = "info" if _on(env, "PROTON_NVIDIA_LIBS_NO_32BIT") else "error"
         add(sev, "nvlibs-wow64",
-            "PROTON_NVIDIA_LIBS is incompatible with PROTON_USE_WOW64 (the 32-bit nvidia-libs "
-            "shims have no place to load in a WoW64 process)."
-            + (" PROTON_NVIDIA_LIBS_NO_32BIT is set, so only the 64-bit shims load — likely OK."
-               if sev == "info" else ""),
+            tr('PROTON_NVIDIA_LIBS is incompatible with PROTON_USE_WOW64 (the 32-bit nvidia-libs shims have no place to load in a WoW64 process).') + (tr(' PROTON_NVIDIA_LIBS_NO_32BIT is set, so only the 64-bit shims load — likely OK.') if sev == "info" else ""),
             ["PROTON_NVIDIA_LIBS", "PROTON_USE_WOW64"],
             unset("PROTON_USE_WOW64") if sev == "error" else [], "Unset WOW64")
         if sev == "error":
@@ -98,9 +95,7 @@ def lint_config(env: Dict[str, str], drs: Dict[str, str], arch_code: str,
     drv = _driver_tuple(si.nv_driver)
     if _on(env, "ENABLE_HDR_WSI") and drv and drv[0] >= 595 and not amd_target:
         add("warn", "hdr-wsi-595",
-            f"ENABLE_HDR_WSI is only needed on NVIDIA drivers older than 595; this system runs "
-            f"{si.nv_driver}, which has native HDR WSI — the extra layer is redundant and can "
-            f"misbehave.", ["ENABLE_HDR_WSI"], unset("ENABLE_HDR_WSI"), "Unset")
+            tr('ENABLE_HDR_WSI is only needed on NVIDIA drivers older than 595; this system runs {driver}, which has native HDR WSI — the extra layer is redundant and can misbehave.').format(driver=si.nv_driver), ["ENABLE_HDR_WSI"], unset("ENABLE_HDR_WSI"), "Unset")
     if _on(env, "ENABLE_HDR_WSI") and drv and drv[0] < 595 and not (
             _on(env, "DXVK_HDR") or _on(env, "PROTON_ENABLE_HDR")):
         add("info", "hdr-wsi-orphan",
@@ -163,8 +158,7 @@ def lint_config(env: Dict[str, str], drs: Dict[str, str], arch_code: str,
                        "PROTON_VKD3D_LOWLATENCY") if _on(env, n)]
     if len(lat) >= 2:
         add("warn", "latency-stack",
-            "Several latency-reduction paths are active at once (" + ", ".join(lat) +
-            "); they all drive VK_NV_low_latency2 and can fight each other. Keep one.", lat)
+            tr('Several latency-reduction paths are active at once ({paths}); they all drive VK_NV_low_latency2 and can fight each other. Keep one.').format(paths=', '.join(lat)), lat)
     # 10. Sync primitives
     if _on(env, "PROTON_USE_NTSYNC") and _on(env, "PROTON_NO_NTSYNC"):
         add("error", "ntsync-both", "PROTON_USE_NTSYNC and PROTON_NO_NTSYNC are both set.",
@@ -186,9 +180,7 @@ def lint_config(env: Dict[str, str], drs: Dict[str, str], arch_code: str,
     if "--framerate-limit" in gs_flags:
         limiters["gamescope --framerate-limit"] = gs_flags["--framerate-limit"]
     if len(limiters) >= 2:
-        add("info", "multi-limiter", "More than one frame limiter is active ("
-            + ", ".join(f"{k}={v}" for k, v in limiters.items()) +
-            "); the lowest wins and pacing can get uneven.", list(limiters))
+        add("info", "multi-limiter", tr('More than one frame limiter is active ({limiters}); the lowest wins and pacing can get uneven.').format(limiters=", ".join(f"{key}={value}" for key, value in limiters.items())), list(limiters))
     # 13. Async shader patch
     if _on(env, "DXVK_ASYNC") or _on(env, "PROTON_DXVK_LLASYNC"):
         add("info", "async-gpl",
@@ -235,7 +227,7 @@ def lint_config(env: Dict[str, str], drs: Dict[str, str], arch_code: str,
         add("info", "no-nvidia", "No NVIDIA driver was detected on this machine; NVIDIA-specific "
             "settings only matter if this configuration is for another PC.", [])
     # 19. DRS settings vs. the real GPU generation / mode dependencies
-    out += lint_drs_rules(env, drs, arch_code, si)
+    out += lint_drs_rules(env, drs, arch_code, si, tr=tr)
     order = {"error": 0, "warn": 1, "info": 2}
     out.sort(key=lambda i: order.get(i.sev, 3))
     return out
@@ -246,7 +238,7 @@ def lint_config(env: Dict[str, str], drs: Dict[str, str], arch_code: str,
 # ----------------------------------------------------------------------------
 
 def lint_drs_rules(env: Dict[str, str], drs: Dict[str, str], arch_code: str,
-                   si: "SysInfo") -> List["LintIssue"]:
+                   si: "SysInfo", *, tr: Callable[[str], str] = str) -> List["LintIssue"]:
     out: List[LintIssue] = []
     norm = {canonical_drs_key(k): _parse_int_any(v) for k, v in drs.items()}
 
@@ -254,7 +246,7 @@ def lint_drs_rules(env: Dict[str, str], drs: Dict[str, str], arch_code: str,
         return norm.get(sid)
 
     def add(sev, code, msg, involved=(), fixes=(), label="Fix"):
-        out.append(LintIssue(sev, code, msg, list(involved), list(fixes), label))
+        out.append(LintIssue(sev, code, tr(msg), list(involved), list(fixes), tr(label)))
 
     real = detect_real_arch(si)
     real_a = arch_by_code(real)
@@ -263,20 +255,15 @@ def lint_drs_rules(env: Dict[str, str], drs: Dict[str, str], arch_code: str,
         sa = arch_by_code(arch_code)
         if arch_code == real:
             add("info", "arch-redundant",
-                f"DXVK_NVAPI_GPU_ARCH={arch_code} is the generation this card already is "
-                f"({real_a.arch}) — the spoof changes nothing.",
+                tr('DXVK_NVAPI_GPU_ARCH={arch_code} is the generation this card already is ({real_arch}) — the spoof changes nothing.').format(arch_code=arch_code, real_arch=real_a.arch),
                 ["DXVK_NVAPI_GPU_ARCH"], [("arch_unset",)], "Clear arch")
         elif arch_rank(arch_code) > arch_rank(real):
             add("warn", "arch-newer",
-                f"DXVK_NVAPI_GPU_ARCH reports {sa.arch if sa else arch_code} but the card is "
-                f"{real_a.arch}: games may enable features this hardware cannot run "
-                "(frame generation, newer DLSS paths) and crash or render black.",
+                tr('DXVK_NVAPI_GPU_ARCH reports {reported_arch} but the card is {real_arch}: games may enable features this hardware cannot run (frame generation, newer DLSS paths) and crash or render black.').format(reported_arch=sa.arch if sa else arch_code, real_arch=real_a.arch),
                 ["DXVK_NVAPI_GPU_ARCH"], [("arch_unset",)], "Clear arch")
         else:
             add("info", "arch-older",
-                f"DXVK_NVAPI_GPU_ARCH reports an older generation ({sa.arch if sa else arch_code}) "
-                f"than the real {real_a.arch}; games may hide DLSS / Frame Generation / Reflex. "
-                "Meant only as a compatibility workaround.", ["DXVK_NVAPI_GPU_ARCH"])
+                tr('DXVK_NVAPI_GPU_ARCH reports an older generation ({reported_arch}) than the real {real_arch}; games may hide DLSS / Frame Generation / Reflex. Meant only as a compatibility workaround.').format(reported_arch=sa.arch if sa else arch_code, real_arch=real_a.arch), ["DXVK_NVAPI_GPU_ARCH"])
     # Feature vs. hardware generation
     gen = arch_rank(real) if real else -1
     dlss_ids = {s.id for s in ALL_SETTINGS if s.cat == "DLSS / NGX"}
@@ -284,16 +271,13 @@ def lint_drs_rules(env: Dict[str, str], drs: Dict[str, str], arch_code: str,
     mfg = val("0x104D6667") or 0
     fg = bool(val("0x10E41E03")) or bool(val("0x10E41DF1")) or bool(val("0x10308298")) or mfg
     if real and used_dlss and gen < arch_rank("TU100"):
-        add("warn", "dlss-gen", f"DLSS settings are set, but DLSS needs an RTX GPU — this card is "
-            f"{real_a.name} ({real_a.arch}).", used_dlss,
+        add("warn", "dlss-gen", tr('DLSS settings are set, but DLSS needs an RTX GPU — this card is {gpu} ({real_arch}).').format(gpu=real_a.name, real_arch=real_a.arch), used_dlss,
             [("drs_unset", k) for k in used_dlss], "Remove DLSS settings")
     elif real and mfg >= 0x2 and gen < arch_rank("GB200"):
-        add("warn", "mfg-gen", "DLSS-G Multi-Frame 3x or more needs an RTX 50 (Blackwell) GPU; "
-            f"{real_a.arch} cards generate at most one frame (2x).", ["0x104D6667"],
+        add("warn", "mfg-gen", tr('DLSS-G Multi-Frame 3x or more needs an RTX 50 (Blackwell) GPU; {real_arch} cards generate at most one frame (2x).').format(real_arch=real_a.arch), ["0x104D6667"],
             [("drs_set", "0x104D6667", "0x1")], "Use 2x")
     elif real and fg and gen < arch_rank("AD100"):
-        add("warn", "fg-gen", "DLSS Frame Generation needs an RTX 40 or newer GPU; "
-            f"this card is {real_a.arch}.", ["0x10E41E03", "0x10E41DF1", "0x104D6667"])
+        add("warn", "fg-gen", tr('DLSS Frame Generation needs an RTX 40 or newer GPU; this card is {real_arch}.').format(real_arch=real_a.arch), ["0x10E41E03", "0x10E41DF1", "0x104D6667"])
     # Settings that only matter in a particular mode
     sr_mode = val("0x10AFB768")
     if val("0x10E41DF5") and sr_mode is not None and sr_mode != 0x6:
@@ -315,6 +299,5 @@ def lint_drs_rules(env: Dict[str, str], drs: Dict[str, str], arch_code: str,
             "Drop Smooth Motion")
     unknown = [k for k in drs if drs_lookup(k) is None]
     if unknown:
-        add("info", "drs-unknown", f"{len(unknown)} DRS ID(s) are not in the catalog and are passed "
-            "through unchanged: " + ", ".join(unknown[:6]), unknown)
+        add("info", "drs-unknown", tr('{count} DRS ID(s) are not in the catalog and are passed through unchanged: {ids}').format(count=len(unknown), ids=", ".join(unknown[:6])), unknown)
     return out

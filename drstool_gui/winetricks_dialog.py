@@ -20,6 +20,9 @@ from PySide6.QtWidgets import (
     QPlainTextEdit, QPushButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
 )
 
+from drstool_core.i18n import translate
+
+from .i18n import current_language, tr
 from .base import winetricks
 from .theme import btn_ss, T
 from .tool_ui import _tool_btn
@@ -164,7 +167,7 @@ class WinetricksDialog(QDialog):
         self._view.addItem(f"★ Recommended for games ({n_rec})", _V_REC)
         self._view.addItem(f"All libraries ({len(self._entries)})", _V_ALL)
         for c in winetricks.categories():
-            self._view.addItem("   " + c["title"], c["id"])
+            self._view.addItem("   " + tr(c["title"]), c["id"])
         self._view.addItem("✓ Installed in this prefix", _V_INST)
         self._view.addItem("☑ Selected", _V_SEL)
         # a suggestion that is not on the recommended list must still be visible
@@ -238,6 +241,7 @@ class WinetricksDialog(QDialog):
     def _visible(self) -> List[dict]:
         mode = self._view.currentData()
         q = self._search.text().strip().casefold()
+        language = current_language() if q else "en"
         out = []
         for e in self._entries:
             v = e["verb"]
@@ -249,9 +253,13 @@ class WinetricksDialog(QDialog):
                 continue
             if mode not in (_V_REC, _V_ALL, _V_INST, _V_SEL) and e.get("cat") != mode:
                 continue
-            if q and q not in v.casefold() and q not in e.get("desc", "").casefold() \
-                    and q not in e.get("pop", "").casefold():
-                continue
+            if q:
+                desc, recommendation = e.get("desc", ""), e.get("pop", "")
+                terms = (v, desc, recommendation)
+                if language == "tr":
+                    terms += (translate(desc, language), translate(recommendation, language))
+                if not any(q in text.casefold() for text in terms):
+                    continue
             out.append(e)
         return out
 
@@ -276,10 +284,10 @@ class WinetricksDialog(QDialog):
                     self._tree.addTopLevelItem(g)
                     groups[cid] = g
                 parent = groups[cid]
-            it = QTreeWidgetItem([e["verb"], e.get("pop") or e.get("desc", ""), ""])
+            it = QTreeWidgetItem([e["verb"], tr(e.get("pop") or e.get("desc", "")), ""])
             it.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable | Qt.ItemIsUserCheckable)
             it.setCheckState(_VERB, Qt.Checked if e["verb"] in self._checked else Qt.Unchecked)
-            tip = e.get("desc", "")
+            tip = tr(e.get("desc", ""))
             if e.get("pop"):
                 tip += f"\n\nCommon: {e['pop']}"
             if e.get("warn"):

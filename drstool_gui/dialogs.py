@@ -260,10 +260,10 @@ class PlanDialog(QDialog):
         try:
             p = state_payload(res)
             issues = lint_config(p["env"], p["drs"], p["arch"], p["gs_on"], p["gs_flags"],
-                                 p["mangohud"], SYSHUB.info)
+                                 p["mangohud"], SYSHUB.info, tr=tr)
             q = state_payload(self._cur)
             before = lint_config(q["env"], q["drs"], q["arch"], q["gs_on"], q["gs_flags"],
-                                 q["mangohud"], SYSHUB.info)
+                                 q["mangohud"], SYSHUB.info, tr=tr)
         except Exception:
             _log.debug("ignored error", exc_info=True)
             issues, before = [], []
@@ -622,7 +622,7 @@ class ShareImportDialog(QDialog):
                                    + ", ".join(sorted(sh.flagged)) + " — only if you trust the sender")
         self._flag_box.setVisible(bool(sh.flagged))
         try:
-            issues = lint_profile(self._profile(), SYSHUB.info)
+            issues = lint_profile(self._profile(), SYSHUB.info, tr=tr)
         except Exception as ex:                       # lint must never block an import
             self._lint.setText(f'<span style="color:{T["muted"]}">lint unavailable: {_html_esc(str(ex))}</span>')
             return
@@ -631,7 +631,7 @@ class ShareImportDialog(QDialog):
             return
         col = {"error": T["danger"], "warn": T["warn"]}
         self._lint.setText("<br>".join(
-            f'<span style="color:{col.get(i.sev, T["muted"])}">{i.sev.upper()}</span>&nbsp;'
+            f'<span style="color:{col.get(i.sev, T["muted"])}">{tr(i.sev).upper()}</span>&nbsp;'
             f'{_html_esc(i.msg)}' for i in issues[:8]) + (f"<br>… {len(issues) - 8} more" if len(issues) > 8 else ""))
 
     def _accept(self, load: bool):

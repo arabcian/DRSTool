@@ -10,6 +10,7 @@ than earlier crashes took).
 import json
 import math
 import time
+from functools import partial
 from pathlib import Path
 
 from PySide6.QtCore import QSettings, Qt, QThread, Signal
@@ -54,16 +55,19 @@ def _iter_log_lines(paths):
                 yield from line.splitlines()
 
 
-def analyse(paths, clean_paths=(), use_journal=True, collect=kernel_events.collect_any):
+def analyse(paths, clean_paths=(), use_journal=True, collect=None):
     """-> (result, clean result or None, note about the kernel log)."""
-    note = ("Kernel log: the game log has no timestamps to place the run in time."
-            if use_journal else "Kernel log: not read.")
+    if collect is None:
+        collect = partial(kernel_events.collect_any, tr=tr)
+    note = (tr("Kernel log: the game log has no timestamps to place the run in time.")
+            if use_journal else tr("Kernel log: not read."))
 
     def kernel_lines(start, end):
         nonlocal note
         k = collect(start, end)
         events = k.get("events", [])
-        note = f"Kernel log: {k.get('status')} — {len(events)} relevant event(s). {k.get('reason', '')}".strip()
+        note = tr("Kernel log: {status} — {count} relevant event(s). {reason}").format(
+            status=tr(str(k.get("status"))), count=len(events), reason=k.get("reason", "")).strip()
         return (e["message"] for e in events)
 
     result = triage(_iter_log_lines(paths), collect_kernel=kernel_lines if use_journal else None)
@@ -173,7 +177,7 @@ class CrashTriageWidget(QWidget):
         self._files.setText(tr("Crashed:") + " " + ", ".join(Path(p).name for p in self._paths)
                             + ("\n" + tr("Clean:") + " " + ", ".join(Path(p).name for p in self._clean)
                                if self._clean else ""))
-        self._view.setPlainText(format_report(result, clean=clean_result) + "\n\n" + note)
+        self._view.setPlainText(format_report(result, clean=clean_result, tr=tr) + "\n\n" + note)
         self._export.setEnabled(True)
         self._send.setEnabled(True)
 
@@ -194,7 +198,7 @@ class CrashTriageWidget(QWidget):
         path, _ = QFileDialog.getSaveFileName(self, tr("Export crash report"), str(Path.home() / "crash-report.md"),
                                               "Markdown (*.md)")
         if path:
-            Path(path).write_text(format_report(self._result, clean=self._clean_result, markdown=True) + "\n",
+            Path(path).write_text(format_report(self._result, clean=self._clean_result, markdown=True, tr=tr) + "\n",
                                   encoding="utf-8")
 
     def _send_suspects(self):
@@ -634,7 +638,7 @@ class CrashSearchWidget(QWidget):
         for sym, ranked in sorted(links.items()):
             k, p = ranked[0]
             name = self._describe(("none",)) if k == "none" else _label(parse_suspect(k))
-            title = xid_analysis.info(int(sym))["title"] if sym.isdigit() else tr("secondary Xids only (root unknown)") if sym == "secondary-only" else tr("no Xid")
+            title = tr(xid_analysis.info(int(sym))["title"]) if sym.isdigit() else tr("secondary Xids only (root unknown)") if sym == "secondary-only" else tr("no Xid")
             rows.append(f"  Xid {sym} ({title}): {name} {p:.0%}" if sym.isdigit() else f"  {title}: {name} {p:.0%}")
         return "\n\n" + tr("Xid ↔ setting links measured in these tests:") + "\n" + "\n".join(rows) if rows else ""
 

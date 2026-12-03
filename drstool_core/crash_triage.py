@@ -127,15 +127,16 @@ def triage(lines: Iterable[str], *,
             "started": first, "ended": last}
 
 
-def _verdict(crashed: bool, findings: list, fp: dict) -> str:
+def _verdict(crashed: bool, findings: list, fp: dict, *, tr: Callable[[str], str] = str) -> str:
     if crashed:
-        return "Crashed: " + ", ".join(f["title"] for f in findings if f["kind"] == "fatal") + "."
+        titles = ", ".join(tr(f["title"]) for f in findings if f["kind"] == "fatal")
+        return tr("Crashed: {titles}.").format(titles=titles)
     code = fp.get("exit_code")
     if code not in (None, "0"):
-        return f"No known crash signature, but the game exited with code {code}."
+        return tr("No known crash signature, but the game exited with code {code}.").format(code=code)
     if any(f["kind"] == "noise" for f in findings):
-        return "No crash signature. The errors found are also seen in runs that do not crash."
-    return "No crash signature found."
+        return tr("No crash signature. The errors found are also seen in runs that do not crash.")
+    return tr("No crash signature found.")
 
 
 def compare(crashed: dict, clean: dict) -> list:
@@ -195,31 +196,36 @@ def kernel_window(result: dict, *, before: int = 30, after: int = 120):
     return result["started"].timestamp() - before, result["ended"].timestamp() + after
 
 
-def format_report(result: dict, *, clean: dict | None = None, markdown: bool = False) -> str:
+def format_report(result: dict, *, clean: dict | None = None, markdown: bool = False,
+                  tr: Callable[[str], str] = str) -> str:
     h = (lambda s: f"## {s}") if markdown else (lambda s: f"── {s} ──")
     code = (lambda s: f"`{s}`") if markdown else (lambda s: s)
-    out = [("# Crash triage\n\n" if markdown else "") + result["verdict"]]
+    verdict = _verdict(result["crashed"], result["findings"], result["fingerprint"], tr=tr)
+    out = [(f"# {tr('Crash triage')}\n\n" if markdown else "") + verdict]
     if result["findings"]:
-        out += ["", h("Signatures")]
+        out += ["", h(tr("Signatures"))]
         for f in result["findings"]:
-            out += [f"- [{f['kind']}] {f['title']} — {f['count']}×, first at line {f['first_line']}",
-                    f"  {code(f['sample'])}", f"  {f['hint']}"]
+            out += [tr("- [{kind}] {title} — {count}×, first at line {line}").format(
+                kind=tr(f["kind"]), title=tr(f["title"]), count=f["count"], line=f["first_line"]),
+                f"  {code(f['sample'])}", f"  {tr(f['hint'])}"]
     for x in result["xid"]:
         out.append("- " + " ".join([f"Xid {x['xid']}"] + [f"{k}={v}" for k, v in x.items() if k != "xid"]))
-    xid_lines = xid_analysis.format_diagnosis(result.get("diagnosis") or {}, markdown=markdown)
+    xid_lines = xid_analysis.format_diagnosis(result.get("diagnosis") or {}, markdown=markdown, tr=tr)
     if xid_lines:
-        out += ["", h("Xid analysis")] + xid_lines
+        out += ["", h(tr("Xid analysis"))] + xid_lines
     if result["context"]:
-        out += ["", h("Before the first fatal line")]
+        out += ["", h(tr("Before the first fatal line"))]
         out += [f"    {n}: {ln}" for n, ln in result["context"]]
     if result["fingerprint"]:
-        out += ["", h("Run")]
+        out += ["", h(tr("Run"))]
         out += [f"- {k}: {code(v)}" for k, v in sorted(result["fingerprint"].items())]
     suspects = suggest_suspects(result, clean, kb=False)        # knowledge-base links are in "Xid analysis"
     if suspects:
-        out += ["", h("Test first"), "- " + ", ".join(suspects)]
+        out += ["", h(tr("Test first")), "- " + ", ".join(suspects)]
     if clean is not None:
         rows = compare(result, clean)
-        out += ["", h("Differences from the clean run")]
-        out += [f"- {k}: {code(a or '—')} → clean {code(b or '—')}" for k, a, b in rows] or ["- none in the log"]
+        out += ["", h(tr("Differences from the clean run"))]
+        out += [tr("- {key}: {before} → clean {after}").format(key=k, before=code(a or "—"),
+                                                               after=code(b or "—"))
+                for k, a, b in rows] or [tr("- none in the log")]
     return "\n".join(out)

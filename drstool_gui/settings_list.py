@@ -5,9 +5,11 @@ from typing import Dict, List, Optional
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QListWidget, QListWidgetItem
 
+from drstool_core.i18n import translate
 from drstool_core.models import Setting
 
 from .favorites import FAVS
+from .i18n import current_language
 from .perf_trace import GuiPerfTimer
 from .sysinfo import drs_unavailable
 from .widgets import (
@@ -47,6 +49,7 @@ class SettingsListWidget(QListWidget):
         self._by_id = {s.id: s for s in settings}
         self._displayed_state = current_state.copy()
         filter_lower = filter_text.lower()
+        language = current_language() if filter_text else "en"
 
         categories: Dict[str, List[Setting]] = {}
         for s in settings:
@@ -55,6 +58,7 @@ class SettingsListWidget(QListWidget):
                 filter_lower in s.id.lower() or
                 filter_lower in s.cat.lower() or
                 filter_lower in s.desc.lower() or
+                (language == "tr" and filter_lower in translate(s.detailed_desc or s.desc, language).lower()) or
                 (s.id in current_state
                  and filter_lower in _fmt_drs_value(s, current_state[s.id]).lower())
             ):

@@ -37,8 +37,8 @@ class DiagnosticsWidget(QWidget):
         result = gather(si=SYSHUB.info)
         pending = result['transactions_need_attention']
         self._transaction_alert.setText(
-            (f'⚠ {pending} DLL transaction(s) need manual attention; inspect backup journals before restoring.'
-             if pending else 'No incomplete DLL transactions detected in the managed backup directory.'))
+            (tr('⚠ {count} DLL transaction(s) need manual attention; inspect backup journals before restoring.').format(count=pending)
+             if pending else tr('No incomplete DLL transactions detected in the managed backup directory.')))
         self._transaction_alert.setStyleSheet(
             f"color:{T['warn'] if pending else T['muted']};font-size:12px;")
         self.output.setPlainText(json.dumps(result, indent=2, ensure_ascii=False))

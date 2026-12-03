@@ -10,6 +10,7 @@ import json
 import re
 import time
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -26,7 +27,7 @@ from drstool_core import game_info
 from drstool_core.frametime_csv import load_frametime_metrics
 from drstool_core.performance_history import trend_report
 from drstool_core.session_recorder import SessionStore, session_comparison
-from drstool_core.kernel_events import correlate as correlate_kernel_events
+from drstool_core.kernel_events import collect as collect_kernel_events, correlate as correlate_kernel_events
 from drstool_core.game_report import export_game
 from drstool_core.launch_preflight import evaluate as evaluate_preflight
 from drstool_core.pacing_advisor import advise as evaluate_pacing
@@ -165,7 +166,7 @@ class _KernelEventsWorker(QThread):
 
     def run(self):
         try:
-            result = correlate_kernel_events(self.session)
+            result = correlate_kernel_events(self.session, collector=partial(collect_kernel_events, tr=tr))
         except (OSError, ValueError) as ex:
             result = {'status': 'unavailable', 'reason': str(ex), 'events': [], 'count': 0}
         self.done.emit(self.key, result)
@@ -771,13 +772,14 @@ class GameCardWidget(QWidget):
         if payload is None:
             return
         rt = self._info.get('runtime') or {}
-        r = evaluate_preflight(payload, prefix=str(self.game.prefix or ''), runtime=rt)
-        lines = [tr('Launch preflight: {status}').format(status=r["status"]),
+        r = evaluate_preflight(payload, prefix=str(self.game.prefix or ''), runtime=rt, tr=tr)
+        lines = [tr('Launch preflight: {status}').format(status=tr(r["status"])),
                  tr('No launch command is supplied by the game card; launcher executable is unverified.'),
                  tr('Checks never alter system or game files.'), '']
         for issue in r['findings']:
-            lines += [f'[{issue["severity"].upper()}] {issue["code"]}: {issue["message"]}',
-                      f'  Evidence: {issue["evidence"]}', f'  Verify: {issue["verify"]}', '']
+            lines += [f'[{tr(issue["severity"]).upper()}] {issue["code"]}: {issue["message"]}',
+                      tr('  Evidence: {evidence}').format(evidence=issue["evidence"]),
+                      tr('  Verify: {verification}').format(verification=issue["verify"]), '']
         self._advice_show(tr('Game launch preflight'), '\n'.join(lines))
 
     def _advice_pacing(self):
@@ -820,12 +822,12 @@ class GameCardWidget(QWidget):
                     return float('nan')
             kwargs = {key: number(key) for key in edits}
             r = evaluate_pacing(payload, **kwargs, present_mode=mode.currentText()
-                                if mode.currentIndex() else '')
+                                if mode.currentIndex() else '', tr=tr)
             lines = [tr('Read-only pacing report'), '', tr('Configured limiters: ')
                      + str(next((x['value'] for x in r['observations']
                                  if x['key'] == 'configured_caps'), {})), '']
             for item in r['findings']:
-                lines += [f'[{item["severity"].upper()}] {item["code"]}: {item["message"]}', '']
+                lines += [f'[{tr(item["severity"]).upper()}] {item["code"]}: {item["message"]}', '']
             estimate = next((x['value'] for x in r['observations']
                              if x['key'] == 'estimated_display_fps'), None)
             if estimate is not None:
@@ -868,13 +870,14 @@ class GameCardWidget(QWidget):
                 return
         r = evaluate_compatibility(payload,
                                    versions={'dxvk': dxvk, 'proton': proton},
-                                   builds={'dxvk': build, 'proton': proton_build})
-        lines = [tr('Version compatibility: {summary}').format(summary=r["summary"]),
+                                   builds={'dxvk': build, 'proton': proton_build}, tr=tr)
+        summary = {tr(status): count for status, count in r["summary"].items()}
+        lines = [tr('Version compatibility: {summary}').format(summary=summary),
                  tr('Evidence: built-in catalog, not a live upstream check.'),
                  tr('Unknown means unverified, NOT supported or unsupported.'), '']
         for item in r['items']:
-            lines += [f'[{item["status"].upper()}] {item["key"]}: {item["reason"]}',
-                      f'  Evidence: {item.get("source") or "no version metadata"}', '']
+            lines += [f'[{tr(item["status"]).upper()}] {item["key"]}: {item["reason"]}',
+                      tr('  Evidence: {evidence}').format(evidence=item.get("source") or tr("no version metadata")), '']
         self._advice_show(tr('Version-aware profile settings'), '\n'.join(lines))
 
     def _render_profile(self, *_):
@@ -1132,16 +1135,16 @@ class GameCardWidget(QWidget):
             return
         if report['status'] != 'ok':
             QMessageBox.warning(self, tr('Kernel events'),
-                                'Kernel events could not be read: ' + str(report.get('reason', 'unknown')))
+                                tr('Kernel events could not be read: {reason}').format(reason=report.get('reason') or tr('unknown')))
             return
-        lines = ['Temporal correlation only — not proof that this game caused an event.', '']
+        lines = [tr('Temporal correlation only — not proof that this game caused an event.'), '']
         for e in report.get('events', [])[:50]:
             lines.append(f"{datetime.fromtimestamp(e['timestamp']):%H:%M:%S} "
-                         f"[{e['relation']}] {e['category']} "
+                         f"[{tr(e['relation'])}] {e['category']} "
                          + (f"Xid {e['xid']} " if e.get('xid') is not None else '')
                          + str(e['message'])[:250])
         if not report['events']:
-            lines.append('No matching events in the available journal window.')
+            lines.append(tr('No matching events in the available journal window.'))
         QMessageBox.information(self, tr('Kernel event correlation'), '\n'.join(lines))
 
     def _export_diagnosis(self):
@@ -1192,30 +1195,30 @@ class GameCardWidget(QWidget):
             QMessageBox.warning(self, tr('Diagnostic report'), tr('Export failed: {error}').format(error=error))
         else:
             QMessageBox.information(self, tr('Diagnostic report'),
-                                    f'Report saved to:\n{dest}\n\nReview its contents before sharing.')
+                                    tr('Report saved to:\n{path}\n\nReview its contents before sharing.').format(path=dest))
 
     def _compare_performance(self):
         if self.game is None:
             return
         report = trend_report(self.link().get('perf') or [])
-        lines = [report['message'], '']
+        lines = [tr(report['message']), '']
         for group in report['groups'][-12:]:
             metrics = group['metrics']
-            lines.append(f"{group['profile'] or '?'} · {group['fp'][:8] or '?'} · "
-                         f"{group['runs']} run(s) · {metrics.get('avg', 0):.1f} FPS avg"
-                         f" · {group['scene'] or 'scene not labeled'}")
+            lines.append(tr("{profile} · {fingerprint} · {runs} run(s) · {fps:.1f} FPS avg · {scene}").format(
+                profile=group["profile"] or "?", fingerprint=group["fp"][:8] or "?", runs=group["runs"],
+                fps=metrics.get("avg", 0), scene=group["scene"] or tr("scene not labeled")))
         cmp = report['comparison']
         if cmp:
-            lines.extend(['', 'Most recent profile-version comparison:'])
+            lines.extend(['', tr('Most recent profile-version comparison:')])
             for metric, v in cmp['changes'].items():
                 if v['pct'] is not None:
                     lines.append(f"{metric}: {v['pct']:+.1f}%")
             if cmp['warnings']:
-                lines.extend(['', 'Comparison is not controlled:',
-                              *('- ' + w for w in cmp['warnings'])])
+                lines.extend(['', tr('Comparison is not controlled:'),
+                              *('- ' + tr(w) for w in cmp['warnings'])])
             if cmp['possible_regression']:
-                lines.append('Possible regression: ' + ', '.join(cmp['regressed_metrics']))
-        lines.extend(['', 'This is descriptive; matching labels cannot prove identical test scenes.'])
+                lines.append(tr('Possible regression: {metrics}').format(metrics=', '.join(cmp['regressed_metrics'])))
+        lines.extend(['', tr('This is descriptive; matching labels cannot prove identical test scenes.')])
         QMessageBox.information(self, tr('Game performance trend'), '\n'.join(lines))
 
     def _fixes(self) -> list:
@@ -1232,29 +1235,32 @@ class GameCardWidget(QWidget):
         self._fix_btn.setVisible(bool(fixes))
         if fixes:
             names = ", ".join(v for v, _w in fixes[:3]) + (" …" if len(fixes) > 3 else "")
-            self._fix_btn.setText(f"Fix: install {names}…")
-            self._fix_btn.setToolTip("The log says a Windows library is missing in this prefix:\n"
+            self._fix_btn.setText(tr("Fix: install {libraries}…").format(libraries=names))
+            self._fix_btn.setToolTip(tr("The log says a Windows library is missing in this prefix:") + "\n"
                                      + "\n".join(f"• {v} — {w}" for v, w in fixes))
         if lg.get("error"):
-            self.t_log.set("unreadable", _esc(lg["error"]), T["danger"])
+            self.t_log.set(tr("unreadable"), _esc(lg["error"]), T["danger"])
             return
         if not lg.get("path"):
             hint = ("Run the game with logging on (top bar: Log on, or PROTON_LOG=1)."
                     if self.game.prefix is not None else "No DXVK / Proton log found for this game.")
-            self.t_log.set("no log", hint, T["muted"])
+            self.t_log.set(tr("no log"), tr(hint), T["muted"])
             return
         hits = lg.get("hits") or []
         n_err = lg.get("n_err", 0)
         if hits:
-            value, color = f"{len(hits)} known problem{'s' if len(hits) != 1 else ''}", T["danger"]
+            count = len(hits)
+            text = "{count} known problem" if count == 1 else "{count} known problems"
+            value, color = tr(text).format(count=count), T["danger"]
         elif n_err:
-            value, color = f"{n_err} error line{'s' if n_err != 1 else ''}", T["warn"]
+            text = "{count} error line" if n_err == 1 else "{count} error lines"
+            value, color = tr(text).format(count=n_err), T["warn"]
         else:
-            value, color = "no errors", T["accent"]
+            value, color = tr("no errors"), T["accent"]
         parts = []
         if hits:
             parts.append("<br>".join(f'<span style="color:{T["danger"]}">●</span> '
-                                     f"{_esc(_RULE_TITLE.get(c, c))} <span style='color:{T['muted']}'>×{n}</span>"
+                                     f"{_esc(tr(_RULE_TITLE.get(c, c)))} <span style='color:{T['muted']}'>×{n}</span>"
                                      for c, n in hits[:5]))
         if lg.get("errors"):
             parts.append("<span style='font-family:monospace; font-size:11px; color:%s'>%s</span>" % (

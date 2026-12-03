@@ -2,7 +2,7 @@
 
 import json
 from pathlib import Path
-from typing import Dict, List, Optional, TYPE_CHECKING
+from typing import Callable, Dict, List, Optional, TYPE_CHECKING
 
 from .base import share_code
 from .gamescope import GamescopeFlagsWidget
@@ -74,7 +74,8 @@ def profile_share_code(name: str, prof: dict) -> str:
     return share_code.encode(name, prof, home=str(Path.home()))
 
 
-def lint_profile(prof: dict, si: Optional["SysInfo"] = None) -> List["LintIssue"]:
+def lint_profile(prof: dict, si: Optional["SysInfo"] = None, *,
+                 tr: Callable[[str], str] = str) -> List["LintIssue"]:
     """lint_config() for a profile dict (what the launch line of that profile would be)."""
     st = state_from_profile(prof)
     env: Dict[str, str] = {}
@@ -85,4 +86,4 @@ def lint_profile(prof: dict, si: Optional["SysInfo"] = None) -> List["LintIssue"
     env.update(st["env"])
     gs_flags = st["gs_flags"] if st["gs_on"] else {}
     mangohud = st["gs_on"] and GamescopeFlagsWidget.MANGOHUD_KEY in st["gs_flags"]
-    return lint_config(env, st["settings"], st["arch"] or "", st["gs_on"], gs_flags, mangohud, si)
+    return lint_config(env, st["settings"], st["arch"] or "", st["gs_on"], gs_flags, mangohud, si, tr=tr)

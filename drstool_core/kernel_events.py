@@ -61,14 +61,14 @@ def parse_lines(lines: Iterable[str], *, limit: int = 500) -> list[dict]:
 
 
 def collect(start: float, end: float, *, runner: Callable = subprocess.run,
-            max_lines: int = 5000) -> dict:
+            max_lines: int = 5000, tr: Callable[[str], str] = str) -> dict:
     """Consult *unprivileged* journalctl; failure is reported, never treated as no events."""
     if not all(isinstance(t, (float, int)) and math.isfinite(t) for t in (start, end)):
         raise ValueError('non-finite event window')
     if start <= 0 or end < start or end - start > 14 * 86400:
         raise ValueError('event window outside supported bounds')
     if not shutil.which('journalctl') and runner is subprocess.run:
-        return {'status': 'unavailable', 'reason': 'journalctl not installed', 'events': []}
+        return {'status': 'unavailable', 'reason': tr('journalctl not installed'), 'events': []}
     command = ['journalctl', '--no-pager', '--quiet', '--kernel', '--output=short-unix',
                '--lines', str(max(100, min(int(max_lines), 10000))),
                '--since', datetime.fromtimestamp(start).strftime('%Y-%m-%d %H:%M:%S'),
@@ -79,9 +79,9 @@ def collect(start: float, end: float, *, runner: Callable = subprocess.run,
         return {'status': 'unavailable', 'reason': type(ex).__name__, 'events': []}
     if result.returncode != 0:
         # Journal errors may include paths or host identifiers; avoid echoing stderr.
-        return {'status': 'unavailable', 'reason': f'journalctl returned {result.returncode} (permissions or journal)',
-                'events': []}
-    return {'status': 'ok', 'reason': 'Only events visible to the current user are included',
+        reason = tr('journalctl returned {code} (permissions or journal)').format(code=result.returncode)
+        return {'status': 'unavailable', 'reason': reason, 'events': []}
+    return {'status': 'ok', 'reason': tr('Only events visible to the current user are included'),
             'events': parse_lines(result.stdout.splitlines())}
 
 
@@ -104,33 +104,35 @@ def parse_dmesg_iso(lines: Iterable[str], start: float, end: float, *, limit: in
     return parse_lines(unix, limit=limit)
 
 
-def collect_dmesg(start: float, end: float, *, runner: Callable = subprocess.run) -> dict:
+def collect_dmesg(start: float, end: float, *, runner: Callable = subprocess.run,
+                  tr: Callable[[str], str] = str) -> dict:
     """Fallback for systems without a readable journal (OpenRC, no systemd-journal group).
     Needs kernel.dmesg_restrict=0; a refusal is reported, never treated as no events."""
     if not shutil.which('dmesg') and runner is subprocess.run:
-        return {'status': 'unavailable', 'reason': 'dmesg not installed', 'events': []}
+        return {'status': 'unavailable', 'reason': tr('dmesg not installed'), 'events': []}
     try:
         result = runner(['dmesg', '--time-format=iso', '--nopager'], capture_output=True, text=True,
                         errors='replace', timeout=8, check=False)
     except (OSError, subprocess.TimeoutExpired) as ex:
         return {'status': 'unavailable', 'reason': type(ex).__name__, 'events': []}
     if result.returncode != 0:
-        return {'status': 'unavailable', 'reason': f'dmesg returned {result.returncode} '
-                '(kernel.dmesg_restrict=1 needs root)', 'events': []}
-    return {'status': 'ok', 'reason': 'Read from dmesg (kernel ring buffer; old entries may have rotated out)',
+        reason = tr('dmesg returned {code} (kernel.dmesg_restrict=1 needs root)').format(code=result.returncode)
+        return {'status': 'unavailable', 'reason': reason, 'events': []}
+    return {'status': 'ok', 'reason': tr('Read from dmesg (kernel ring buffer; old entries may have rotated out)'),
             'events': parse_dmesg_iso(result.stdout.splitlines(), start, end)}
 
 
-def collect_any(start: float, end: float, *, runner: Callable = subprocess.run) -> dict:
+def collect_any(start: float, end: float, *, runner: Callable = subprocess.run,
+                tr: Callable[[str], str] = str) -> dict:
     """The journal first, dmesg when the journal cannot be read."""
-    journal = collect(start, end, runner=runner)
+    journal = collect(start, end, runner=runner, tr=tr)
     if journal['status'] == 'ok':
         return journal
-    ring = collect_dmesg(start, end, runner=runner)
+    ring = collect_dmesg(start, end, runner=runner, tr=tr)
     if ring['status'] == 'ok':
         return ring
-    return {'status': 'unavailable', 'reason': f"journal: {journal['reason']}; dmesg: {ring['reason']}",
-            'events': []}
+    reason = tr('journal: {journal}; dmesg: {dmesg}').format(journal=journal['reason'], dmesg=ring['reason'])
+    return {'status': 'unavailable', 'reason': reason, 'events': []}
 
 
 def correlate(session: dict, *, before_seconds: int = 30, after_seconds: int = 30,

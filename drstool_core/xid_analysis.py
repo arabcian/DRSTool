@@ -35,7 +35,7 @@ import math
 import re
 import random
 from itertools import combinations, islice
-from typing import Iterable, Sequence
+from typing import Callable, Iterable, Sequence
 
 from .catalog import DATA_DIR
 
@@ -195,7 +195,7 @@ def _subsequence(seq, codes) -> bool:
     return all(any(c == s for c in it) for s in seq)
 
 
-def hardware_pattern(incs: Sequence[dict]) -> str | None:
+def hardware_pattern(incs: Sequence[dict], *, tr: Callable[[str], str] = str) -> str | None:
     """NVIDIA's WORKFLOW_XID_13 / 31 heuristic: the same GPC/TPC in every Xid 13 incident points
     at the board; faults spread over the chip point at software."""
     by_gpu = {}
@@ -207,8 +207,8 @@ def hardware_pattern(incs: Sequence[dict]) -> str | None:
     for pci, locs in by_gpu.items():
         if len(locs) >= 2 and all(len(x) == 1 for x in locs) and set.intersection(*locs):
             gpc, tpc = next(iter(set.intersection(*locs)))
-            return (f'GPU {pci}: every Xid 13 hit the same unit (GPC {gpc}, TPC {tpc}). '
-                    'A repeating unit is a possible hardware fault, not proof.')
+            return tr('GPU {pci}: every Xid 13 hit the same unit (GPC {gpc}, TPC {tpc}). '
+                      'A repeating unit is a possible hardware fault, not proof.').format(pci=pci, gpc=gpc, tpc=tpc)
     return None
 
 
@@ -295,44 +295,54 @@ def diagnose(lines: Iterable[str], *, items: Iterable = (), arch: str | None = N
             "hardware": hardware_pattern(incs)}
 
 
-def format_diagnosis(d: dict, *, markdown: bool = False, top: int = 6) -> list[str]:
+def format_diagnosis(d: dict, *, markdown: bool = False, top: int = 6,
+                     tr: Callable[[str], str] = str) -> list[str]:
     """Report lines for crash_triage.format_report."""
     if not d.get("primary"):
         return []
     code = (lambda s: f"`{s}`") if markdown else (lambda s: s)
     p = d["primary"]
-    e = info(p["root"]["xid"])
-    label = "Root candidate" if p.get("root_known", True) else "Follow-up only (root unknown)"
-    out = [f"- {label}: Xid {p['root']['xid']} — {e['title']} ({e['mnemonic']}); scope: {p['scope']}"
-           + (f"; process {code(p['process'])}" if p.get("process") else "")
-           + (f"; driver {d['driver']}" if d.get("driver") else ""),
-           f"  {e['summary']}",
-           f"  NVIDIA catalog action: {e.get('nvidia', '—')}"]
+    xid = p["root"]["xid"]
+    e = info(xid)
+    label = tr("Root candidate") if p.get("root_known", True) else tr("Follow-up only (root unknown)")
+    first = tr("- {label}: Xid {xid} — {title} ({mnemonic}); scope: {scope}").format(
+        label=label, xid=xid, title=tr(e["title"]), mnemonic=e["mnemonic"], scope=tr(p["scope"]))
+    if p.get("process"):
+        first += tr("; process {process}").format(process=code(p["process"]))
+    if d.get("driver"):
+        first += tr("; driver {driver}").format(driver=d["driver"])
+    out = [first, f"  {tr(e['summary'])}",
+           tr("  NVIDIA catalog action: {action}").format(action=tr(e.get("nvidia", "—")))]
     if len(p.get("root_candidates", [])) > 1:
-        out.append("  Other root candidates: " + ", ".join(str(x) for x in dict.fromkeys(ev["xid"] for ev in p["root_candidates"][1:])))
-    subs = {s["id"]: s for s in _SUBTYPES.get(p["root"]["xid"], [])}
-    out += [f"  · {subs[s]['meaning']}" for s in p["subtypes"] if s in subs]
+        roots = dict.fromkeys(ev["xid"] for ev in p["root_candidates"][1:])
+        out.append(tr("  Other root candidates: {roots}").format(roots=", ".join(map(str, roots))))
+    subs = {s["id"]: s for s in _SUBTYPES.get(xid, [])}
+    out += [f"  · {tr(subs[s]['meaning'])}" for s in p["subtypes"] if s in subs]
     if len(p["codes"]) > 1:
-        out.append("- Sequence: " + " → ".join(f"Xid {c}" for c in p["codes"]))
-    out += [f"- Cascade: {c['title']}" for c in p["cascades"]]
+        out.append(tr("- Sequence: {codes}").format(codes=" → ".join(f"Xid {c}" for c in p["codes"])))
+    out += [tr("- Cascade: {title}").format(title=tr(c["title"])) for c in p["cascades"]]
     if p.get("sm_spread", 0) > 2:
-        out.append(f"- Faults spread over {p['sm_spread']} GPC/TPC units: software, not one bad unit.")
+        out.append(tr("- Faults spread over {count} GPC/TPC units: software, not one bad unit.").format(
+            count=p["sm_spread"]))
     if d.get("hardware"):
-        out.append(f"- {d['hardware']}")
-    out.append({"worth": "- Setting search: worth it — this kind of fault can come from a setting.",
-                "unlikely": "- Setting search: unlikely to help — the fault is below the game (driver, firmware, "
-                            "display or PCIe). Start with the remedies.",
-                "maybe": "- Setting search: may help."}[d["bisect"]])
+        hardware = hardware_pattern(d.get("incidents", ()), tr=tr) or d["hardware"]
+        out.append(f"- {hardware}")
+    out.append(tr({"worth": "- Setting search: worth it — this kind of fault can come from a setting.",
+                   "unlikely": "- Setting search: unlikely to help — the fault is below the game (driver, firmware, "
+                               "display or PCIe). Start with the remedies.",
+                   "maybe": "- Setting search: may help."}[d["bisect"]]))
     if d["suspects"]:
-        out.append("- Linked settings (knowledge base): " + ", ".join(
-            f"{code(k)} ({w:.1f})" for k, w, _ in d["suspects"][:top]))
+        suspects = ", ".join(f"{code(k)} ({w:.1f})" for k, w, _ in d["suspects"][:top])
+        out.append(tr("- Linked settings (knowledge base): {settings}").format(settings=suspects))
     for m in d["mitigations"][:3]:
-        out.append(f"- Reported to prevent it: {code(m['item'])} — {m['note']} [{m['source']}]")
-    out += [f"- Remedy: {r}" for r in d["remedies"]]
+        out.append(tr("- Reported to prevent it: {item} — {note} [{source}]").format(
+            item=code(m["item"]), note=tr(m["note"]), source=m["source"]))
+    out += [tr("- Remedy: {remedy}").format(remedy=tr(r)) for r in d["remedies"]]
     used = {ev["source"] for ev in d["evidence"]}
     if used:
-        out.append("- Sources: " + "; ".join(f"{SOURCES[s]['title']} <{SOURCES[s]['url']}>"
-                                             for s in sorted(used) if s in SOURCES))
+        sources = "; ".join(f"{SOURCES[s]['title']} <{SOURCES[s]['url']}>"
+                            for s in sorted(used) if s in SOURCES)
+        out.append(tr("- Sources: {sources}").format(sources=sources))
     return out
 
 

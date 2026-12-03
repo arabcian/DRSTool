@@ -1051,7 +1051,7 @@ class ToolManagerWidget(QWidget):
             self._info.setText("")
             self._sel_changed()
             return
-        self._info.setText(f"{t.desc}  <a href='{t.url}' style='color:{T['info']}'>{t.url}</a>")
+        self._info.setText(f"{tr(t.desc)}  <a href='{t.url}' style='color:{T['info']}'>{t.url}</a>")
         self._fill_versions(t)
 
     def _fill_versions(self, t: TMTool):

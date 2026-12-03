@@ -438,9 +438,9 @@ class LogViewerWidget(QWidget):
                 continue
             r = self._rules.rowCount()
             self._rules.insertRow(r)
-            self._rules.setItem(r, 0, QTableWidgetItem(title))
+            self._rules.setItem(r, 0, QTableWidgetItem(tr(title)))
             self._rules.setItem(r, 1, QTableWidgetItem(str(hits)))
-            self._rules.setItem(r, 2, QTableWidgetItem(hint))
+            self._rules.setItem(r, 2, QTableWidgetItem(tr(hint)))
             if fixes and hasattr(w, "set_env_var"):
                 b = _tool_btn("Apply: " + ", ".join(f"{k}={v}" for k, v in fixes))
                 b.clicked.connect(lambda _c=False, fx=fixes: [w.set_env_var(k, v) for k, v in fx])

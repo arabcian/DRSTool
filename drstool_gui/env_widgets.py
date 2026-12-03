@@ -11,7 +11,9 @@ from PySide6.QtWidgets import (
 
 from drstool_core.models import EnvVarDef
 
-from .i18n import tr
+from drstool_core.i18n import translate
+
+from .i18n import current_language, tr
 from .catalog_data import (
     ALL_ENV_VARS, DXVK_CONFIG_KEY_NAMES, DXVK_CONFIG_KEYS, DXVK_KEY_GROUPS, ENV_CATEGORY_ORDER,
     grouped_names, LOG_ENV_OFF, LOG_ENV_ON, LOG_ENV_UNSET_OFF, LOG_VKD3D_CONFIG_FLAGS,
@@ -171,6 +173,7 @@ class EnvVarsWidget(QListWidget):
         self._displayed_values = self._values.copy()
         self.setProperty("filterText", filter_text)      # SidebarDelegate marks the match
         filter_lower = filter_text.lower()
+        language = current_language() if filter_text else "en"
 
         for cat_label, env_list in self._all_categories():
             if filter_text:
@@ -179,6 +182,7 @@ class EnvVarsWidget(QListWidget):
                     if filter_lower in ev.name.lower()
                     or filter_lower in ev.cat.lower()
                     or filter_lower in ev.desc.lower()
+                    or (language == "tr" and filter_lower in translate(ev.desc, language).lower())
                     or filter_lower in self._values.get(ev.name, "").lower()
                 ]
                 show_gs = cat_label == "Gamescope" and "gamescope" in filter_lower
@@ -620,7 +624,7 @@ QLineEdit:hover{ background:#1f2430; }
                 btn.toggled.connect(lambda checked, f=flag: self._on_vkd3d_flag_toggled())
                 self._vkd3d_btns[flag] = btn
 
-                desc_lbl = QLabel(VKD3D_CONFIG_DESCS.get(flag, ""))
+                desc_lbl = QLabel(tr(VKD3D_CONFIG_DESCS.get(flag, "")))
                 desc_lbl.setObjectName("cfgDesc")
                 desc_lbl.setWordWrap(True)
                 desc_lbl.setMinimumWidth(120)
@@ -725,7 +729,7 @@ QLineEdit:hover{ background:#1f2430; }
                 if _kw and not val:
                     w.setEnabled(False)
                     w.setToolTip("Not supported here: " + _kw)
-                d = QLabel(desc)
+                d = QLabel(tr(desc))
                 d.setObjectName("cfgDesc")
                 d.setWordWrap(True)
                 grid.addWidget(lbl, r, 0)

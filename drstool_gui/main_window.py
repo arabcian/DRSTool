@@ -665,9 +665,9 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         p = self.collect_launch_payload()
         try:
             issues = lint_config(p["env"], p["drs"], p["arch"], p["gs_on"], p["gs_flags"],
-                                 p["mangohud"], SYSHUB.info)
+                                 p["mangohud"], SYSHUB.info, tr=tr)
         except Exception as ex:                      # a linter bug must never break the editor
-            issues = [LintIssue("info", "lint-crash", f"Linter failed: {ex}")]
+            issues = [LintIssue("info", "lint-crash", tr("Linter failed: {error}").format(error=ex))]
         # Explicitly distinguish a risky profile from a configuration error.
         # Risk findings are informational: no user's custom overrides are removed.
         try:

@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
+from .i18n import tr
 from .lint import LintIssue
 from .sysinfo import SYSHUB, SysInfo
 from .theme import T
@@ -50,7 +51,7 @@ class LinterWidget(QWidget):
         d.setStyleSheet(f"color:{T['muted']}; font-size:12px;")
         lay.addWidget(d)
         self._table = QTableWidget(0, 3)
-        self._table.setHorizontalHeaderLabels(["", "Finding", ""])
+        self._table.setHorizontalHeaderLabels(["", tr("Finding"), ""])
         self._table.verticalHeader().setVisible(False)
         self._table.setEditTriggers(QTableWidget.NoEditTriggers)
         self._table.setSelectionMode(QTableWidget.NoSelection)
@@ -66,11 +67,11 @@ class LinterWidget(QWidget):
         lay.addWidget(self._table, 1)
 
     def set_risk(self, level, findings):
-        details = "; ".join(f"{f.key}: {f.reason}" for f in findings[:5])
-        tail = f" (+{len(findings)-5} more)" if len(findings) > 5 else ""
-        self._risk.setText(f"Profile risk: {level.upper()}" +
+        details = "; ".join(f"{f.key}: {tr(f.reason)}" for f in findings[:5])
+        tail = tr(" (+{count} more)").format(count=len(findings)-5) if len(findings) > 5 else ""
+        self._risk.setText(tr("Profile risk: {level}").format(level=tr(level).upper()) +
                            (f" — {details}{tail}" if details else
-                            " — no special risk indicators found; not a safety guarantee"))
+                            tr(" — no special risk indicators found; not a safety guarantee")))
 
     def set_issues(self, issues: List[LintIssue]):
         t = self._table
@@ -78,8 +79,10 @@ class LinterWidget(QWidget):
         n_e = sum(1 for i in issues if i.sev == "error")
         n_w = sum(1 for i in issues if i.sev == "warn")
         n_i = len(issues) - n_e - n_w
-        self._summary.setText("Consistency check — " + (
-            "all clear ✔" if not issues else f"{n_e} error(s), {n_w} warning(s), {n_i} note(s)"))
+        self._summary.setText(tr("Consistency check — {result}").format(result=(
+            tr("all clear ✔") if not issues else
+            tr("{errors} error(s), {warnings} warning(s), {notes} note(s)").format(
+                errors=n_e, warnings=n_w, notes=n_i))))
         for row, iss in enumerate(issues):
             t.insertRow(row)
             sym, col = _SEV_STYLE.get(iss.sev, ("•", T["muted"]))
@@ -140,26 +143,27 @@ class SystemInfoWidget(QWidget):
     def update_info(self, si: SysInfo):
         L = []
         if not si.probed:
-            L.append("Probing…")
+            L.append(tr("Probing…"))
         else:
-            L.append(f"NVIDIA driver : {si.nv_driver or 'not detected'}"
+            L.append(tr("NVIDIA driver : {driver}").format(driver=si.nv_driver or tr("not detected"))
                      + (f"   ({si.nv_kernel_flavor})" if si.nv_kernel_flavor else ""))
             if si.nv_gpus:
                 L.append("nvidia-smi    : " + "; ".join(si.nv_gpus))
-            L.append(f"Session       : {si.session or 'unknown'}")
-            L.append(f"/dev/ntsync   : {'present' if si.ntsync_dev else 'missing'}")
+            L.append(tr("Session       : {session}").format(session=si.session or tr("unknown")))
+            L.append(tr("/dev/ntsync   : {status}").format(status=tr("present") if si.ntsync_dev else tr("missing")))
             for tname in ("gamescope", "mangohud", "vulkaninfo", "nvidia-smi", "wine", "zstd"):
                 L.append(f"{tname:<13} : {si.tools.get(tname, '—')}")
             L.append("")
             if si.vk_ok:
                 for i, g in enumerate(si.vk_gpus):
-                    L.append(f"Vulkan GPU{i}   : {g.name}  [{g.driver or 'driver ?'}]  {len(g.exts)} device exts")
+                    L.append(tr("Vulkan GPU{index}   : {name}  [{driver}]  {count} device exts").format(
+                        index=i, name=g.name, driver=g.driver or tr("driver ?"), count=len(g.exts)))
                 L.append("")
-                L.append("Watched extensions (NVIDIA device if present, else all):")
+                L.append(tr("Watched extensions (NVIDIA device if present, else all):"))
                 for ext, what in self.WATCH:
                     v = si.has_ext(ext)
-                    L.append(f"  {'✔' if v else '✘'}  {ext:<34} {what}")
+                    L.append(f"  {'✔' if v else '✘'}  {ext:<34} {tr(what)}")
             else:
-                L.append(f"Vulkan        : {si.vulkaninfo_error or 'unknown'}")
-                L.append("  (nothing is greyed out while Vulkan data is unavailable)")
+                L.append(f"Vulkan        : {si.vulkaninfo_error or tr('unknown')}")
+                L.append(tr("  (nothing is greyed out while Vulkan data is unavailable)"))
         self._text.setPlainText("\n".join(L))

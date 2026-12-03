@@ -322,7 +322,7 @@ def op_label(o: dict) -> tuple:
         s = drs_lookup(o["key"])
         name = f"{s.name}  ({o['key']})" if s else f"{o['key']}  (custom ID)"
         if k == "drs_unset":
-            return name, "remove", s.desc if s else ""
+            return name, "remove", tr(s.desc) if s else ""
         shown = _fmt_drs_value(s, o["value"]) if s else o["value"]
         if shown != o["value"]:
             shown = f"{shown}  [{o['value']}]"
@@ -330,12 +330,12 @@ def op_label(o: dict) -> tuple:
     if k in ("env", "env_unset"):
         ev = env_def(o["key"])
         return (o["key"], "remove" if k == "env_unset" else o["value"],
-                ev.desc if ev else "")
+                tr(ev.desc) if ev else "")
     if k == "gs_on":
         return "Gamescope wrapper", "enabled", "Wrap the game in gamescope … --"
     gf = LutrisSyncWidget._flag_lookup().get(o["key"])
     return (_gs_flag_name(o["key"]), "on" if o["value"] == "" else o["value"],
-            gf.desc if gf else "")
+            tr(gf.desc) if gf else "")
 
 
 def op_status(o: dict, cur: dict) -> str:
