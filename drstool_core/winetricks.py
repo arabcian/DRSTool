@@ -7,6 +7,7 @@ custom folders) is driven by winetricks with WINEPREFIX set. Only the verbs in t
 """
 
 import json
+import os
 import re
 import shutil
 from dataclasses import dataclass
@@ -91,7 +92,128 @@ def installed_verbs(prefix: Path) -> Set[str]:
 class Plan:
     argv: List[str]
     env: Dict[str, str]        # extra environment, merged over os.environ
-    tool: str                  # "protontricks" or "winetricks"
+    tool: str
+
+
+@dataclass(frozen=True)
+class WineRunner:
+    wine: str
+    wineserver: str
+    proton: str = ""
+    umu: str = ""
+
+    def environment(self) -> Dict[str, str]:
+        if self.proton:
+            return {"PROTONPATH": self.proton, "GAMEID": "umu-default",
+                    "STORE": "", "PROTON_VERB": "waitforexitandrun"}
+        return {"WINE": self.wine, "WINELOADER": self.wine, "WINE64": "",
+                "WINESERVER": self.wineserver,
+                "PATH": str(Path(self.wine).parent) + os.pathsep + os.environ.get("PATH", os.defpath)}
+
+
+def _runner_pair(wine, server) -> Optional[WineRunner]:
+    if all(p and Path(p).is_file() and os.access(p, os.X_OK) for p in (wine, server)):
+        return WineRunner(str(Path(wine).absolute()), str(Path(server).absolute()))
+    return None
+
+
+def system_runner() -> Optional[WineRunner]:
+    return _runner_pair(shutil.which(os.environ.get("WINE") or "wine"),
+                        shutil.which(os.environ.get("WINESERVER") or "wineserver"))
+
+
+def lutris_runners(game, home: Optional[Path] = None):
+    """Return the configured label, its resolved pair, and locally installed alternatives."""
+    if game is None or game.launcher != "Lutris":
+        return "", None, []
+    import yaml
+    from .launcher_paths import steam_libraries, steam_roots
+
+    home = Path.home() if home is None else home
+    config = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
+    data = Path(os.environ.get("XDG_DATA_HOME") or home / ".local/share")
+    flatpak = home / ".var/app/net.lutris.Lutris"
+    locations = (
+        (config / "lutris", data / "lutris"),
+        (data / "lutris", data / "lutris"),
+        (flatpak / "config/lutris", flatpak / "data/lutris"),
+        (flatpak / "data/lutris", flatpak / "data/lutris"),
+        (home / ".config/lutris", home / ".local/share/lutris"),
+    )
+
+    def read_wine(path):
+        try:
+            tree = yaml.safe_load(path.read_text(encoding="utf-8"))
+            wine = tree.get("wine") if isinstance(tree, dict) else None
+            return wine if isinstance(wine, dict) else {}
+        except (OSError, UnicodeError, yaml.YAMLError):
+            return {}
+
+    game_id = game.key.partition(":")[2]
+    configured_data, wine_config = None, {}
+    if game_id and Path(game_id).name == game_id:
+        for config_dir, data_dir in locations:
+            game_file = config_dir / "games" / f"{game_id}.yml"
+            if game_file.is_file():
+                wine_config = read_wine(config_dir / "runners/wine.yml")
+                wine_config.update({key: value for key, value in read_wine(game_file).items()
+                                    if value is not None and value != ""})
+                configured_data = data_dir
+                break
+    version = str(wine_config.get("version") or "")
+    defaults = {"system": system_runner()}
+    for name, path in (("winehq-devel", "/opt/wine-devel/bin/wine"),
+                       ("winehq-staging", "/opt/wine-staging/bin/wine"),
+                       ("wine-development", "/usr/lib/wine-development/wine")):
+        wine = Path(path)
+        defaults[name] = _runner_pair(wine, wine.with_name("wineserver"))
+    for build in sorted(Path("/usr/lib").glob("wine-*")):
+        defaults["System " + build.name] = _runner_pair(build / "bin/wine", build / "bin/wineserver")
+    choices = [("System Wine" if name == "system" else name, pair)
+               for name, pair in defaults.items() if pair]
+    seen = {pair for _, pair in choices}
+    resolved = defaults.get(version)
+    if version == "custom" and wine_config.get("custom_wine_path"):
+        wine = Path(str(wine_config["custom_wine_path"])).expanduser()
+        if wine.is_absolute():
+            resolved = _runner_pair(wine, wine.with_name("wineserver"))
+
+    def installed_builds(folder):
+        # An actual Proton installation requires the same UMU runtime Lutris uses.
+        proton = (folder / "proton").is_file()
+        if proton:
+            candidates = ["umu-run", "/usr/local/share/umu/umu-run", "/usr/share/umu/umu-run"]
+            if configured_data:
+                candidates.append(str(configured_data / "runtime/umu/umu-run"))
+            umu = next((path for candidate in candidates if (path := shutil.which(candidate))), None)
+            if not umu:
+                return None
+        for subdir in (("files/bin", "dist/bin") if proton else ("bin",)):
+            pair = _runner_pair(folder / subdir / "wine", folder / subdir / "wineserver")
+            if pair:
+                return WineRunner(pair.wine, pair.wineserver, str(folder.absolute()), umu) if proton else pair
+        return None
+
+    data_roots = list(dict.fromkeys(root for root in [configured_data, *(p for _, p in locations)] if root))
+    lutris_folders = [root / "runners/wine" for root in data_roots]
+    proton_folders = [root.parent / "umu/compatibilitytools" for root in data_roots]
+    steam = steam_roots(home)
+    proton_folders.extend(root / "compatibilitytools.d" for root in steam)
+    proton_folders.extend(library / "common" for root in steam
+                          for library in steam_libraries(root))
+    for folder in dict.fromkeys(lutris_folders + proton_folders):
+        for build in sorted(folder.glob("*")):
+            pair = installed_builds(build)
+            if pair is None:
+                continue
+            if pair not in seen:
+                choices.append((build.name, pair))
+                seen.add(pair)
+            is_configured_dir = configured_data and folder == configured_data / "runners/wine"
+            if resolved is None and build.name == version and (is_configured_dir or pair.proton):
+                resolved = pair
+
+    return version, resolved, choices
 
 
 def steam_appid(prefix: Path) -> Optional[str]:
@@ -114,7 +236,8 @@ def tool_path(prefix: Path) -> Optional[str]:
     return shutil.which(required_tool(prefix))
 
 
-def plan(prefix: Path, components: Sequence[str], force: bool = False) -> Plan:
+def plan(prefix: Path, components: Sequence[str], force: bool = False, *,
+         runner: Optional[WineRunner] = None) -> Plan:
     """Build the command that installs `components` into `prefix`.
 
     Raises ValueError for an unknown component or a folder that is not a Wine prefix,
@@ -129,20 +252,26 @@ def plan(prefix: Path, components: Sequence[str], force: bool = False) -> Plan:
     if bad:
         raise ValueError("unknown component: " + ", ".join(bad))
     tool = required_tool(prefix)
+    appid = steam_appid(prefix)
+    opts = ["-q", "--force"] if force else ["-q"]
+    if not appid and runner and runner.umu:
+        return Plan([runner.umu, "winetricks", *opts, *components],
+                    {"WINEPREFIX": str(prefix), **runner.environment()}, "umu-run")
     exe = shutil.which(tool)
     if exe is None:
         raise RuntimeError(f"{tool} is not installed")
-    appid = steam_appid(prefix)
-    opts = ["-q", "--force"] if force else ["-q"]
     if appid:
         return Plan([exe, appid, *opts, *components], {}, tool)
-    return Plan([exe, *opts, *components], {"WINEPREFIX": str(prefix)}, tool)
+    env = {"WINEPREFIX": str(prefix)}
+    if runner:
+        env.update(runner.environment())
+    return Plan([exe, *opts, *components], env, tool)
 
 
 PREFIX_ACTIONS = ("winecfg", "regedit", "kill")
 
 
-def prefix_command(prefix: Path, action: str) -> Plan:
+def prefix_command(prefix: Path, action: str, *, runner: Optional[WineRunner] = None) -> Plan:
     """winecfg / regedit / wineserver -k for a prefix, through protontricks for Steam games
     (so the game's own Proton build is used) and winetricks / the system wine otherwise."""
     prefix = Path(prefix).absolute()
@@ -158,6 +287,16 @@ def prefix_command(prefix: Path, action: str) -> Plan:
         if action == "kill":
             return Plan([exe, "-c", "wineserver -k", appid], {}, "protontricks")
         return Plan([exe, appid, action], {}, "protontricks")
+    if runner:
+        env = {"WINEPREFIX": str(prefix), **runner.environment()}
+        if runner.umu:
+            if action == "kill":
+                env["PROTON_VERB"] = "runinprefix"
+                return Plan([runner.umu, "wineboot", "-k"], env, "umu-run")
+            return Plan([runner.umu, action + ".exe"], env, "umu-run")
+        if action == "kill":
+            return Plan([runner.wineserver, "-k"], env, "wineserver")
+        return Plan([runner.wine, action], env, "wine")
     tool = "wineserver" if action == "kill" else "winetricks"
     exe = shutil.which(tool)
     if exe is None:

@@ -16,7 +16,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QDialog, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox,
+    QCheckBox, QComboBox, QDialog, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QMessageBox,
     QPlainTextEdit, QPushButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
 )
 
@@ -111,16 +111,38 @@ class _TricksWorker(QThread):
             self.done.emit(rc)
 
 
+def choose_prefix_runner(game, parent):
+    """Return (accepted, runner) for the game-card prefix menu."""
+    if winetricks.steam_appid(game.prefix):
+        return True, None
+    label, runner, choices = winetricks.lutris_runners(game)
+    if runner or game.launcher != "Lutris":
+        return True, runner
+    if not choices:
+        QMessageBox.warning(parent, tr("Wine runner"), tr("No usable Wine runner was found."))
+        return False, None
+    names = [f"{name} — {item.wine}" for name, item in choices]
+    choice, ok = QInputDialog.getItem(
+        parent, tr("Wine runner"), tr("Choose a runner for this prefix ({configured}).").format(
+            configured=label or tr("Lutris default")), names, 0, False)
+    return ok, choices[names.index(choice)][1] if ok else None
+
+
 class WinetricksDialog(QDialog):
     """`suggest`: [(verb, why)] to tick and explain on opening (unknown verbs are ignored)."""
 
     def __init__(self, prefix: Path, game_name: str, parent=None,
-                 suggest: Optional[Sequence[Tuple[str, str]]] = None):
+                 suggest: Optional[Sequence[Tuple[str, str]]] = None, *, game=None):
         super().__init__(parent)
         self.setWindowTitle(tr('Windows libraries — {value_1}').format(value_1=game_name))
         self.resize(780, 700)
         self.setMinimumWidth(560)
         self._prefix = Path(prefix)
+        self._steam = bool(winetricks.steam_appid(self._prefix))
+        self._lutris = not self._steam and getattr(game, "launcher", "") == "Lutris"
+        configured, runner, choices = winetricks.lutris_runners(game if self._lutris else None)
+        self._runner = runner if self._lutris else (None if self._steam else winetricks.system_runner())
+        self._configured = configured
         self._worker: Optional[_TricksWorker] = None
         self._pending_close: Optional[int] = None
         self._entries: List[dict] = winetricks.catalog()
@@ -136,6 +158,20 @@ class WinetricksDialog(QDialog):
         lay.addWidget(_title_label(tr("Windows libraries")))
         lay.addWidget(_desc_label(
             tr('Installs Windows libraries into the Wine prefix of {value_1} with winetricks, or protontricks for Steam (Proton) games: Visual C++ runtimes, DirectX / D3DX, .NET, codecs and every other library winetricks offers. Games usually need one of the <b>Recommended</b> ones when they say “… .dll not found”. Large downloads can take a while; the log below shows what the tool is doing.').format(value_1=game_name)))
+
+        self._runner_choice = QComboBox()
+        self._runner_choice.setStyleSheet(_COMBO_QSS)
+        self._runner_choice.addItem(tr("Choose a Wine runner…"), None)
+        for name, candidate in choices:
+            self._runner_choice.addItem(f"{tr(name)} — {candidate.wine}", candidate)
+        self._runner_choice.setVisible(self._lutris and runner is None)
+        self._runner_choice.currentIndexChanged.connect(self._runner_changed)
+        lay.addWidget(self._runner_choice)
+        self._paths = QLabel()
+        self._paths.setTextFormat(Qt.PlainText)
+        self._paths.setWordWrap(True)
+        self._paths.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        lay.addWidget(self._paths)
 
         self._hint = QLabel()
         self._hint.setWordWrap(True)
@@ -224,6 +260,9 @@ class WinetricksDialog(QDialog):
         self._cancel_btn = _tool_btn(tr("Cancel"))
         self._cancel_btn.clicked.connect(lambda: self._worker and self._worker.cancel())
         row.addWidget(self._cancel_btn)
+        self._winecfg_btn = _tool_btn("winecfg")
+        self._winecfg_btn.clicked.connect(self._run_winecfg)
+        row.addWidget(self._winecfg_btn)
         self._run_btn = _tool_btn(tr("Install selected"), bg="#1d2a10", border="#4a7300", fg="#cfe8a8", bold=True)
         self._run_btn.clicked.connect(self._run)
         row.addWidget(self._run_btn)
@@ -345,11 +384,25 @@ class WinetricksDialog(QDialog):
         busy = self._worker is not None and self._worker.isRunning()
         sel = self._selected()
         try:
-            tool = winetricks.required_tool(self._prefix)
-            found = winetricks.tool_path(self._prefix) is not None
+            tool = "umu-run" if self._runner and self._runner.umu else winetricks.required_tool(self._prefix)
+            found = tool == "umu-run" or winetricks.tool_path(self._prefix) is not None
         except Exception:                                # noqa: BLE001
             _log.debug("ignored error", exc_info=True)
             tool, found = "winetricks", False
+        runner_ready = not self._lutris or self._runner is not None
+        paths = [f"WINEPREFIX={self._prefix.absolute()}"]
+        if self._runner:
+            paths.extend((f"WINE={self._runner.wine}", f"WINESERVER={self._runner.wineserver}"))
+            if self._runner.proton:
+                paths.append(f"PROTONPATH={self._runner.proton}")
+        elif self._steam:
+            paths.append(tr("Wine and wineserver are selected by Protontricks."))
+        elif self._lutris:
+            paths.append(tr("Lutris runner could not be resolved ({configured}).").format(
+                configured=self._configured or tr("Lutris default")))
+        else:
+            paths.append(tr("Wine and wineserver could not be resolved from PATH."))
+        self._paths.setText("\n".join(paths))
         if found:
             self._status.setText(tr('Using {value_1} on {value_2}').format(value_1=tool,
                                     value_2=self._prefix))
@@ -362,21 +415,38 @@ class WinetricksDialog(QDialog):
         if sel and n_inst and not self._force.isChecked():
             self._count.setText(self._count.text() + tr(" (skipped by winetricks unless “reinstall” is ticked)"))
         self._cmd.setText("")
-        if sel and found:
+        if sel and found and runner_ready:
             try:
-                p = winetricks.plan(self._prefix, sel, self._force.isChecked())
+                p = winetricks.plan(self._prefix, sel, self._force.isChecked(), runner=self._runner)
                 self._cmd.setText("$ " + " ".join(p.argv))
             except (ValueError, RuntimeError):
                 pass
-        self._run_btn.setEnabled(not busy and found and bool(sel))
+        self._run_btn.setEnabled(not busy and found and runner_ready and bool(sel))
         self._run_btn.setText(tr('Install {value_1} selected').format(value_1=len(sel)) if sel else tr("Install selected"))
         self._clear_btn.setEnabled(not busy and bool(sel))
         self._cancel_btn.setVisible(busy)
-        for w in (self._tree, self._view, self._search, self._force):
+        self._winecfg_btn.setEnabled(not busy and runner_ready and (self._runner is not None or found))
+        for w in (self._tree, self._view, self._search, self._force, self._runner_choice):
             w.setEnabled(not busy)
 
     # ── run ─────────────────────────────────────────────────────────────────
+    def _runner_changed(self):
+        self._runner = self._runner_choice.currentData()
+        self._sync()
+
+    def _run_winecfg(self):
+        if self._lutris and self._runner is None:
+            return
+        try:
+            plan = winetricks.prefix_command(self._prefix, "winecfg", runner=self._runner)
+        except (ValueError, RuntimeError) as ex:
+            self._log.appendPlainText(str(ex))
+            return
+        self._start_plan(plan)
+
     def _run(self):
+        if self._lutris and self._runner is None:
+            return
         sel = self._selected()
         warns = [(v, self._by_verb[v]["warn"]) for v in sel if self._by_verb[v].get("warn")]
         if warns and QMessageBox.question(
@@ -386,10 +456,13 @@ class WinetricksDialog(QDialog):
                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
             return
         try:
-            p = winetricks.plan(self._prefix, sel, self._force.isChecked())
+            p = winetricks.plan(self._prefix, sel, self._force.isChecked(), runner=self._runner)
         except (ValueError, RuntimeError) as ex:
             self._log.appendPlainText(f"✗ {ex}")
             return
+        self._start_plan(p)
+
+    def _start_plan(self, p):
         self._log.appendPlainText("$ " + " ".join(p.argv))
         self._worker = _TricksWorker(p.argv, p.env, self)
         self._worker.line.connect(self._log.appendPlainText)

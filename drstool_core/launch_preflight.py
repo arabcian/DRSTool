@@ -11,6 +11,8 @@ import shutil
 from pathlib import Path
 from typing import Callable, Mapping, Sequence
 
+from .vulkan_layers import LAYER_PATH_VARIABLES, discover
+
 
 def _finding(severity: str, code: str, message: str, evidence: str, check: str) -> dict:
     return dict(severity=severity, code=code, message=message, evidence=evidence, verify=check)
@@ -74,15 +76,38 @@ def evaluate(payload: Mapping, *, command: Sequence[str] = (), prefix: str = "",
         add('unknown', 'prefix-unknown', tr('Wine prefix is not specified; launcher may select it dynamically.'),
             tr('No WINEPREFIX and no game prefix supplied.'), tr('Inspect launcher and STEAM_COMPAT_DATA_PATH.'))
 
-    for name in ('VK_LAYER_PATH', 'VK_ADD_LAYER_PATH'):
-        value = env.get(name, '')
-        if not value:
+    for name in LAYER_PATH_VARIABLES:
+        if name == 'VK_ADD_LAYER_PATH' and 'VK_LAYER_PATH' in env:
             continue
-        parts = str(value).split(os.pathsep)
-        absent = [p for p in parts if p and not path_is_dir(os.path.expanduser(p))]
+        if name == 'VK_ADD_IMPLICIT_LAYER_PATH' and 'VK_IMPLICIT_LAYER_PATH' in env:
+            continue
+        parts = str(env.get(name, '')).split(os.pathsep)
+        absent = [p for p in parts if p and not path_is_dir(p)
+                  and not (p.endswith(".json") and path_exists(p))]
         if absent:
-            add('warn', 'layer-dir-missing', tr('{name} contains a missing directory.').format(name=name),
-                tr('{name}: {count} nonexistent path(s)').format(name=name, count=len(absent)), tr('Inspect configured Vulkan layer search paths.'))
+            add('warn', 'layer-dir-missing', tr('{name} contains a missing path.').format(name=name),
+                f'{name}: ' + os.pathsep.join(absent), tr('Inspect configured Vulkan layer search paths.'))
+
+    layers, manifest_errors = discover(env)
+    for name, manifests in layers.items():
+        details = []
+        for manifest in manifests:
+            library = manifest.library
+            if manifest.missing_library:
+                library += " " + tr("(library missing)")
+            elif library and "/" not in library:
+                library += " " + tr("(resolved by the dynamic linker)")
+            arch = f" [{manifest.architecture}]" if manifest.architecture else ""
+            details.append(f"{manifest.file}{arch} → {library or tr('(no library path)')}")
+        duplicate = len({manifest.file for manifest in manifests}) > 1
+        message = (tr("Vulkan layer appears in multiple manifests: {name}") if duplicate
+                   else tr("Vulkan layer manifest: {name}"))
+        add('warn' if any(m.missing_library for m in manifests) else 'info',
+            'layer-manifest-duplicate' if duplicate else 'layer-manifest', message.format(name=name),
+            "\n".join(details), tr('Check the manifest and its library in the game runtime.'))
+    for file, error in manifest_errors:
+        add('warn', 'layer-manifest-invalid', tr("Could not read a Vulkan layer manifest."),
+            f'{file}: {error}', tr('Check the manifest and its library in the game runtime.'))
     preload = str(env.get('LD_PRELOAD') or '').strip()
     if preload:
         # glibc accepts spaces and colons as separators, not shell quoting.

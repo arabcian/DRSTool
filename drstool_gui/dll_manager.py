@@ -1155,7 +1155,8 @@ class DllManagerWidget(QWidget):
             toast(tr('{value_1} has no Wine prefix (native game?) — nothing to install into').format(value_1=st.game.name), "warn")
             return
         from .winetricks_dialog import WinetricksDialog
-        WinetricksDialog(st.game.prefix, st.game.name, self).exec()
+        runner_context = {"game": st.game} if st.game.launcher == "Lutris" else {}
+        WinetricksDialog(st.game.prefix, st.game.name, self, **runner_context).exec()
         self.scan(only=[st.game])
 
     def _sync_buttons(self):

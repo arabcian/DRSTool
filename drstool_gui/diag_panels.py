@@ -1,11 +1,13 @@
 """Linter and System info pages."""
 
+import json
+import sys
 from typing import List
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QProcess, QSignalBlocker, QTimer, Qt, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
-    QCheckBox, QHBoxLayout, QHeaderView, QLabel, QPlainTextEdit, QTableWidget, QTableWidgetItem,
+    QCheckBox, QComboBox, QDialog, QHBoxLayout, QHeaderView, QLabel, QPlainTextEdit, QTableWidget, QTableWidgetItem,
     QVBoxLayout, QWidget,
 )
 
@@ -100,6 +102,82 @@ class LinterWidget(QWidget):
         t.resizeRowsToContents()
 
 
+class WaylandProbeDialog(QDialog):
+    STATUS = {
+        "wayland-connection": "Could not connect to Wayland.",
+        "wayland-surface": "Could not create the Wayland surface.",
+        "vulkan-surface": "Could not create the Vulkan Wayland surface.",
+        "vulkan-instance": "Could not create the Vulkan instance.",
+        "gpu-unavailable": "The selected GPU is unavailable to the probe.",
+        "surface-query": "Vulkan could not query the Wayland surface.",
+        "libraries-unavailable": "The Wayland or Vulkan loader library is unavailable.",
+        "no-presentation": "No queue family on this GPU can present to the Wayland surface.",
+        "no-hdr": "Wayland presentation is supported. No HDR color space was listed.",
+        "hdr": "Wayland presentation is supported. The surface listed HDR color spaces.",
+    }
+
+    def __init__(self, index, name, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle(tr("Wayland and HDR surface test"))
+        self.resize(680, 360)
+        layout = QVBoxLayout(self)
+        self._output = QPlainTextEdit()
+        self._output.setReadOnly(True)
+        self._output.setStyleSheet(_MONO_BOX_QSS)
+        self._name = name or tr("Default Vulkan GPU")
+        self._output.setPlainText(self._name + "\n" + tr("Creating a Wayland Vulkan surface…"))
+        layout.addWidget(self._output)
+        button = _tool_btn(tr("Close"))
+        button.clicked.connect(self.close)
+        layout.addWidget(button)
+        self._timed_out = False
+        self._process = QProcess(self)
+        self._process.finished.connect(self._result)
+        self._process.errorOccurred.connect(self._process_error)
+        self._timeout = QTimer(self, singleShot=True, interval=12000)
+        self._timeout.timeout.connect(self._expire)
+        self.finished.connect(self._stop)
+        self._process.start(sys.executable, ["-m", "drstool_core.wayland_probe", str(index), name])
+        self._timeout.start()
+
+    def _stop(self):
+        self._timeout.stop()
+        if self._process.state() != QProcess.NotRunning:
+            self._process.kill()
+            self._process.waitForFinished(250)
+
+    def _expire(self):
+        self._timed_out = True
+        self._output.setPlainText(tr("The Wayland surface test timed out."))
+        self._process.kill()
+
+    def _process_error(self, error):
+        if error == QProcess.FailedToStart:
+            self._timeout.stop()
+            self._output.setPlainText(self._process.errorString())
+
+    def _result(self, code, _status):
+        self._timeout.stop()
+        if self._timed_out:
+            return
+        stderr = bytes(self._process.readAllStandardError()).decode("utf-8", "replace").strip()
+        try:
+            result = json.loads(bytes(self._process.readAllStandardOutput())) if code == 0 else {}
+        except (ValueError, UnicodeError):
+            result = {}
+        message = self.STATUS.get(result.get("status"), "The Wayland surface test failed.")
+        lines = [self._name, tr(message)]
+        if result.get("detail"):
+            lines.append(result["detail"])
+        if result.get("queues"):
+            lines.append(tr("Present-capable queue families: {queues}").format(
+                queues=", ".join(map(str, result["queues"]))))
+        lines.extend(f"{fmt}  ·  {space}" for fmt, space in result.get("formats", ()))
+        if stderr:
+            lines.extend(("", stderr[-3000:]))
+        self._output.setPlainText("\n".join(lines))
+
+
 class SystemInfoWidget(QWidget):
     WATCH = [("VK_NV_low_latency2", "Reflex / DXVK low-latency"),
              ("VK_EXT_descriptor_heap", "descriptor heap (DXVK / VKD3D flag)"),
@@ -131,7 +209,13 @@ class SystemInfoWidget(QWidget):
         b = _tool_btn(tr("Re-probe"))
         b.clicked.connect(lambda: SYSHUB.refresh(force=True))
         row.addWidget(b)
-        row.addStretch(1)
+        self._gpu = QComboBox()
+        self._gpu.setAccessibleName(tr("Vulkan GPU"))
+        self._gpu.currentIndexChanged.connect(lambda _index: self._render_info())
+        row.addWidget(self._gpu, 1)
+        self._test = _tool_btn(tr("Test Wayland / HDR surface"))
+        self._test.clicked.connect(self._test_surface)
+        row.addWidget(self._test)
         lay.addLayout(row)
         self._text = QPlainTextEdit()
         self._text.setReadOnly(True)
@@ -141,6 +225,35 @@ class SystemInfoWidget(QWidget):
         self.update_info(SYSHUB.info)
 
     def update_info(self, si: SysInfo):
+        self._info = si
+        selected = self._gpu.currentText()
+        with QSignalBlocker(self._gpu):
+            self._gpu.clear()
+            for row, gpu in enumerate(si.vk_gpus):
+                index = gpu.index if gpu.index is not None else row
+                self._gpu.addItem(f"GPU {index} · {gpu.name}")
+            index = self._gpu.findText(selected)
+            if index < 0:
+                index = next((i for i, gpu in enumerate(si.vk_gpus) if gpu.is_nvidia), 0)
+            self._gpu.setCurrentIndex(index if self._gpu.count() else -1)
+        self._render_info()
+
+    def _test_surface(self):
+        row = self._gpu.currentIndex()
+        if row >= 0:
+            gpu = self._info.vk_gpus[row]
+            index, name = gpu.index if gpu.index is not None else row, gpu.name
+        else:
+            index, name = 0, ""
+        dialog = WaylandProbeDialog(index, name, self)
+        dialog.setAttribute(Qt.WA_DeleteOnClose)
+        dialog.show()
+
+    def _render_info(self):
+        si = self._info
+        row = self._gpu.currentIndex()
+        self._gpu.setEnabled(row >= 0)
+        self._test.setEnabled(si.probed)
         L = []
         if not si.probed:
             L.append(tr("Probing…"))
@@ -154,14 +267,15 @@ class SystemInfoWidget(QWidget):
             for tname in ("gamescope", "mangohud", "vulkaninfo", "nvidia-smi", "wine", "zstd"):
                 L.append(f"{tname:<13} : {si.tools.get(tname, '—')}")
             L.append("")
-            if si.vk_ok:
+            if si.vk_ok and row >= 0:
                 for i, g in enumerate(si.vk_gpus):
                     L.append(tr("Vulkan GPU{index}   : {name}  [{driver}]  {count} device exts").format(
-                        index=i, name=g.name, driver=g.driver or tr("driver ?"), count=len(g.exts)))
+                        index=g.index if g.index is not None else i, name=g.name, driver=g.driver or tr("driver ?"), count=len(g.exts)))
                 L.append("")
-                L.append(tr("Watched extensions (NVIDIA device if present, else all):"))
+                gpu = si.vk_gpus[row]
+                L.append(tr("Watched extensions for {gpu}").format(gpu=gpu.name))
                 for ext, what in self.WATCH:
-                    v = si.has_ext(ext)
+                    v = ext in (si.vk_instance_exts if ext == "VK_EXT_swapchain_colorspace" else gpu.exts)
                     L.append(f"  {'✔' if v else '✘'}  {ext:<34} {tr(what)}")
             else:
                 L.append(f"Vulkan        : {si.vulkaninfo_error or tr('unknown')}")

@@ -7,10 +7,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from PySide6.QtCore import QThread, QTimer, Signal
-from PySide6.QtGui import QColor, QSyntaxHighlighter, QTextCharFormat
+from PySide6.QtCore import QThread, QTimer, Signal, Qt
+from PySide6.QtGui import QColor, QSyntaxHighlighter, QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
+    QApplication, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
     QPlainTextEdit, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
@@ -149,6 +149,9 @@ class LogViewerWidget(QWidget):
         self._lines: List[str] = []
         self._levels: List[str] = []
         self._hits: Dict[str, int] = {}
+        self._matches: List[int] = []
+        self._match_index = -1
+        self._context_lines: List[str] = []
         self._buffer_chars = 0
         self._n_shown = 0                     # lines matching the filter (the view keeps MAX_SHOW)
         self._gen = 0                        # id of the latest load request
@@ -196,20 +199,42 @@ class LogViewerWidget(QWidget):
         row.addWidget(self._find, 1)
         self._follow = QCheckBox(tr("follow"))
         self._follow.setStyleSheet(f"color:{T['text2']};")
-        self._follow.toggled.connect(lambda on: self._timer.start() if on else self._timer.stop())
+        self._follow.toggled.connect(self._follow_changed)
         row.addWidget(self._follow)
         lay.addLayout(row)
         self._rules = QTableWidget(0, 4)
         self._rules.setHorizontalHeaderLabels([tr("Detected"), "×", tr("Hint"), ""])
         self._rules.verticalHeader().setVisible(False)
         self._rules.setEditTriggers(QTableWidget.NoEditTriggers)
-        self._rules.setSelectionMode(QTableWidget.NoSelection)
+        self._rules.setSelectionMode(QTableWidget.SingleSelection)
+        self._rules.setSelectionBehavior(QTableWidget.SelectRows)
+        self._rules.cellClicked.connect(self._jump_to_rule)
+        self._rules.cellActivated.connect(self._jump_to_rule)
         self._rules.setWordWrap(True)
         self._rules.setMaximumHeight(150)
         hh = self._rules.horizontalHeader()
         hh.setSectionResizeMode(2, QHeaderView.Stretch)
         self._rules.setStyleSheet(_table_qss())
         lay.addWidget(self._rules)
+        self._navigation = QWidget()
+        navigation = QHBoxLayout(self._navigation)
+        navigation.setContentsMargins(0, 0, 0, 0)
+        self._match_status = QLabel()
+        navigation.addWidget(self._match_status, 1)
+        self._previous_match = _tool_btn(tr("Previous match"))
+        self._previous_match.clicked.connect(lambda: self._show_match(self._match_index - 1))
+        navigation.addWidget(self._previous_match)
+        self._next_match = _tool_btn(tr("Next match"))
+        self._next_match.clicked.connect(lambda: self._show_match(self._match_index + 1))
+        navigation.addWidget(self._next_match)
+        copy = _tool_btn(tr("Copy context"))
+        copy.clicked.connect(lambda: QApplication.clipboard().setText("\n".join(self._context_lines)))
+        navigation.addWidget(copy)
+        back = _tool_btn(tr("Back to log"))
+        back.clicked.connect(self._render)
+        navigation.addWidget(back)
+        self._navigation.setVisible(False)
+        lay.addWidget(self._navigation)
         self._view = QPlainTextEdit()
         self._view.setReadOnly(True)
         self._view.setLineWrapMode(QPlainTextEdit.NoWrap)
@@ -344,6 +369,7 @@ class LogViewerWidget(QWidget):
 
     def _load(self, path: Path):
         """Reads and analyses on a worker thread (a 6 MB log froze the window for ~1.5 s)."""
+        self._clear_match()
         self._path = path
         self._gen += 1
         self._loading = True
@@ -413,7 +439,64 @@ class LogViewerWidget(QWidget):
                 sb.setValue(sb.maximum())
         self._render_summary()
 
+    def _follow_changed(self, on):
+        if on:
+            if self._matches:
+                self._render()
+            self._timer.start()
+        else:
+            self._timer.stop()
+
+    def _clear_match(self):
+        self._matches = []
+        self._match_index = -1
+        self._context_lines = []
+        self._navigation.setVisible(False)
+        if self._follow.isChecked():
+            self._timer.start()
+
+    def _jump_to_rule(self, row, _column):
+        item = self._rules.item(row, 0)
+        if self._loading or item is None:
+            return
+        code = item.data(Qt.UserRole)
+        pattern = next((rx for key, rx, *_ in _LOG_RULES if key == code), None)
+        if pattern is None:
+            return
+        rx = re.compile(pattern)
+        gates = _LOG_GATES[code]
+        self._matches = []
+        for index, line in enumerate(self._lines):
+            low = line.lower()
+            if any(gate in low for gate in gates) and rx.search(line):
+                self._matches.append(index)
+        if self._matches:
+            self._timer.stop()
+            self._find_timer.stop()
+            self._show_match(0)
+        else:
+            self._render()
+
+    def _show_match(self, match):
+        if not 0 <= match < len(self._matches):
+            return
+        self._match_index = match
+        center = self._matches[match]
+        start = max(0, center - 5)
+        self._context_lines = self._lines[start:center + 6]
+        self._view.setPlainText("\n".join(self._context_lines))
+        cursor = QTextCursor(self._view.document().findBlockByNumber(center - start))
+        cursor.select(QTextCursor.LineUnderCursor)
+        self._view.setTextCursor(cursor)
+        self._view.centerCursor()
+        self._match_status.setText(tr("Match {current} of {total}").format(
+            current=match + 1, total=len(self._matches)))
+        self._previous_match.setEnabled(match > 0)
+        self._next_match.setEnabled(match + 1 < len(self._matches))
+        self._navigation.setVisible(True)
+
     def _render(self):
+        self._clear_match()
         want = {k for k, c in self._chk.items() if c.isChecked()}
         needle = self._find.text().lower()
         shown = [ln for ln, lv in zip(self._lines, self._levels)
@@ -437,7 +520,10 @@ class LogViewerWidget(QWidget):
                 continue
             r = self._rules.rowCount()
             self._rules.insertRow(r)
-            self._rules.setItem(r, 0, QTableWidgetItem(tr(title)))
+            detection = QTableWidgetItem(tr(title))
+            detection.setData(Qt.UserRole, code)
+            detection.setToolTip(tr("Go to matching log lines"))
+            self._rules.setItem(r, 0, detection)
             self._rules.setItem(r, 1, QTableWidgetItem(str(hits)))
             self._rules.setItem(r, 2, QTableWidgetItem(tr(hint)))
             if fixes and hasattr(w, "set_env_var"):

@@ -5,13 +5,14 @@ import re
 from pathlib import Path
 from typing import Dict, List
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
-    QCheckBox, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QTableWidget,
+    QCheckBox, QDialog, QHBoxLayout, QHeaderView, QLabel, QListWidget, QListWidgetItem, QTableWidget,
     QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
+from drstool_core import proc_threads
 from drstool_core.provenance import inspect_environment, source_chain
 
 from .catalog_data import ALL_ENV_VARS
@@ -169,6 +170,65 @@ def drs_ids_in_logs(drs: str, files: List[Path]) -> tuple:
     return seen, missing
 
 
+class ThreadMonitorDialog(QDialog):
+    SECONDS = 30
+
+    def __init__(self, pid, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle(tr("Thread CPU usage — PID {pid}").format(pid=pid))
+        self.resize(530, 360)
+        self._pid = pid
+        self._samples = self.SECONDS
+        layout = QVBoxLayout(self)
+        self._status = QLabel(tr("Sampling thread CPU usage…"))
+        layout.addWidget(self._status)
+        self._table = QTableWidget(0, 3)
+        self._table.setHorizontalHeaderLabels(["TID", tr("Thread"), tr("CPU (% of one core)")])
+        self._table.setEditTriggers(QTableWidget.NoEditTriggers)
+        self._table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
+        layout.addWidget(self._table)
+        close = _tool_btn(tr("Close"))
+        close.clicked.connect(self.close)
+        layout.addWidget(close)
+        self._timer = QTimer(self)
+        self._timer.setInterval(1000)
+        self._timer.timeout.connect(self._sample)
+        self.finished.connect(self._timer.stop)
+        self._previous = None
+        self._timer.start()
+        self._sample()
+
+    def _sample(self):
+        try:
+            current = proc_threads.snapshot(self._pid)
+            if self._previous is None:
+                self._previous = current
+                return
+            rows = proc_threads.usage(self._previous, current)
+        except (FileNotFoundError, ProcessLookupError):
+            self._timer.stop()
+            message = (tr("Process exited before the first CPU sample.") if self._samples == self.SECONDS
+                       else tr("Process exited. Showing the last CPU sample."))
+            self._status.setText(message)
+            return
+        except (OSError, ValueError, IndexError) as ex:
+            self._timer.stop()
+            self._status.setText(tr("Could not read thread counters: {error}").format(error=ex))
+            return
+
+        self._previous = current
+        self._table.setRowCount(len(rows))
+        for row, (tid, name, percent) in enumerate(rows):
+            for col, value in enumerate((str(tid), name, f"{percent:.1f}")):
+                self._table.setItem(row, col, QTableWidgetItem(value))
+        self._samples -= 1
+        if self._samples:
+            self._status.setText(tr("Process still running. {seconds} s remaining.").format(seconds=self._samples))
+        else:
+            self._timer.stop()
+            self._status.setText(tr("Process still running at the end of the sample."))
+
+
 class LiveProcessWidget(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -187,6 +247,10 @@ class LiveProcessWidget(QWidget):
         self._only.toggled.connect(lambda _c: self.rescan())
         row.addWidget(self._only)
         row.addStretch(1)
+        self._monitor = _tool_btn(tr("Monitor threads (30 s)"))
+        self._monitor.setEnabled(False)
+        self._monitor.clicked.connect(self._monitor_threads)
+        row.addWidget(self._monitor)
         rb = _tool_btn(tr("Refresh"))
         rb.clicked.connect(self.rescan)
         row.addWidget(rb)
@@ -232,12 +296,21 @@ class LiveProcessWidget(QWidget):
         if self._plist.count():
             self._plist.setCurrentRow(0)
         else:
+            self._monitor.setEnabled(False)
             self._env.setRowCount(0)
             self._mod.setRowCount(0)
             self._sum.setText(tr("No matching process running."))
 
+    def _monitor_threads(self):
+        item = self._plist.currentItem()
+        if item is not None:
+            dialog = ThreadMonitorDialog(item.data(Qt.UserRole), self)
+            dialog.setAttribute(Qt.WA_DeleteOnClose)
+            dialog.show()
+
     def inspect(self):
         it = self._plist.currentItem()
+        self._monitor.setEnabled(it is not None)
         if it is None:
             return
         pid = it.data(Qt.UserRole)

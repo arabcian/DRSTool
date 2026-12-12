@@ -37,6 +37,7 @@ class VkGpu:
     vendor_id: int = 0
     driver: str = ""
     exts: set = field(default_factory=set)
+    index: Optional[int] = None
 
     @property
     def is_nvidia(self) -> bool:
@@ -103,7 +104,7 @@ def parse_vulkaninfo(text: str):
     gpus: List[VkGpu] = []
     for i in range(1, len(parts) - 1, 2):
         body = parts[i + 1]
-        g = VkGpu()
+        g = VkGpu(index=int(parts[i]))
         m = re.search(r"deviceName\s*=\s*(.+)", body)
         if m:
             g.name = m.group(1).strip()
@@ -142,7 +143,7 @@ def _vk_cache_load(key: str):
         d = json.loads(_vk_cache_path().read_text(encoding="utf-8"))
         if d.get("key") != key or time.time() - d.get("ts", 0) > _VK_CACHE_TTL:
             return None
-        return set(d["inst"]), [VkGpu(g["name"], g["vendor_id"], g["driver"], set(g["exts"])) for g in d["gpus"]]
+        return set(d["inst"]), [VkGpu(g["name"], g["vendor_id"], g["driver"], set(g["exts"]), g.get("index")) for g in d["gpus"]]
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None
 
@@ -151,7 +152,7 @@ def _vk_cache_save(key: str, inst: set, gpus: List[VkGpu]) -> None:
     try:
         atomic_write(_vk_cache_path(), json.dumps({
             "key": key, "ts": time.time(), "inst": sorted(inst),
-            "gpus": [{"name": g.name, "vendor_id": g.vendor_id, "driver": g.driver, "exts": sorted(g.exts)}
+            "gpus": [{"name": g.name, "vendor_id": g.vendor_id, "driver": g.driver, "exts": sorted(g.exts), "index": g.index}
                      for g in gpus]}))
     except OSError:
         _log.debug("vulkan probe cache not written", exc_info=True)

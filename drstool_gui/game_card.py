@@ -1342,7 +1342,7 @@ class GameCardWidget(QWidget):
         if self.game is None or self.game.prefix is None or winetricks is None:
             return
         from .winetricks_dialog import WinetricksDialog
-        WinetricksDialog(self.game.prefix, self.game.name, self, suggest=suggest).exec()
+        WinetricksDialog(self.game.prefix, self.game.name, self, suggest=suggest, game=self.game).exec()
         self.reload()                      # the log / DLL tiles may have changed
 
     def _prefix_menu(self):
@@ -1362,8 +1362,12 @@ class GameCardWidget(QWidget):
 
     def _prefix_run(self, action: str):
         from PySide6.QtCore import QProcess, QProcessEnvironment
+        from .winetricks_dialog import choose_prefix_runner
+        accepted, runner = choose_prefix_runner(self.game, self)
+        if not accepted:
+            return
         try:
-            plan = winetricks.prefix_command(self.game.prefix, action)
+            plan = winetricks.prefix_command(self.game.prefix, action, runner=runner)
         except (RuntimeError, ValueError) as ex:
             toast(str(ex), "error")
             return

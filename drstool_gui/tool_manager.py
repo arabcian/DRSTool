@@ -13,7 +13,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -144,6 +144,15 @@ class TMVer:
     size: int = 0
     csum: str = ""               # SHA-512 sidecar URL
     ref: str = ""                # actions: workflow run id
+
+
+@dataclass(frozen=True)
+class TMSavedArchive:
+    version: TMVer
+    path: Path
+    size: int
+    sha512: str
+    publisher_verified: bool
 
 
 @dataclass
@@ -425,25 +434,83 @@ def _tm_checksum_value(text: str, filename: str) -> str:
     raise RuntimeError(f"no unambiguous SHA-512 checksum for {filename!r}")
 
 
+def _tm_hash(path: Path, cancel, prog):
+    h, done, size = hashlib.sha512(), 0, max(path.stat().st_size, 1)
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            if cancel.is_set():
+                raise _TMCancelled()
+            h.update(chunk)
+            done += len(chunk)
+            prog("Verifying", done, size)
+    return h
+
+
 def _tm_verify(path: Path, csum_url: str, cancel, prog, digest=None, filename: str | None = None) -> str:
-    """`digest`: SHA-512 calculated while downloading, else hash from disk."""
+    """Use a precomputed SHA-512, or hash the full archive from disk."""
     if not csum_url:
         return "UNVERIFIED — no checksum published for this build"
     checksum = _tm_checksum_value(_tm_get(csum_url, "*/*").decode("utf-8", "replace"),
                                   filename or path.name)
-    h = digest
-    if h is None:
-        h, done, size = hashlib.sha512(), 0, max(path.stat().st_size, 1)
-        with open(path, "rb") as f:
-            for chunk in iter(lambda: f.read(1 << 20), b""):
-                if cancel.is_set():
-                    raise _TMCancelled()
-                h.update(chunk)
-                done += len(chunk)
-                prog("Verifying", done, size)
+    h = digest if digest is not None else _tm_hash(path, cancel, prog)
     if h.hexdigest() != checksum:
         raise RuntimeError("SHA-512 mismatch — the download is corrupted; nothing was installed")
     return "SHA-512 verified"
+
+
+def _tm_offline_tool_dir(tool):
+    source = json.dumps([tool.id, tool.kind, tool.src, tool.url, tool.api, tool.repo, tool.ref])
+    return _tm_cache_dir() / "offline" / hashlib.sha256(source.encode()).hexdigest()
+
+
+def _tm_saved_versions(tool):
+    entries = []
+    if tool.kind not in ("proton", "wine"):
+        return entries
+    for metadata in _tm_offline_tool_dir(tool).glob("*/archive.json"):
+        if metadata.parent.name.startswith(".") or metadata.parent.is_symlink() or metadata.is_symlink():
+            continue
+        try:
+            data = json.loads(metadata.read_text(encoding="utf-8"))
+            version = TMVer(**data["version"])
+            archive = metadata.with_name("archive.zip" if version.name.endswith(".zip") else "archive.tar")
+            if archive.is_symlink() or not archive.is_file() or archive.stat().st_size != data["size"]:
+                continue
+            if not re.fullmatch(r"[a-f0-9]{128}", data["sha512"]):
+                continue
+            entries.append(TMSavedArchive(version, archive, data["size"], data["sha512"],
+                                          data["publisher_verified"] is True))
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            continue
+    return sorted(entries, key=lambda e: (e.version.date, e.version.label), reverse=True)
+
+
+def _tm_keep_archive(tool, ver, path, digest, publisher_verified):
+    root = _tm_offline_tool_dir(tool)
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    metadata = {"version": asdict(ver), "size": path.stat().st_size,
+                "sha512": digest.hexdigest(), "publisher_verified": publisher_verified}
+    key = hashlib.sha256(json.dumps(metadata, sort_keys=True).encode()).hexdigest()
+    with file_lock(root / key):
+        dest = root / key
+        name = "archive.zip" if ver.name.endswith(".zip") else "archive.tar"
+        if dest.is_symlink():
+            raise RuntimeError(f"invalid saved archive directory: {dest}")
+        if dest.is_dir():
+            os.replace(path, dest / name)
+        else:
+            stage = Path(tempfile.mkdtemp(prefix=".saving-", dir=root))
+            try:
+                atomic_write_json(stage / "archive.json", metadata)
+                os.replace(path, stage / name)
+                try:
+                    os.rename(stage, dest)
+                except OSError:
+                    os.replace(stage / name, path)
+                    raise
+            finally:
+                shutil.rmtree(stage, ignore_errors=True)
+    return dest
 
 
 def _tm_untar(path: Path, dest: Path, cancel, prog, label: str = "Extracting"):
@@ -534,7 +601,8 @@ def _tm_read_info(p: Path) -> Optional[dict]:
         return None
 
 
-def tm_install(tool: TMTool, ver: TMVer, launcher: TMLauncher, force: bool, cancel, log, prog) -> dict:
+def tm_install(tool: TMTool, ver: TMVer, launcher: TMLauncher, force: bool, cancel, log, prog,
+               *, keep_archive: bool = False, saved=None) -> dict:
     dest = launcher.dir_for(tool.kind)
     if dest is None or not launcher.supports(tool):
         raise RuntimeError(f"{tool.name} cannot be installed for {launcher.label}")
@@ -560,29 +628,56 @@ def tm_install(tool: TMTool, ver: TMVer, launcher: TMLauncher, force: bool, canc
                 not old.name.startswith('.drstool-tm-install-') and
                 time.time() - old.stat().st_mtime > 86400):
             shutil.rmtree(old, ignore_errors=True)
-    if tool.src == "actions":
+    if saved is not None:
+        ver = saved.version
+    elif tool.src == "actions":
         log(f"  resolving CI artifact of run {ver.ref} …")
-        ver = _tm_actions_resolve(tool, ver)
-    if not ver.url:
+        ver = _tm_actions_resolve(tool, replace(ver))
+    if saved is None and not ver.url:
         raise RuntimeError(f"no download found for {tool.name} {ver.label}")
-    if ver.size:
-        for where, need in ((dest, ver.size * 4), (_tm_cache_dir(), ver.size * 1.2)):
+    cache = _tm_cache_dir()
+    size = saved.size if saved is not None else ver.size
+    if size:
+        needs = [(dest, size * 4)]
+        if saved is None:
+            needs.append((cache, size * 1.2))
+        for where, need in needs:
             if shutil.disk_usage(where).free < need:
                 raise RuntimeError(f"not enough free space in {where} (about {int(need / 1048576)} MB needed)")
-    cache = _tm_cache_dir()
-    for old in cache.glob("part-*"):                          # abandoned partial downloads
-        if time.time() - old.stat().st_mtime > 7 * 86400:
-            old.unlink(missing_ok=True)
-            old.with_name(old.name + '.http.json').unlink(missing_ok=True)
     # Stable name per URL: an interrupted download is kept here and resumed next time.
-    archive = cache / ("part-" + hashlib.sha256(ver.url.encode()).hexdigest()[:16] + "-"
-                       + re.sub(r"[^\w.\-]", "_", ver.name or "x"))
-    stage = Path(tempfile.mkdtemp(prefix=".drstool-tm-stage-", dir=dest))
-    ok = False
-    try:
-        log(f"  ↓ {ver.name or ver.url}" + (f"  ({ngx_human(ver.size)})" if ver.size else ""))
-        _tm_download(ver.url, archive, ver.size, cancel, prog)
-        log("  " + _tm_verify(archive, ver.csum, cancel, prog, filename=ver.name))
+    download = cache / ("part-" + hashlib.sha256(ver.url.encode()).hexdigest()[:16] + "-"
+                        + re.sub(r"[^\w.\-]", "_", ver.name or "x"))
+    # Use a separate lock namespace so stale-part cleanup cannot remove locks.
+    lock_dir = cache / "locks"
+    lock_dir.mkdir(exist_ok=True)
+    for old in cache.glob("part-*"):
+        if old.name.endswith(".http.json"):
+            continue
+        try:
+            if time.time() - old.stat().st_mtime > 7 * 86400:
+                with file_lock(lock_dir / old.name, blocking=False):
+                    if old.exists() and time.time() - old.stat().st_mtime > 7 * 86400:
+                        old.unlink()
+                        old.with_name(old.name + '.http.json').unlink(missing_ok=True)
+        except (OSError, RuntimeError):
+            continue
+    archive = saved.path if saved is not None else download
+    with (file_lock(lock_dir / download.name),
+          tempfile.TemporaryDirectory(prefix=".drstool-tm-stage-", dir=dest,
+                                      ignore_cleanup_errors=True) as staging):
+        stage = Path(staging)
+        if saved is not None:
+            log(f"  {ver.label} · {ngx_human(saved.size)} · " +
+                (tr("Publisher SHA-512 verified") if saved.publisher_verified else tr("No publisher checksum")))
+            if _tm_hash(archive, cancel, prog).hexdigest() != saved.sha512:
+                raise RuntimeError(tr("Saved archive SHA-512 mismatch — nothing was installed"))
+            digest = None
+        else:
+            log(f"  ↓ {ver.name or ver.url}" + (f"  ({ngx_human(ver.size)})" if ver.size else ""))
+            _tm_download(ver.url, archive, ver.size, cancel, prog)
+            retain = keep_archive and tool.kind in ("proton", "wine")
+            digest = _tm_hash(archive, cancel, prog) if retain else None
+            log("  " + _tm_verify(archive, ver.csum, cancel, prog, digest=digest, filename=ver.name))
         _tm_extract(tool, ver, archive, stage, cancel, prog)
         prog("Installing", 0, 0)
         main = _tm_post(tool, stage)
@@ -646,18 +741,24 @@ def tm_install(tool: TMTool, ver: TMVer, launcher: TMLauncher, force: bool, canc
             except (OSError, RuntimeError, ValueError) as ex:
                 log(f'  ⚠ Installed, but old-version cleanup pending: {ex}; '
                     f'journal: {journal_path}')
-            ok = True
-            return {'path': dest / main_name, 'tool': tool.name, 'version': ver.label,
-                    'note': '', 'all': [dest / d.name for d in dirs]}
-
-    finally:
-        if ok:
+        kept = True
+        if digest is not None:
+            try:
+                size = archive.stat().st_size
+                offline = _tm_keep_archive(tool, ver, archive, digest, bool(ver.csum))
+                log(tr("Saved archive: {version} · {size} · {folder}").format(
+                    version=ver.label, size=ngx_human(size), folder=offline))
+            except (OSError, RuntimeError) as exc:
+                kept = False  # Installation succeeded. Leave the download available for retry.
+                log(tr("Installed, but could not save an offline copy: {error}").format(error=exc))
+        if saved is None and kept:
             try:
                 archive.unlink(missing_ok=True)
                 archive.with_name(archive.name + '.http.json').unlink(missing_ok=True)
-            except OSError as ex:
-                log(f'  installed successfully but could not clean download cache: {ex}')
-        shutil.rmtree(stage, ignore_errors=True)
+            except OSError as exc:
+                log(f'  installed successfully but could not clean download cache: {exc}')
+        return {'path': dest / main_name, 'tool': tool.name, 'version': ver.label,
+                    'note': '', 'all': [dest / d.name for d in dirs]}
 
 
 def tm_remove(path: Path, folder: Path):
@@ -735,17 +836,18 @@ def tm_set_steam_default(root: Path, internal: str) -> str:
 
 class _TMWorker(QThread):
     log = Signal(str)
-    progress = Signal(int, int, str)             # done, total, stage
+    progress = Signal(object, object, str)       # byte counts may exceed a Qt int
     versions = Signal(str, object)               # tool id, List[TMVer]
     latest = Signal(object)                      # {(tool name, variant): TMVer}
     done = Signal(object)                        # List[result dict]
     failed = Signal(str)
 
     def __init__(self, mode: str, tool: Optional[TMTool] = None, launcher: Optional[TMLauncher] = None,
-                 jobs=None, force: bool = False, tools=None, parent=None):
+                 jobs=None, force: bool = False, tools=None, parent=None, *, keep_archive: bool = False):
         super().__init__(parent)
         self.mode, self.tool, self.launcher = mode, tool, launcher
         self.jobs, self.force, self.tools = jobs or [], force, tools or []
+        self.keep_archive = keep_archive
         self._cancel = _threading.Event()
         self._t = 0.0
 
@@ -781,10 +883,12 @@ class _TMWorker(QThread):
                 self.latest.emit(res)
             else:                                # install / update: [(tool, ver, [old paths])]
                 results = []
-                for tool, ver, olds in self.jobs:
+                for tool, selected, olds in self.jobs:
+                    saved = selected if isinstance(selected, TMSavedArchive) else None
+                    ver = saved.version if saved else selected
                     self.log.emit(f"{tool.name} {ver.label} → {self.launcher.label}")
                     r = tm_install(tool, ver, self.launcher, self.force, self._cancel,
-                                   self.log.emit, self._prog)
+                                   self.log.emit, self._prog, keep_archive=self.keep_archive, saved=saved)
                     self.log.emit(f"  ✔ {r['path']}" + (f"\n  ⚠ {r['note']}" if r["note"] else ""))
                     folder = r["path"].parent
                     for old in olds:
@@ -872,6 +976,11 @@ class ToolManagerWidget(QWidget):
         g.addLayout(r)
         r = FlowLayout()                    # the install actions wrap below on narrow windows
         r.add_stretch()
+        self._offline = QCheckBox(tr("Saved archives only"))
+        self._offline.toggled.connect(lambda _on: self._on_tool())
+        r.addWidget(self._offline)
+        self._keep_archive = QCheckBox(tr("Keep archive for offline installation"))
+        r.addWidget(self._keep_archive)
         self._force = QCheckBox(tr("Reinstall if present"))
         r.addWidget(self._force)
         self._binst = _tool_btn(tr("Install"), bg="#26330f", border="#4a7300", fg="#cfe9a0", bold=True)
@@ -957,7 +1066,7 @@ class ToolManagerWidget(QWidget):
 
     def _busy(self, on: bool):
         self._active = on
-        for w in (self._lc, self._tc, self._vc, self._bfetch, self._adv, self._bupd_chk, self._force):
+        for w in (self._lc, self._tc, self._vc, self._bfetch, self._adv, self._bupd_chk, self._force, self._offline):
             w.setEnabled(not on)
         self._bstop.setEnabled(on)
         if not on:
@@ -977,9 +1086,9 @@ class ToolManagerWidget(QWidget):
         w.start()
 
     def _on_progress(self, done: int, total: int, stage: str):
-        self._bar.setRange(0, total if total > 0 else 0)
+        self._bar.setRange(0, 1000 if total > 0 else 0)
         if total > 0:
-            self._bar.setValue(min(done, total))
+            self._bar.setValue(min(1000, done * 1000 // total))
             self._stage.setText(f"{stage}  {ngx_human(done)} / {ngx_human(total)}" if stage == "Downloading"
                                 else f"{stage}  {min(100, done * 100 // total)}%")
         else:
@@ -1056,6 +1165,19 @@ class ToolManagerWidget(QWidget):
 
     def _fill_versions(self, t: TMTool):
         self._vc.clear()
+        if self._offline.isChecked():
+            try:
+                saved = _tm_saved_versions(t)
+            except OSError as ex:
+                self._say(str(ex))
+                saved = []
+            for item in saved:
+                verification = tr("Publisher SHA-512 verified") if item.publisher_verified else tr("No publisher checksum")
+                self._vc.addItem(f"{item.version.label}  ·  {ngx_human(item.size)}  ·  {verification}", item)
+            if not saved:
+                self._vc.addItem(tr("— no saved archives for this tool —"), None)
+            self._sel_changed()
+            return
         vs = self._vers.get(t.id)
         if vs is None:
             self._vc.addItem(tr("— press “Fetch versions” —"), None)
@@ -1080,7 +1202,7 @@ class ToolManagerWidget(QWidget):
 
     def _fetch(self):
         t = self._tc.currentData()
-        if t is None or not self._idle():
+        if t is None or not self._idle() or self._offline.isChecked():
             return
         self._say(f"Fetching versions of {t.name} …")
         w = _TMWorker("versions", tool=t)
@@ -1098,8 +1220,22 @@ class ToolManagerWidget(QWidget):
         t, v, l = self._tc.currentData(), self._vc.currentData(), self._launcher()
         if t is None or v is None or l is None or not self._idle():
             return
+        saved = v if isinstance(v, TMSavedArchive) else None
+        version = saved.version if saved else v
         dest = l.dir_for(t.kind)
         if dest is None:
+            return
+        if saved:
+            verification = tr("Publisher SHA-512 verified") if saved.publisher_verified else tr("No publisher checksum")
+            answer = QMessageBox.question(
+                self, tr("Review tool installation"),
+                tr("Install saved {tool} {version} ({size}) into {folder}?\n{verification}").format(
+                    tool=t.name, version=version.label, size=ngx_human(saved.size), folder=dest, verification=verification),
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+            if answer == QMessageBox.Yes:
+                w = _TMWorker("install", launcher=l, jobs=[(t, v, [])], force=self._force.isChecked())
+                w.done.connect(self._on_installed)
+                self._start(w, f"Tool Manager: install saved {t.name} {version.label}")
             return
         replacing = tm_find_installed(dest, t.name, v.label)
         note = ("The existing installation will be replaced after a verified stage."
@@ -1116,7 +1252,8 @@ class ToolManagerWidget(QWidget):
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
         if answer != QMessageBox.Yes:
             return
-        w = _TMWorker("install", launcher=l, jobs=[(t, v, [])], force=self._force.isChecked())
+        w = _TMWorker("install", launcher=l, jobs=[(t, v, [])], force=self._force.isChecked(),
+                      keep_archive=self._keep_archive.isChecked())
         w.done.connect(self._on_installed)
         self._start(w, f"Tool Manager: install {t.name} {v.label}")
 
@@ -1152,9 +1289,14 @@ class ToolManagerWidget(QWidget):
         sel = self._selected()
         idle = self._idle()
         l = self._launcher()
-        self._binst.setEnabled(idle and self._vc.currentData() is not None)
+        offline = self._offline.isChecked()
+        tool = self._tc.currentData()
+        self._keep_archive.setEnabled(idle and not offline and tool is not None and tool.kind in ("proton", "wine"))
+        self._bfetch.setEnabled(idle and not offline)
+        self._binst.setEnabled(idle and l is not None and self._vc.currentData() is not None)
         self._brm.setEnabled(idle and bool(sel))
-        self._bupd.setEnabled(idle and any(self._update_for(e) for e in sel))
+        self._bupd_chk.setEnabled(idle and not offline)
+        self._bupd.setEnabled(idle and not offline and any(self._update_for(e) for e in sel))
         self._bdef.setEnabled(idle and l is not None and l.key == "steam" and len(sel) == 1
                               and sel[0].kind == "proton")
 
@@ -1212,7 +1354,8 @@ class ToolManagerWidget(QWidget):
                 j[2].append(e.path)
         # force: tools with a fixed folder name (boxtron, luxtorpeda, SteamTinkerLaunch …)
         # unpack over the installed one, which without it always failed "already exists".
-        w = _TMWorker("install", launcher=l, jobs=[tuple(j) for j in jobs.values()], force=True)
+        w = _TMWorker("install", launcher=l, jobs=[tuple(j) for j in jobs.values()], force=True,
+                      keep_archive=self._keep_archive.isChecked())
         w.done.connect(lambda _r: self._refresh())
         self._start(w, f"Tool Manager: update {len(jobs)} tool(s)")
 

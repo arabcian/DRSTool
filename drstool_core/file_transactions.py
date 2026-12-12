@@ -355,12 +355,13 @@ def restore(backup: Path, *, journal_name: str = 'transaction.json',
 
 
 @contextmanager
-def file_lock(path: Path):
+def file_lock(path: Path, *, blocking: bool = True):
     """Cross-process advisory exclusive lock for DRSTool's JSON stores."""
     path.parent.mkdir(parents=True, exist_ok=True)
     lockfile = path.with_name(path.name + '.lock')
     with lockfile.open('a+b') as stream:
-        fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
+        mode = fcntl.LOCK_EX if blocking else fcntl.LOCK_EX | fcntl.LOCK_NB
+        fcntl.flock(stream.fileno(), mode)
         try:
             yield
         finally:
