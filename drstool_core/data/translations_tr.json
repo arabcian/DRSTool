@@ -1959,7 +1959,7 @@
   "Use the fallback sleep-based vblank timer instead of timerfd. Debug only.": "Timerfd yerine geri dönüş uyku tabanlı vblank zamanlayıcısını kullanın. Yalnızca hata ayıklama.",
   "Use the kernel-backed ntsync driver for Wine's in-process synchronization primitives instead of Esync/Fsync. Lower CPU overhead and more consistent timing than Fsync in titles that need it. On newer Proton-CachyOS/Valve Proton 11 builds ntsync is already the default and this variable has been removed there — use PROTON_NO_NTSYNC=1 on those builds to go back to Fsync.": "Wine'ın işlem içi senkronizasyon ilkelleri için Esync/Fsync yerine çekirdek destekli ntsync sürücüsünü kullanın. İhtiyaç duyulan oyunlarda Fsync'e göre daha düşük CPU yükü ve daha tutarlı zamanlama. Daha yeni Proton-CachyOS/Valve Proton 11 yapılarında ntsync zaten varsayılandır ve bu değişken burada kaldırılmıştır; Fsync'e geri dönmek için bu yapılarda PROTON_NO_NTSYNC=1 kullanın.",
   "Use thin image tiling for 3D UAV textures, which can help performance on some titles. Auto-applied for The Last of Us Part I.": "3D UAV dokuları için, bazı başlıklarda performansa yardımcı olabilecek ince görüntü döşemesi kullanın. The Last of Us Part I için Auto uygulandı.",
-  "Use this MangoHud / FLM_CSV file for the game (the newest capture wins)": "Oyun için bu MangoHud / FLM_CSV dosyasını kullanın (en yeni yakalama kazanır)",
+  "Use this MangoHud / FLM_CSV file for the game. It stays selected while the file exists; newer captures are not shown.": "Oyun için bu MangoHud / FLM_CSV dosyasını kullanın. Dosya var olduğu sürece seçili kalır; daha yeni yakalamalar gösterilmez.",
   "Use together with PROTON_NVIDIA_LIBS to restrict the shims to 64-bit only. Fixes bad performance/crashes on RTX 4000/5000-series cards when the 32-bit nvidia-libs shims get loaded for a 32-bit game.": "Ayarlamaları yalnızca 64 bit ile sınırlamak için PROTON_NVIDIA_LIBS ile birlikte kullanın. 32 bitlik bir oyun için 32 bitlik nvidia-libs dolguları yüklendiğinde RTX 4000/5000 serisi kartlardaki kötü performansı/çökmeleri düzeltir.",
   "Use wined3d (OpenGL) for d3d11 only, keeping DXVK for the rest. Debug/compat.": "Yalnızca d3d11 için wined3d (OpenGL) kullanın, geri kalanı için DXVK'yi koruyun. Hata ayıklama/uyumluluk.",
   "User-reported settings (at own risk)": "Kullanıcı tarafından bildirilen ayarlar (riski size ait olmak üzere)",
@@ -2561,5 +2561,6 @@
   "✔ found": "✔ bulundu",
   "✔ {value_1} “{value_2}” in the Steam library (app id {value_3}).{value_4}": "✔ Steam kütüphanesindeki {value_1} “{value_2}” (uygulama kimliği {value_3}).{value_4}",
   "✘  Not installed  —  wrapper not found at {value_1}.  Click Install to build and install from the bundled source.": "✘ Kurulu değil — sarmalayıcı {value_1}'de bulunamadı.  Birlikte verilen kaynaktan derlemek ve yüklemek için Yükle'ye tıklayın.",
-  "✘ not found": "✘ bulunamadı"
+  "✘ not found": "✘ bulunamadı",
+  "Vulkan        : no GPU found in the vulkaninfo output": "Vulkan        : vulkaninfo çıktısında GPU bulunamadı"
 }

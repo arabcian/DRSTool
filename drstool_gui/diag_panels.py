@@ -11,6 +11,8 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
+from drstool_core import wayland_probe
+
 from .i18n import tr
 from .lint import LintIssue
 from .sysinfo import SYSHUB, SysInfo
@@ -137,7 +139,9 @@ class WaylandProbeDialog(QDialog):
         self._timeout = QTimer(self, singleShot=True, interval=12000)
         self._timeout.timeout.connect(self._expire)
         self.finished.connect(self._stop)
-        self._process.start(sys.executable, ["-m", "drstool_core.wayland_probe", str(index), name])
+        # Run the file directly: the child does not inherit the GUI's sys.path,
+        # and the probe imports only the standard library.
+        self._process.start(sys.executable, [wayland_probe.__file__, str(index), name])
         self._timeout.start()
 
     def _stop(self):
@@ -267,16 +271,19 @@ class SystemInfoWidget(QWidget):
             for tname in ("gamescope", "mangohud", "vulkaninfo", "nvidia-smi", "wine", "zstd"):
                 L.append(f"{tname:<13} : {si.tools.get(tname, '—')}")
             L.append("")
-            if si.vk_ok and row >= 0:
+            if si.vk_ok:
                 for i, g in enumerate(si.vk_gpus):
                     L.append(tr("Vulkan GPU{index}   : {name}  [{driver}]  {count} device exts").format(
                         index=g.index if g.index is not None else i, name=g.name, driver=g.driver or tr("driver ?"), count=len(g.exts)))
-                L.append("")
-                gpu = si.vk_gpus[row]
-                L.append(tr("Watched extensions for {gpu}").format(gpu=gpu.name))
-                for ext, what in self.WATCH:
-                    v = ext in (si.vk_instance_exts if ext == "VK_EXT_swapchain_colorspace" else gpu.exts)
-                    L.append(f"  {'✔' if v else '✘'}  {ext:<34} {tr(what)}")
+                if row < 0:
+                    L.append(tr("Vulkan        : no GPU found in the vulkaninfo output"))
+                else:
+                    L.append("")
+                    gpu = si.vk_gpus[row]
+                    L.append(tr("Watched extensions for {gpu}").format(gpu=gpu.name))
+                    for ext, what in self.WATCH:
+                        v = ext in (si.vk_instance_exts if ext == "VK_EXT_swapchain_colorspace" else gpu.exts)
+                        L.append(f"  {'✔' if v else '✘'}  {ext:<34} {tr(what)}")
             else:
                 L.append(f"Vulkan        : {si.vulkaninfo_error or tr('unknown')}")
                 L.append(tr("  (nothing is greyed out while Vulkan data is unavailable)"))

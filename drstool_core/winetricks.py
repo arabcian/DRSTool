@@ -197,6 +197,8 @@ def lutris_runners(game, home: Optional[Path] = None):
     data_roots = list(dict.fromkeys(root for root in [configured_data, *(p for _, p in locations)] if root))
     lutris_folders = [root / "runners/wine" for root in data_roots]
     proton_folders = [root.parent / "umu/compatibilitytools" for root in data_roots]
+    # Lutris installs the GE-Proton builds it downloads here even without Steam.
+    proton_folders.append(data / "Steam/compatibilitytools.d")
     steam = steam_roots(home)
     proton_folders.extend(root / "compatibilitytools.d" for root in steam)
     proton_folders.extend(library / "common" for root in steam
