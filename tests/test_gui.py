@@ -1922,9 +1922,17 @@ class DllManagerSelectionTests(unittest.TestCase):
              mock.patch.object(self.widget, "scan") as scan:
             self.widget._open_tricks()
             cls.assert_called_once_with(self.states[2].game.prefix,
-                                        self.states[2].game.name, self.widget)
+                                        self.states[2].game.name, self.widget, shared_with=[])
             cls.return_value.exec.assert_called_once()
             scan.assert_called_once_with(only=[self.states[2].game])
+
+    def test_windows_libraries_names_games_sharing_the_prefix(self):
+        self.states[0].game.prefix = self.states[2].game.prefix
+        self.widget._tree.setCurrentItem(self.items[2])
+        with mock.patch("drstool_gui.winetricks_dialog.WinetricksDialog") as cls, \
+             mock.patch.object(self.widget, "scan"):
+            self.widget._open_tricks()
+            self.assertEqual(cls.call_args.kwargs["shared_with"], ["Test game 0"])
 
     def test_row_selection_without_ticks_is_sufficient(self):
         self.widget._tree.setCurrentItem(self.items[1])
@@ -1984,6 +1992,17 @@ class WinetricksDialogTests(unittest.TestCase):
         text = dlg._log.toPlainText()
         self.assertIn(f"WINEPREFIX={self.prefix} args=-q vcrun2022 xact", text)
         self.assertIn("✓ done", text)
+        dlg.close()
+
+    def test_shared_prefix_asks_before_installing(self):
+        from PySide6.QtWidgets import QMessageBox
+        from drstool_gui.winetricks_dialog import WinetricksDialog
+        dlg = WinetricksDialog(self.prefix, "Test Game", shared_with=["Other Game"])
+        self.assertTrue(dlg.set_checked("vcrun2022"))
+        with mock.patch.object(QMessageBox, "question", return_value=QMessageBox.No) as ask:
+            dlg._run()
+        self.assertIn("Other Game", ask.call_args.args[2])
+        self.assertIsNone(dlg._worker)                           # declined: nothing started
         dlg.close()
 
     def test_every_winetricks_library_is_listed_searchable_and_selectable(self):

@@ -1,0 +1,215 @@
+{
+  "schema": 1,
+  "description": "Conservative setting dependencies taken from DRSTool's bundled env_vars.json descriptions; not online verified.",
+  "rules": [
+    {
+      "id": "flm-layer",
+      "prefix": "FLM_",
+      "layer": "vk_flip_meter (VK_LAYER cpu_flip_meter)",
+      "requires": [
+        {
+          "var": "ENABLE_LAYER_cpu_flip_meter",
+          "missing": "inactive"
+        }
+      ],
+      "disabled_by": [
+        {
+          "var": "DISABLE_LAYER_cpu_flip_meter"
+        }
+      ],
+      "evidence": "env_vars.json: ENABLE_LAYER_cpu_flip_meter — without it the layer stays inactive even if loaded"
+    },
+    {
+      "id": "flm-disable",
+      "names": [
+        "ENABLE_LAYER_cpu_flip_meter"
+      ],
+      "layer": "vk_flip_meter (VK_LAYER cpu_flip_meter)",
+      "disabled_by": [
+        {
+          "var": "DISABLE_LAYER_cpu_flip_meter"
+        }
+      ],
+      "evidence": "env_vars.json: DISABLE_LAYER_cpu_flip_meter globally disables the layer"
+    },
+    {
+      "id": "vkreflex-switch",
+      "names": [
+        "DXVK_NVAPI_VKREFLEX"
+      ],
+      "layer": "dxvk-nvapi Vulkan Reflex layer",
+      "disabled_by": [
+        {
+          "var": "DISABLE_DXVK_NVAPI_VKREFLEX",
+          "any_value": true
+        }
+      ],
+      "evidence": "env_vars.json: DISABLE_DXVK_NVAPI_VKREFLEX overrides DXVK_NVAPI_VKREFLEX=1"
+    },
+    {
+      "id": "vkreflex-options",
+      "prefix": "DXVK_NVAPI_VKREFLEX_",
+      "layer": "dxvk-nvapi Vulkan Reflex layer",
+      "requires": [
+        {
+          "var": "DXVK_NVAPI_VKREFLEX",
+          "missing": "inactive"
+        }
+      ],
+      "disabled_by": [
+        {
+          "var": "DISABLE_DXVK_NVAPI_VKREFLEX",
+          "any_value": true
+        }
+      ],
+      "evidence": "env_vars.json: the Vulkan Reflex layer is disabled by default even when installed"
+    },
+    {
+      "id": "nvapi",
+      "prefix": "DXVK_NVAPI_",
+      "layer": "dxvk-nvapi (nvapi64.dll in the prefix)",
+      "disabled_by": [
+        {
+          "var": "PROTON_DISABLE_NVAPI"
+        }
+      ],
+      "evidence": "env_vars.json: PROTON_DISABLE_NVAPI disables NVIDIA's NVAPI library"
+    },
+    {
+      "id": "dxvk-wined3d",
+      "prefix": "DXVK_",
+      "layer": "DXVK (Direct3D 9/10/11 on Vulkan)",
+      "disabled_by": [
+        {
+          "var": "PROTON_USE_WINED3D",
+          "note": "only for Direct3D 9/10/11 games"
+        }
+      ],
+      "evidence": "env_vars.json: PROTON_USE_WINED3D uses wined3d instead of DXVK for d3d11/d3d10/d3d9",
+      "exclude_prefix": [
+        "DXVK_NVAPI_"
+      ]
+    },
+    {
+      "id": "proton-log-dir",
+      "names": [
+        "PROTON_LOG_DIR"
+      ],
+      "layer": "Proton",
+      "requires": [
+        {
+          "var": "PROTON_LOG",
+          "missing": "inactive"
+        }
+      ],
+      "evidence": "env_vars.json: PROTON_LOG_DIR is where PROTON_LOG output goes"
+    },
+    {
+      "id": "vkd3d-log-file",
+      "names": [
+        "VKD3D_LOG_FILE"
+      ],
+      "layer": "vkd3d-proton (Direct3D 12 on Vulkan)",
+      "requires": [
+        {
+          "var": "VKD3D_DEBUG",
+          "missing": "unknown"
+        }
+      ],
+      "evidence": "env_vars.json: VKD3D_LOG_FILE redirects VKD3D_DEBUG log output"
+    },
+    {
+      "id": "nvpresent",
+      "names": [
+        "NVPRESENT_QUEUE_FAMILY",
+        "NVPRESENT_LOG_LEVEL",
+        "NVPRESENT_LOG_FILE"
+      ],
+      "layer": "VK_LAYER_NV_present (NVIDIA Smooth Motion)",
+      "requires": [
+        {
+          "var": "NVPRESENT_ENABLE_SMOOTH_MOTION",
+          "missing": "inactive"
+        }
+      ],
+      "condition": "NVIDIA Smooth Motion is RTX 50-series only",
+      "evidence": "env_vars.json: NVPRESENT_ENABLE_SMOOTH_MOTION enables VK_LAYER_NV_present"
+    },
+    {
+      "id": "nvpresent-switch",
+      "names": [
+        "NVPRESENT_ENABLE_SMOOTH_MOTION"
+      ],
+      "layer": "VK_LAYER_NV_present (NVIDIA Smooth Motion)",
+      "condition": "RTX 50-series only",
+      "evidence": "env_vars.json: NVPRESENT_ENABLE_SMOOTH_MOTION description"
+    },
+    {
+      "id": "mangohud",
+      "names": [
+        "MANGOHUD_CONFIG",
+        "MANGOHUD_CONFIGFILE"
+      ],
+      "layer": "MangoHud",
+      "requires": [
+        {
+          "var": "MANGOHUD",
+          "missing": "unknown",
+          "note": "or the mangohud command prefix"
+        }
+      ],
+      "evidence": "env_vars.json: MANGOHUD loads the layer (alternative to the mangohud command prefix)"
+    },
+    {
+      "id": "vkbasalt",
+      "prefix": "VKBASALT_",
+      "layer": "vkBasalt",
+      "requires": [
+        {
+          "var": "ENABLE_VKBASALT",
+          "missing": "inactive"
+        }
+      ],
+      "evidence": "env_vars.json: VKBASALT_CONFIG_FILE — pair with ENABLE_VKBASALT=1"
+    },
+    {
+      "id": "lsfg-settings",
+      "names": [
+        "LSFGVK_MULTIPLIER",
+        "LSFGVK_FLOW_SCALE",
+        "LSFGVK_PERFORMANCE_MODE",
+        "LSFGVK_PACING_MODE",
+        "LSFGVK_NO_FP16",
+        "LSFGVK_OVERRIDE_PRESENT_MODE",
+        "LSFGVK_PRESERVE_SWAPCHAIN_IMAGE_COUNT"
+      ],
+      "layer": "lsfg-vk",
+      "requires": [
+        {
+          "var": "LSFGVK_ENV",
+          "missing": "inactive",
+          "note": "otherwise the configuration file is used"
+        }
+      ],
+      "disabled_by": [
+        {
+          "var": "DISABLE_LSFGVK",
+          "any_value": true
+        }
+      ],
+      "evidence": "env_vars.json: LSFGVK_ENV takes the settings from LSFGVK_* variables instead of the configuration file"
+    },
+    {
+      "id": "lsfg",
+      "prefix": "LSFGVK_",
+      "layer": "lsfg-vk",
+      "disabled_by": [
+        {
+          "var": "DISABLE_LSFGVK",
+          "any_value": true
+        }
+      ],
+      "evidence": "env_vars.json: DISABLE_LSFGVK completely disables lsfg-vk"
+    }
+  ]
+}

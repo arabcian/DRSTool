@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (
     QPlainTextEdit, QProgressBar, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
-from drstool_core import safe_archive, tool_recovery
+from drstool_core import archive_health, safe_archive, tool_recovery
 from drstool_core.file_transactions import atomic_write_json, file_lock
 from drstool_core import launcher_paths, net
 from drstool_core.catalog import DATA_DIR
@@ -746,11 +746,20 @@ def tm_install(tool: TMTool, ver: TMVer, launcher: TMLauncher, force: bool, canc
             try:
                 size = archive.stat().st_size
                 offline = _tm_keep_archive(tool, ver, archive, digest, bool(ver.csum))
+                try:
+                    archive_health.mark_installed(offline)
+                except OSError:
+                    pass                  # only the "last installed" date is missing
                 log(tr("Saved archive: {version} · {size} · {folder}").format(
                     version=ver.label, size=ngx_human(size), folder=offline))
             except (OSError, RuntimeError) as exc:
                 kept = False  # Installation succeeded. Leave the download available for retry.
                 log(tr("Installed, but could not save an offline copy: {error}").format(error=exc))
+        if saved is not None:
+            try:
+                archive_health.mark_installed(saved.path.parent)
+            except OSError as exc:
+                log(f'  installed, but could not record the install date: {exc}')
         if saved is None and kept:
             try:
                 archive.unlink(missing_ok=True)
@@ -759,6 +768,21 @@ def tm_install(tool: TMTool, ver: TMVer, launcher: TMLauncher, force: bool, canc
                 log(f'  installed successfully but could not clean download cache: {exc}')
         return {'path': dest / main_name, 'tool': tool.name, 'version': ver.label,
                     'note': '', 'all': [dest / d.name for d in dirs]}
+
+
+def _tm_users(selected) -> list:
+    """Games whose launcher setting names one of the selected builds (best effort)."""
+    from drstool_core import game_scan, version_usage
+    try:
+        games = game_scan.scan_all().games
+    except Exception:                    # noqa: BLE001 - the warning is optional
+        return []
+    out = []
+    for e in selected:
+        for u in version_usage.games_using(games, version_usage.tool_names(e.path)):
+            if u.get("field") and u not in out:
+                out.append(u)
+    return out
 
 
 def tm_remove(path: Path, folder: Path):
@@ -1364,6 +1388,10 @@ class ToolManagerWidget(QWidget):
         if l is None or not sel:
             return
         names = "\n".join(f"  • {e.path.name}" for e in sel[:15]) + (f"\n  … and {len(sel) - 15} more" if len(sel) > 15 else "")
+        users = _tm_users(sel)
+        if users:
+            names += "\n\n" + tr("Games set to use them:") + "\n" + "\n".join(
+                f"  • {u['name']} [{u['launcher']}] — {u['configured']}" for u in users[:15])
         if QMessageBox.question(self, tr("Remove tools"),
                                 tr('Delete {value_1} folder(s) from {value_2}?\n\n{value_3}\n\nGames that use them fall back to another tool.').format(value_1=len(sel),
                                    value_2=sel[0].path.parent,

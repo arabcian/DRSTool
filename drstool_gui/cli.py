@@ -100,6 +100,18 @@ def _cli_parse(argv):
     g.add_argument("--kernel-events", metavar="GAME_KEY", help=tr("F06: read-only session/kernel correlation JSON"))
     g.add_argument("--recovery-list", action="store_true", help=tr("F08: list known recoverable backups (JSON)"))
     g.add_argument("--game-report", metavar="GAME_KEY", help=tr("F11: export private per-game diagnostic ZIP"))
+    g.add_argument("--restore-preview", metavar="BACKUP_DIR",
+                   help=tr("dry-run a DLL backup restore (JSON); --apply --expect TOKEN restores it"))
+    g.add_argument("--prefix-map", action="store_true", help=tr("list games that share one Wine prefix (JSON)"))
+    g.add_argument("--session-files", metavar="SESSION_ID", help=tr("list (or --open) the output folder of a recorded session"))
+    g.add_argument("--trials", action="store_true", help=tr("list trial profile writes (JSON)"))
+    g.add_argument("--trial-end", metavar="TRIAL_ID", help=tr("end a trial: restore the original file, or --keep the trial"))
+    g.add_argument("--trial-run", metavar="TRIAL_ID", help=tr("run a command, then end the trial: --trial-run ID [--keep] -- COMMAND"))
+    g.add_argument("--tool-usage", metavar="TOOL_DIR", help=tr("games and profiles that use a Proton/Wine build (JSON)"))
+    g.add_argument("--archive-health", action="store_true", help=tr("check the saved offline tool archives (JSON)"))
+    g.add_argument("--explain-setting", metavar="NAME", help=tr("show what a setting needs and what overrides it (JSON)"))
+    g.add_argument("--storage-budget", action="store_true", help=tr("disk space used by DRSTool data per game (JSON)"))
+    g.add_argument("--trial", action="store_true", help=tr("--apply: write for the next launch only (see --trial-run)"))
     g.add_argument("--run", metavar="PROFILE", help=tr("run a command with a saved profile applied: "
                                                     "drstool --run PROFILE [--env NAME=VALUE]… -- COMMAND [ARG…] "
                                                     "(e.g. as Steam launch options: drstool --run NAME -- %%command%%)"))
@@ -148,6 +160,8 @@ def _record_cli(argv) -> int:
     parser.add_argument('--capture', default='')
     parser.add_argument('--dxvk-version', default='', help=tr('user-supplied DXVK version (not verified)'))
     parser.add_argument('--vkd3d-version', default='', help=tr('user-supplied vkd3d-proton version (not verified)'))
+    parser.add_argument('--session-folder', action='store_true',
+                        help=tr('write the logs this launch already enables into a per-session folder'))
     if '--' not in argv:
         parser.error(_RUN_USAGE)
     cut = argv.index('--')
@@ -182,6 +196,20 @@ def _record_cli(argv) -> int:
         err(tr('unable to record session: {value_1}').format(value_1=ex))
         return 2
     environment['DRSTOOL_SESSION_ID'] = session['id']
+    redirected = {}
+    if opts.session_folder:
+        from drstool_core import session_artifacts
+        try:
+            folder = session_artifacts.create(store.directory, session['id'])
+            redirected, _original = session_artifacts.redirect_env(environment, folder)
+            environment.update(redirected)
+            # Variable names only: the record never stores environment values.
+            session['artifacts'] = {'dir': str(folder), 'redirected': sorted(redirected)}
+            store.write(session)
+            err(tr('session outputs go to {value_1}').format(value_1=folder))
+        except (OSError, ValueError) as ex:
+            err(tr('unable to create the session folder: {value_1}').format(value_1=ex))
+            return 2
     err(tr('session {value_1} recorded in {value_2}').format(value_1=session['id'],
            value_2=store.directory))
     try:
@@ -189,6 +217,9 @@ def _record_cli(argv) -> int:
     except OSError as ex:
         err(tr('session could not be saved: {value_1}').format(value_1=ex))
         return 1
+    if not opts.capture and redirected:
+        from drstool_core.session_artifacts import frametime_capture
+        opts.capture = frametime_capture(Path(session['artifacts']['dir']), redirected)
     if opts.capture:
         try:
             capture = Path(opts.capture).expanduser().resolve(strict=True)
@@ -348,10 +379,181 @@ def _incident_cli(argv) -> int:
         return 2
 
 
+_FEATURE_COMMANDS = ('--restore-preview', '--prefix-map', '--session-files', '--trials',
+                     '--trial-end', '--trial-run', '--tool-usage', '--archive-health',
+                     '--explain-setting', '--storage-budget')
+
+
+def _scan_games():
+    from PySide6.QtCore import QSettings
+    from drstool_core import game_scan
+    custom = QSettings(_base.APP_ID, _base.APP_ID).value("dllmgr/custom", [])
+    custom = [custom] if isinstance(custom, str) and custom else list(custom or [])
+    return game_scan.scan_all(custom=[str(c) for c in custom]).games
+
+
+def _print_json(obj) -> None:
+    print(json.dumps(obj, ensure_ascii=False, indent=2, allow_nan=False, default=str))
+
+
+def _features_cli(argv) -> int:
+    """Restore preview, prefix map, session folders, trials, tool usage, archive
+    health, setting dependencies and storage budget. Only --restore-preview --apply,
+    --archive-health --remove, --trial-end and --trial-run write anything."""
+    mode = argv[0]
+    parser = _ArgumentParser(prog=f'drstool {mode}', allow_abbrev=False)
+    command = []
+    if mode == '--trial-run':
+        if '--' not in argv:
+            parser.error(tr('usage: drstool --trial-run TRIAL_ID [--keep] -- COMMAND'))
+        cut = argv.index('--')
+        argv, command = argv[:cut], argv[cut + 1:]
+        if not command or not command[0]:
+            parser.error(tr('missing command after --'))
+    if mode == '--restore-preview':
+        parser.add_argument('backup_dir', type=Path)
+        parser.add_argument('--journal', default='manifest.json',
+                            help=tr('journal file in the backup folder (prefix backups: prefix-*.json)'))
+        parser.add_argument('--folder', type=Path, action='append', default=[],
+                            help=tr('current game folder, if the game moved'))
+        parser.add_argument('--apply', action='store_true', help=tr('restore after checking --expect'))
+        parser.add_argument('--expect', default='', help=tr('token printed by the preview'))
+        parser.add_argument('--include-conflicts', action='store_true',
+                            help=tr('also restore files changed by something else (saved aside first)'))
+    elif mode == '--prefix-map':
+        parser.add_argument('--prefix', type=Path, help=tr('only the games that use this prefix'))
+    elif mode == '--session-files':
+        parser.add_argument('session_id')
+        parser.add_argument('--open', action='store_true', help=tr('open the folder in the file manager'))
+    elif mode in ('--trial-end', '--trial-run'):
+        parser.add_argument('trial_id')
+        parser.add_argument('--keep', action='store_true', help=tr('keep the trial write permanently'))
+    elif mode == '--tool-usage':
+        parser.add_argument('tool_dir', type=Path)
+        parser.add_argument('--alternative', default='', help=tr('preview a move to this build'))
+    elif mode == '--archive-health':
+        parser.add_argument('--verify', action='store_true', help=tr('recompute every SHA-512 (slow)'))
+        parser.add_argument('--remove', type=Path, nargs='+', default=[],
+                            help=tr('delete these archive folders (paths from the report)'))
+    elif mode == '--explain-setting':
+        parser.add_argument('name')
+        parser.add_argument('--profile', default='', help=tr('take the values from this profile'))
+        parser.add_argument('--env', action='append', default=[], metavar='NAME=VALUE')
+    elif mode == '--storage-budget':
+        parser.add_argument('--game-key', default='')
+    opts = parser.parse_args(argv[1:])
+    try:
+        if mode == '--restore-preview':
+            from drstool_core import restore_preview
+            plan = restore_preview.preview(opts.backup_dir, journal=opts.journal, folders=opts.folder)
+            if not opts.apply:
+                _print_json(plan.as_dict())
+                return 0
+            if opts.expect != plan.token:
+                _print_json({'status': 'stale', 'token': plan.token, 'preview': plan.as_dict()})
+                print(tr('drstool: the files changed since that preview (or no --expect); '
+                         'review the new preview and pass its token'), file=sys.stderr)
+                return 1
+            result = restore_preview.execute(plan, include_conflicts=opts.include_conflicts)
+            _print_json(result)
+            return 0 if result['complete'] else 1
+        if mode == '--prefix-map':
+            from drstool_core import prefix_map
+            games = _scan_games()
+            _print_json({'games': prefix_map.affected_games(games, opts.prefix)} if opts.prefix
+                        else {'shared': prefix_map.shared_prefixes(games)})
+            return 0
+        if mode == '--session-files':
+            from drstool_core import session_artifacts
+            from drstool_core.session_recorder import SessionStore
+            store = SessionStore()
+            entry = store.read(opts.session_id)
+            folder = session_artifacts.artifacts_dir(store.directory, entry['id'])
+            files = session_artifacts.list_artifacts(folder)
+            _print_json({'session': entry['id'], 'game_key': entry.get('game_key', ''),
+                         'dir': str(folder) if folder.is_dir() else '', 'files': files})
+            if opts.open and folder.is_dir():
+                session_artifacts.open_folder(folder)
+            return 0 if folder.is_dir() else 1
+        if mode in ('--trials', '--trial-end', '--trial-run'):
+            from drstool_core.profile_trial import TrialStore
+            store = TrialStore()
+            if mode == '--trials':
+                _print_json(store.all())
+                return 0
+            store.read(opts.trial_id)                   # fail before running anything
+            rc = 0
+            if command:
+                import signal
+                import subprocess
+                old = signal.signal(signal.SIGINT, signal.SIG_IGN)   # Ctrl+C reaches the game
+                try:
+                    rc = subprocess.call(command)
+                except OSError as ex:
+                    print("drstool: " + tr('cannot run {value_1}: {value_2}').format(
+                        value_1=command[0], value_2=ex.strerror), file=sys.stderr)
+                    rc = 127
+                finally:
+                    signal.signal(signal.SIGINT, old)
+            trial = store.keep(opts.trial_id) if opts.keep else store.revert(opts.trial_id)
+            _print_json(trial)
+            if trial['state'] == 'conflict':
+                return 1
+            return rc if command else 0
+        if mode == '--tool-usage':
+            from drstool_core import version_usage
+            report = version_usage.report(opts.tool_dir, _scan_games(),
+                                          SettingsManager(read_only=True).get_profiles(),
+                                          alternative=opts.alternative)
+            _print_json(report)
+            return 0
+        if mode == '--archive-health':
+            from drstool_core import archive_health
+            if opts.remove:
+                _print_json(archive_health.remove(opts.remove))
+                return 0
+            from .tool_manager import TM_TOOLS, _tm_offline_tool_dir
+            names = {_tm_offline_tool_dir(t).name: t.name for t in TM_TOOLS}
+            report = archive_health.scan(tool_names=names, verify=opts.verify)
+            _print_json(report)
+            return 1 if report['counts']['bad'] else 0
+        if mode == '--explain-setting':
+            from drstool_core.setting_dependencies import explain
+            env = {}
+            if opts.profile:
+                profiles = SettingsManager(read_only=True).get_profiles()
+                name = _resolve_profile(profiles, opts.profile,
+                                        lambda msg: print(f"drstool: {msg}", file=sys.stderr))
+                if not name:
+                    return 2
+                env.update(state_payload(state_from_profile(profiles[name]))['env'])
+            for item in opts.env:
+                key, sep, value = item.partition('=')
+                if not sep or not _ENV_NAME_RX.fullmatch(key):
+                    parser.error(tr('expected --env NAME=VALUE'))
+                env[key] = value
+            _print_json(explain(opts.name, env))
+            return 0
+        if mode == '--storage-budget':
+            from drstool_core.game_links import LinkStore
+            from drstool_core.storage_budget import budget
+            dirs = [Path.home()] + ([Path(os.environ['PROTON_LOG_DIR'])]
+                                    if os.environ.get('PROTON_LOG_DIR') else [])
+            _print_json(budget(_scan_games(), links=LinkStore().all(), log_dirs=dirs,
+                               game_key=opts.game_key))
+            return 0
+    except (OSError, ValueError, TypeError, KeyError, RuntimeError) as ex:
+        print(tr('drstool: {value_1}: {value_2}').format(value_1=mode, value_2=ex), file=sys.stderr)
+        return 2
+    return 2
+
+
 def cli_exec(argv) -> None:
     """Non-GUI command paths; --run continues to use execvpe unchanged."""
     if not argv:
         return
+    if argv[0] in _FEATURE_COMMANDS:
+        sys.exit(_features_cli(argv))
     if argv[0] in ('--preflight', '--pacing-report', '--compat-check'):
         sys.exit(_advisor_cli(argv))
     if argv[0] in ('--kernel-events', '--recovery-list', '--game-report'):
@@ -552,9 +754,12 @@ def _cli_dispatch(a) -> int:
             sys.stdout.write(diff)
             if input(tr("Write these changes? [y/N] ")).strip().lower() not in ("y", "yes"):
                 return 1
+        trial = _trial_begin(a, entry.path, name, f"lutris:{entry.path.stem}", "lutris", err)
+        if trial is False:
+            return 1
         ok = ls._apply_to_game(confirm=False, expected_text=original)
         print(ls._status_label.text())
-        return 0 if ok else 1
+        return _trial_finish(trial, ok, err) if trial else (0 if ok else 1)
 
     if a.share:
         if _CORE_ERR:
@@ -665,6 +870,31 @@ def _cli_dispatch(a) -> int:
     return 0
 
 
+def _trial_begin(a, path, profile, game_key, launcher, err):
+    """--apply --trial: snapshot the launcher file first. None = no trial, False = refused."""
+    if not a.trial:
+        return None
+    from drstool_core.profile_trial import TrialStore
+    try:
+        return TrialStore().begin(path, profile=profile, game_key=game_key, launcher=launcher)
+    except (OSError, ValueError, RuntimeError) as ex:
+        err(tr('cannot start a trial: {value_1}').format(value_1=ex))
+        return False
+
+
+def _trial_finish(trial, ok, err) -> int:
+    from drstool_core.profile_trial import TrialStore
+    store = TrialStore()
+    if not ok:
+        store.revert(trial["id"])
+        return 1
+    store.applied(trial)
+    err(tr('trial {value_1}: written for the next launch only. Start the game with '
+           '"drstool --trial-run {value_1} -- COMMAND", or end it with '
+           '"drstool --trial-end {value_1} [--keep]"').format(value_1=trial["id"]))
+    return 0
+
+
 def _cli_apply_launcher(a, kind, resolve, window, err) -> int:
     """--apply PROFILE --steam/--heroic/--bottles X: same backends the GUI launcher tabs use."""
     from .launchers import BottlesBackend, HeroicBackend, SteamBackend
@@ -701,6 +931,9 @@ def _cli_apply_launcher(a, kind, resolve, window, err) -> int:
     if busy:
         err(busy)
         return 1
+    if a.trial and kind == "steam" and a.steam_proton:
+        err(tr("--trial cannot be combined with --steam-proton"))
+        return 2
     if not a.yes:
         if not sys.stdin.isatty():
             err(tr("refusing to write without --yes (use --dry-run to preview)"))
@@ -708,11 +941,16 @@ def _cli_apply_launcher(a, kind, resolve, window, err) -> int:
         sys.stdout.write(preview)
         if input(tr("Write these changes? [y/N] ")).strip().lower() not in ("y", "yes"):
             return 1
+    trial = _trial_begin(a, Path(e.path), name, "", kind, err)
+    if trial is False:
+        return 1
     try:
         print(be.apply(e, payload, opts))
     except Exception as ex:                       # noqa: BLE001 - reported to the caller
         err(str(ex))
-        return 1
+        return _trial_finish(trial, False, err) if trial else 1
+    if trial:
+        return _trial_finish(trial, True, err)
     w._on_game_written({"kind": kind, "key": e.key, "path": str(e.path), "title": e.title})   # link + fingerprint like the GUI
     return 0
 

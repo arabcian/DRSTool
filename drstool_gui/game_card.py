@@ -1342,7 +1342,11 @@ class GameCardWidget(QWidget):
         if self.game is None or self.game.prefix is None or winetricks is None:
             return
         from .winetricks_dialog import WinetricksDialog
-        WinetricksDialog(self.game.prefix, self.game.name, self, suggest=suggest, game=self.game).exec()
+        from drstool_core.prefix_map import other_games
+        games = getattr(getattr(self._win(), "_games_list", None), "games", None) or []
+        shared = [g["name"] for g in other_games(games, self.game)]
+        WinetricksDialog(self.game.prefix, self.game.name, self, suggest=suggest, game=self.game,
+                         shared_with=shared).exec()
         self.reload()                      # the log / DLL tiles may have changed
 
     def _prefix_menu(self):

@@ -132,7 +132,8 @@ class WinetricksDialog(QDialog):
     """`suggest`: [(verb, why)] to tick and explain on opening (unknown verbs are ignored)."""
 
     def __init__(self, prefix: Path, game_name: str, parent=None,
-                 suggest: Optional[Sequence[Tuple[str, str]]] = None, *, game=None):
+                 suggest: Optional[Sequence[Tuple[str, str]]] = None, *, game=None,
+                 shared_with: Sequence[str] = ()):
         super().__init__(parent)
         self.setWindowTitle(tr('Windows libraries — {value_1}').format(value_1=game_name))
         self.resize(780, 700)
@@ -153,11 +154,19 @@ class WinetricksDialog(QDialog):
         self._items: Dict[str, QTreeWidgetItem] = {}
         self._building = False
         self._suggest = [(v, w) for v, w in (suggest or []) if v in self._by_verb]
+        self._shared_with = list(shared_with)
 
         lay = QVBoxLayout(self)
         lay.addWidget(_title_label(tr("Windows libraries")))
         lay.addWidget(_desc_label(
             tr('Installs Windows libraries into the Wine prefix of {value_1} with winetricks, or protontricks for Steam (Proton) games: Visual C++ runtimes, DirectX / D3DX, .NET, codecs and every other library winetricks offers. Games usually need one of the <b>Recommended</b> ones when they say “… .dll not found”. Large downloads can take a while; the log below shows what the tool is doing.').format(value_1=game_name)))
+
+        if self._shared_with:
+            shared = QLabel(tr('This Wine prefix is also used by: {value_1}. Libraries installed here change those games too.').format(
+                value_1=", ".join(self._shared_with)))
+            shared.setWordWrap(True)
+            shared.setStyleSheet(f"color:{T['warn']}")
+            lay.addWidget(shared)
 
         self._runner_choice = QComboBox()
         self._runner_choice.setStyleSheet(_COMBO_QSS)
@@ -449,6 +458,12 @@ class WinetricksDialog(QDialog):
             return
         sel = self._selected()
         warns = [(v, self._by_verb[v]["warn"]) for v in sel if self._by_verb[v].get("warn")]
+        if self._shared_with and QMessageBox.question(
+                self, tr("Windows libraries"),
+                tr('This Wine prefix is also used by: {value_1}. Libraries installed here change those games too.').format(
+                    value_1=", ".join(self._shared_with)) + tr("\n\nInstall anyway?"),
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+            return
         if warns and QMessageBox.question(
                 self, tr("Windows libraries"),
                 tr("Some of the selected libraries need care:\n\n")

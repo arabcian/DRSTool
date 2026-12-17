@@ -168,6 +168,22 @@ Repeat the option for multiple variables. The last value for a name wins, and
 
 Exit status: 0 ok, 1 lint errors / failed write, 2 bad arguments or not found.
 
+#### Maintenance and safety reports
+
+These print JSON. Only `--restore-preview --apply`, `--archive-health --remove`,
+`--trial-end` and `--trial-run` change files.
+
+| Command | What it does |
+|---|---|
+| `drstool --restore-preview BACKUP_DIR [--journal NAME] [--folder DIR]` | restore dry-run for a DLL backup (`manifest.json`, or `prefix-*.json` for prefix backups): per file the current state, the backup, the target and the action (`restore`, `remove-added`, `already-original`, `conflict`, `missing-backup`, …). Add `--apply --expect TOKEN` with the preview's token to restore; if any file changed since the preview nothing is written. Conflicts are skipped unless `--include-conflicts` (the changed file is copied aside first) |
+| `drstool --prefix-map [--prefix DIR]` | games (Lutris, Bottles, Heroic, custom folders …) that share one real Wine prefix. The Winetricks window also warns when its prefix is shared |
+| `drstool --record PROFILE --session-folder -- COMMAND` | logs the launch already enables (FLM CSV/log, Proton, DXVK, vkd3d, dxvk-nvapi, MangoHud `output_folder`, …) go to a folder of that session; nothing new is switched on. `drstool --session-files ID [--open]` lists or opens it |
+| `drstool --apply PROFILE --lutris/--heroic/--bottles/--steam X --trial -y` | write for the next launch only: the launcher file is kept, `drstool --trial-run ID [--keep] -- COMMAND` starts the game and restores the original afterwards (or keeps the trial with `--keep`). A file changed by something else in between is left alone (`conflict`). `drstool --trials`, `drstool --trial-end ID [--keep]` |
+| `drstool --tool-usage TOOL_DIR [--alternative NAME]` | games whose launcher uses a Proton / Wine build and profiles that point at it, with a write-nothing preview of moving them to another build. Removing a build in the Tool Manager lists those games too |
+| `drstool --archive-health [--verify] [--remove DIR…]` | checks every saved offline archive on its own (metadata types, size, SHA-512 with `--verify`, publisher verification, last install date); deletes only the folders you name |
+| `drstool --explain-setting NAME [--profile P] [--env NAME=VALUE]` | what a variable needs (layer, switch, version note), what overrides it, and the expected effect with those values: `active`, `inactive`, `overridden`, `unknown` or `not-set` |
+| `drstool --storage-budget [--game-key KEY]` | space used per game by DLL / prefix backups, session folders, captures and Proton logs, plus saved archives, and how much could be cleaned. The oldest and newest sound backups and unfinished transactions are never counted as reclaimable |
+
 ### Lutris notes
 Lutris writes to its own config as well; if you edit a game in both places, use the external-change banner (above) and *Load from selected game* to bring DRSTool back in sync.
 

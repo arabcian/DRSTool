@@ -163,6 +163,22 @@ Tek çalıştırma için bir ortam değişkeni denemek üzere
 Birden fazla değişken için seçeneği tekrarlayın. Aynı ad için son değer kullanılır, `AD=`
 boş bir değer aktarır. Kayıtlı profil değerleriyle başlatmak için `--env` seçeneğini kaldırın.
 
+#### Bakım ve güvenlik raporları
+
+Bunlar JSON yazdırır. Yalnızca `--restore-preview --apply`, `--archive-health --remove`,
+`--trial-end` ve `--trial-run` dosya değiştirir.
+
+| Komut | Ne yapar |
+|---|---|
+| `drstool --restore-preview YEDEK_DIZINI [--journal AD] [--folder DIZIN]` | DLL yedeği için geri yükleme provası (`manifest.json` ya da prefix yedeklerinde `prefix-*.json`): her dosyada mevcut durum, yedek, hedef ve yapılacak işlem (`restore`, `remove-added`, `already-original`, `conflict`, `missing-backup`, …). Geri yüklemek için önizlemenin belirteciyle `--apply --expect BELİRTEÇ` ekleyin; önizlemeden sonra bir dosya değiştiyse hiçbir şey yazılmaz. Çakışmalar `--include-conflicts` verilmedikçe atlanır (değişen dosya önce kenara kopyalanır) |
+| `drstool --prefix-map [--prefix DIZIN]` | aynı gerçek Wine prefix'ini paylaşan oyunlar (Lutris, Bottles, Heroic, özel klasörler …). Winetricks penceresi de prefix paylaşılıyorsa uyarır |
+| `drstool --record PROFIL --session-folder -- KOMUT` | başlatmanın zaten açtığı günlükler (FLM CSV/log, Proton, DXVK, vkd3d, dxvk-nvapi, MangoHud `output_folder` …) o oturuma ait bir klasöre yazılır; yeni bir şey açılmaz. `drstool --session-files KİMLİK [--open]` listeler veya açar |
+| `drstool --apply PROFIL --lutris/--heroic/--bottles/--steam X --trial -y` | yalnızca sonraki başlatma için yazar: başlatıcı dosyası saklanır, `drstool --trial-run KİMLİK [--keep] -- KOMUT` oyunu başlatır ve sonra özgün dosyayı geri koyar (`--keep` ile denemeyi kalıcı yapar). Arada başka bir şeyin değiştirdiği dosyaya dokunulmaz (`conflict`). `drstool --trials`, `drstool --trial-end KİMLİK [--keep]` |
+| `drstool --tool-usage ARAÇ_DIZINI [--alternative AD]` | bir Proton / Wine sürümünü kullanan oyunlar ve ona işaret eden profiller; başka sürüme geçişin hiçbir şey yazmayan önizlemesi. Araç Yöneticisi'nde sürüm silinirken de bu oyunlar listelenir |
+| `drstool --archive-health [--verify] [--remove DIZIN…]` | kaydedilmiş her çevrimdışı arşivi ayrı ayrı denetler (meta veri türleri, boyut, `--verify` ile SHA-512, yayıncı doğrulaması, son kurulum tarihi); yalnızca adını verdiğiniz klasörleri siler |
+| `drstool --explain-setting AD [--profile P] [--env AD=DEĞER]` | bir değişkenin neye ihtiyaç duyduğu (katman, anahtar, sürüm notu), onu neyin geçersiz kıldığı ve bu değerlerle beklenen etki: `active`, `inactive`, `overridden`, `unknown` veya `not-set` |
+| `drstool --storage-budget [--game-key ANAHTAR]` | oyun başına DLL / prefix yedekleri, oturum klasörleri, kayıtlar ve Proton günlüklerinin kullandığı alan ile kaydedilmiş arşivler ve temizlenebilir miktar. En eski ve en yeni sağlam yedek ile yarım kalmış işlemler hiçbir zaman temizlenebilir sayılmaz |
+
 ### Lutris notları
 Lutris de kendi yapılandırmasına yazar; bir oyunu iki yerde de düzenlerseniz yukarıdaki dış değişiklik şeridini ve *Seçili oyundan yükle* düğmesini kullanarak DRSTool'u yeniden eşitleyin.
 
