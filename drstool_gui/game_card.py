@@ -596,7 +596,7 @@ class GameCardWidget(QWidget):
 
         self.t_ft = _Tile(tr("Last frametime capture"))
         self.t_ft.add_button(tr("Pick capture…"), self._pick_capture, "ghost",
-                             tr("Use this MangoHud / FLM_CSV file for the game (the newest capture wins)"))
+                             tr("Use this MangoHud / FLM_CSV file for the game. It stays selected while the file exists; newer captures are not shown."))
         self._ft_open = self.t_ft.add_button(tr("Open in Frametime"), self._open_frametime, "ghost")
         self.t_ft.add_button(tr("Compare runs…"), self._compare_performance, "ghost",
                              tr("Compare repeated captures grouped by profile, scene and runtime"))

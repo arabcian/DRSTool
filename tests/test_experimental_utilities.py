@@ -68,6 +68,27 @@ class CoreUtilitiesTests(unittest.TestCase):
             self.assertEqual(install.argv[:2], [runner.umu, "winetricks"])
             self.assertEqual(config.argv, [runner.umu, "winecfg.exe"])
 
+    def test_lutris_proton_in_steam_folder_without_a_steam_install(self):
+        # Lutris downloads GE-Proton into $XDG_DATA_HOME/Steam/compatibilitytools.d even when
+        # no Steam library (steamapps) exists.
+        with TemporaryDirectory() as td, patch.dict(os.environ, {}, clear=True):
+            home = Path(td)
+            config = home / ".config/lutris"
+            (config / "games").mkdir(parents=True)
+            (config / "games/example.yml").write_text("wine:\n  version: GE-Proton9-20\n")
+            build = home / ".local/share/Steam/compatibilitytools.d/GE-Proton9-20"
+            (build / "files/bin").mkdir(parents=True)
+            (build / "proton").touch()
+            for binary in ("wine", "wineserver"):
+                (build / "files/bin" / binary).touch(mode=0o700)
+            game = SimpleNamespace(launcher="Lutris", key="lutris:example")
+            with patch.object(winetricks.shutil, "which",
+                              side_effect=lambda name: "/usr/bin/umu-run" if name == "umu-run" else None):
+                name, runner, choices = winetricks.lutris_runners(game, home)
+            self.assertEqual(name, "GE-Proton9-20")
+            self.assertEqual(runner.proton, str(build))
+            self.assertIn("GE-Proton9-20", dict(choices))
+
     def test_preflight_reports_both_hdr_manifests_and_resolved_library(self):
         with TemporaryDirectory() as td:
             root = Path(td)
@@ -127,6 +148,38 @@ class GuiUtilitiesTests(unittest.TestCase):
         widget._gpu.setCurrentIndex(0)
         self.assertIn("✘  VK_NV_low_latency2", widget._text.toPlainText())
         self.assertIn("✔  VK_EXT_swapchain_colorspace", widget._text.toPlainText())
+
+    def test_vulkan_without_parsed_gpus_is_not_reported_as_unknown(self):
+        from drstool_gui.diag_panels import SystemInfoWidget
+        from drstool_gui.sysinfo import SysInfo
+
+        widget = SystemInfoWidget()
+        self.addCleanup(widget.close)
+        widget.update_info(SysInfo(probed=True, vk_ok=True, vk_gpus=[]))
+        text = widget._text.toPlainText()
+        self.assertIn("no GPU found in the vulkaninfo output", text)
+        self.assertNotIn("Vulkan        : unknown", text)
+
+    def test_wayland_probe_process_runs_outside_the_source_tree(self):
+        import subprocess
+        import sys
+        from drstool_gui import diag_panels
+
+        captured = {}
+        with patch.object(diag_panels.QProcess, "start",
+                          lambda _self, program, args: captured.update(program=program, args=args)):
+            dialog = diag_panels.WaylandProbeDialog(0, "GPU")
+        self.addCleanup(dialog.close)
+        # Same command from a directory where drstool_core is not importable, with an
+        # empty PATH so that no Wayland or Vulkan session can be reached.
+        with TemporaryDirectory() as td:
+            result = subprocess.run([captured["program"], *captured["args"]], cwd=td,
+                                    env={"PATH": "", "XDG_RUNTIME_DIR": td},
+                                    capture_output=True, text=True, timeout=30)
+        self.assertEqual(captured["program"], sys.executable)
+        self.assertNotIn("ModuleNotFoundError", result.stderr)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("status", json.loads(result.stdout))
 
     def test_log_finding_can_open_filtered_and_old_matches(self):
         from drstool_gui.logs import LogViewerWidget
