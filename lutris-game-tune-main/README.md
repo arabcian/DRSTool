@@ -72,11 +72,9 @@ This release builds on the previous **v2** script and adds two major features:
 
 Also, per request:
 
-3. **THP (Transparent HugePage) is now always `always`.** In v2, only
-   `enabled` was configurable (`THP_MODE`, default `madvise`), while
-   `shmem_enabled=advise` and `defrag=never` were hardcoded. In v3, **all
-   three are always `always`** — the `THP_MODE` config key has been removed
-   entirely.
+3. **THP is configurable.** Defaults: `THP_ENABLED=madvise`,
+   `THP_SHMEM_ENABLED=advise`, `THP_DEFRAG=madvise`.
+   For example `THP_DEFRAG=defer+madvise` is valid if offered by the kernel.
 4. **CCD revert on exit now retries up to 25 times.** If both cgroups
    (`theGood`/`theUgly`) are fully emptied and removed before the 25th
    attempt, the script stops early. If, after 25 attempts, at least one
@@ -178,9 +176,22 @@ Per-game (right-click → **Configure** → **System options**) or globally
 
 | Field | Value |
 |---|---|
-| Pre-game script | `/usr/local/bin/lutris-game-tune-wrapper PRE` (polkit mode: `pkexec /usr/local/bin/lutris-game-tune-wrapper PRE`) |
-| Post-game script | `/usr/local/bin/lutris-game-tune-wrapper POST` (polkit mode: `pkexec … POST`) |
-| Command prefix *(optional)* | `/usr/local/bin/lutris-game-tune-wrapper RUN -5` |
+| Pre-game script | Empty |
+| Post-game script | Empty |
+| Command prefix | `/usr/local/lib/lutris-game-tune/lgtune-session.py --nice -5 --` |
+| polkit command prefix | `/usr/local/lib/lutris-game-tune/lgtune-session.py --polkit --nice -5 --` |
+
+A unique token binds each PRE and POST; add `--profile NAME` before the final
+`--` for per-game configuration. The Linux supervisor waits for adopted
+descendants even after they create a new session. Persistent helper processes
+may delay restoration: close them before running recovery. Do not force
+RESTORE when another game is active. CCD isolation is opt-in.
+
+`STATUS` lists pending recovery records, `RECOVER` refuses unknown or live
+sessions, and `DRYRUN [profile]` previews the saved configuration without
+writing kernel values. The Extra Tools page also offers safe recovery and
+a preview of the saved global configuration. The `TUNE_GROUP_*` options
+disable entire groups; `SET_DEBUGFS_MOUNT=1` explicitly allows debugfs mounts.
 
 Lutris automatically prepends the **Command prefix** field to the actual
 launch command — you only write the prefix itself. The nice argument is
@@ -542,7 +553,7 @@ sudo /usr/local/bin/lutris-game-tune-wrapper PRE
 # Check status
 sudo /usr/local/bin/lutris-game-tune-wrapper STATUS
 
-# Check THP settings (all three should read "always")
+# Check THP settings (active values depend on the selected profile)
 cat /sys/kernel/mm/transparent_hugepage/enabled
 cat /sys/kernel/mm/transparent_hugepage/shmem_enabled
 cat /sys/kernel/mm/transparent_hugepage/defrag

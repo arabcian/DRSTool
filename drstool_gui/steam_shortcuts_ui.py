@@ -23,7 +23,7 @@ from .base import (
 )
 from .launch_line import build_launch_line
 from .launchers import SteamBackend
-from .lgtune import lgtune_mode
+from .lgtune import lgtune_mode, lgtune_install_error, valid_lgtune_profile
 from .steam_utils import (
     STEAM_COMPAT_PATH, steam_compat_tools, vdf_get_app_value, vdf_remove_app_block,
     vdf_set_app_value,
@@ -97,8 +97,9 @@ class ShortcutWidget(QWidget):
         opt = QHBoxLayout()
         self._lg = QCheckBox(tr("run through lutris-game-tune (PRE → RUN → POST)"))
         self._lg.setStyleSheet(f"color:{T['text2']};")
-        self._lg.setEnabled(Path(self.LGTUNE).exists() and Path(self.LGTUNE_SESSION).is_file())
-        self._lg.setToolTip(f"{self.LGTUNE}" + ("" if Path(self.LGTUNE).exists() else tr("  — not installed")))
+        install_error = lgtune_install_error(self.LGTUNE_SESSION, self.LGTUNE)
+        self._lg.setEnabled(not install_error)
+        self._lg.setToolTip(install_error or self.LGTUNE)
         self._lg.toggled.connect(lambda _c: self.refresh())
         opt.addWidget(self._lg)
         self._nice = QSpinBox()
@@ -107,6 +108,11 @@ class ShortcutWidget(QWidget):
         self._nice.valueChanged.connect(lambda _v: self.refresh())
         opt.addWidget(QLabel("nice"))
         opt.addWidget(self._nice)
+        opt.addWidget(QLabel(tr("Profile")))
+        self._lg_profile = QLineEdit()
+        self._lg_profile.setPlaceholderText(tr("Global"))
+        self._lg_profile.textChanged.connect(lambda _t: self.refresh())
+        opt.addWidget(self._lg_profile)
         opt.addStretch(1)
         lay.addLayout(opt)
 
@@ -182,7 +188,9 @@ class ShortcutWidget(QWidget):
             lines.append(f"cd {shlex.quote(os.path.expanduser(wd))} || exit 1")
         if self._lg.isChecked():
             polkit = " --polkit" if lgtune_mode() == "polkit" else ""
-            lines.append(f"exec {shlex.quote(self.LGTUNE_SESSION)}{polkit} --nice {self._nice.value()} -- {line}")
+            profile = self._lg_profile.text().strip()
+            profile_arg = f" --profile {shlex.quote(profile)}" if profile else ""
+            lines.append(f"exec {shlex.quote(self.LGTUNE_SESSION)}{polkit} --nice {self._nice.value()}{profile_arg} -- {line}")
         else:
             lines.append(f"exec {line}")
         return "\n".join(lines) + "\n"
@@ -199,6 +207,11 @@ class ShortcutWidget(QWidget):
         if not name or not self._cmd.text().strip():
             self._status.setText(tr("⚠ Name and command are required."))
             return
+        if self._lg.isChecked():
+            error = lgtune_install_error(self.LGTUNE_SESSION, self.LGTUNE)
+            if error or not valid_lgtune_profile(self._lg_profile.text().strip()):
+                self._status.setText(error or tr("Invalid or missing Game Tune profile."))
+                return
         slug = _slugify(name)
         sp = self._script_dir() / f"{slug}.sh"
         dp = self._desktop_dir() / f"drstool-{slug}.desktop"

@@ -343,9 +343,22 @@ SCX_SCHEDULER="scx_lavd"
 
 # --- Dry run / profile (runtime state, not config keys) -----------------------
 DRY_RUN=0
+TUNE_GROUP_VM=1
+TUNE_GROUP_THP=1
+TUNE_GROUP_KERNEL=1
+TUNE_GROUP_SCHEDULER=1
+TUNE_GROUP_CPU=1
+TUNE_GROUP_PCIE=1
+TUNE_GROUP_AUDIO=1
+TUNE_GROUP_GPU=1
+TUNE_GROUP_NETWORK_STORAGE=1
+TUNE_GROUP_SCX=1
+TUNE_GROUP_CCD=1
+TUNE_GROUP_IRQ=1
+SET_DEBUGFS_MOUNT=0
 
 THP_ENABLED="madvise"
-THP_SHMEM_ENABLED="madvise"
+THP_SHMEM_ENABLED="advise"
 THP_DEFRAG="madvise"
 
 # --- CCD/CCX core isolation ---------------------------------------------------
@@ -354,7 +367,7 @@ THP_DEFRAG="madvise"
 # "system" core group. On single-CCX/CCD processors (i.e. topology detection
 # finds only one group), this feature is AUTOMATICALLY and SILENTLY skipped —
 # no log lines or warnings are produced and nothing on the system is touched.
-CCD_ISOLATION_ENABLED=1
+CCD_ISOLATION_ENABLED=0
 # Launcher/game process name, matched with pgrep -x
 CCD_LAUNCHER="lutris"
 # Extra process names (space-separated) to add to the theGood (performance) group
@@ -406,12 +419,12 @@ _log_write() {
     printf -v msg '[%(%Y-%m-%d %H:%M:%S)T] [%s] %s' -1 "${level}" "$*"
     echo "${msg}"
     # Append to the log file — skip if it's a symlink (log-path attack prevention)
-    if [[ ! -L "${LOG_FILE}" ]]; then
+    if (( ! DRY_RUN )) && [[ ! -L "${LOG_FILE}" ]]; then
         echo "${msg}" >> "${LOG_FILE}" 2>/dev/null || true
     fi
 }
-log()       { _log_write "INFO " "$*"; }
-warn()      { _log_write "WARN " "$*"; }
+log()       { _log_write "INFO" "$*"; }
+warn()      { _log_write "WARN" "$*"; }
 err()       { _log_write "ERROR" "$*" >&2; }
 log_debug() { _log_write "DEBUG" "$*"; }
 
@@ -458,13 +471,14 @@ ensure_state_dir() {
 # setuid chain) — only whitelisted KEY=VALUE lines are accepted.
 load_config_file() {
     local cf="$1"
-    [[ -f "${cf}" ]] || return 0
     if [[ -L "${cf}" ]]; then
         warn "Config is a symlink, ignored: ${cf}"
         return 3
     fi
+    [[ -e "${cf}" ]] || return 0
+    [[ -f "${cf}" && -r "${cf}" ]] || return 3
     local owner mode
-    owner=$(stat -c '%u' "${cf}")
+    owner=$(stat -c '%u' "${cf}") || return 3
     mode=$(( 8#$(stat -c '%a' "${cf}") ))
     if [[ "${owner}" != "${OWNER_UID}" ]]; then
         warn "Config is not owned by root, ignored: ${cf}"
@@ -492,6 +506,8 @@ load_config_file() {
             key="${BASH_REMATCH[1]}"
             val="${BASH_REMATCH[2]}"
             val="${val#\"}"; val="${val%\"}"
+        elif [[ "${line}" =~ ^THP_DEFRAG=(defer\+madvise)$ ]]; then
+            key=THP_DEFRAG; val="${BASH_REMATCH[1]}"
         elif [[ "${line}" =~ ^([A-Z0-9_]+)=([[:alnum:]_.-]+)$ ]]; then
             key="${BASH_REMATCH[1]}"
             val="${BASH_REMATCH[2]}"
@@ -508,6 +524,8 @@ load_config_file() {
             continue
         fi
         case "${key}" in
+            TUNE_GROUP_VM|TUNE_GROUP_THP|TUNE_GROUP_KERNEL|TUNE_GROUP_SCHEDULER|TUNE_GROUP_CPU|TUNE_GROUP_PCIE|TUNE_GROUP_AUDIO|TUNE_GROUP_GPU|TUNE_GROUP_NETWORK_STORAGE|TUNE_GROUP_SCX|TUNE_GROUP_CCD|TUNE_GROUP_IRQ|SET_DEBUGFS_MOUNT)
+                [[ "${val}" == 0 || "${val}" == 1 ]] && printf -v "${key}" '%s' "${val}" || warn "Invalid ${key}" ;;
             CPU_GOVERNOR)          CPU_GOVERNOR="${val}" ;;
             SET_CPU_GOVERNOR)      SET_CPU_GOVERNOR="${val}" ;;
             SET_EPP_BOOST)         SET_EPP_BOOST="${val}" ;;
@@ -678,9 +696,9 @@ load_config_file() {
             CCD_PROTECTED_PROCS)      CCD_PROTECTED_PROCS="${val}" ;;
             CCD_GOOD_PARTITION_TYPE) CCD_GOOD_PARTITION_TYPE="${val}" ;;
             CCD_UGLY_PARTITION_TYPE) CCD_UGLY_PARTITION_TYPE="${val}" ;;
-            THP_ENABLED)           THP_ENABLED="${val}" ;;
-            THP_SHMEM_ENABLED)     THP_SHMEM_ENABLED="${val}" ;;
-            THP_DEFRAG)            THP_DEFRAG="${val}" ;;
+            THP_ENABLED) case "${val}" in always|madvise|never) THP_ENABLED="${val}" ;; *) warn "Invalid THP_ENABLED: ${val}" ;; esac ;;
+            THP_SHMEM_ENABLED) case "${val}" in always|within_size|advise|never|deny|force|madvise) THP_SHMEM_ENABLED="${val}" ;; *) warn "Invalid THP_SHMEM_ENABLED: ${val}" ;; esac ;;
+            THP_DEFRAG) case "${val}" in always|defer|defer+madvise|madvise|never) THP_DEFRAG="${val}" ;; *) warn "Invalid THP_DEFRAG: ${val}" ;; esac ;;
             SET_PCI_LATENCY)       SET_PCI_LATENCY="${val}" ;;
             LOG_LEVEL)
                 case "${val^^}" in
@@ -693,7 +711,7 @@ load_config_file() {
     log "Config loaded: ${cf}"
 }
 
-load_config() { load_config_file "${CONFIG_FILE}" || true; }
+load_config() { load_config_file "${CONFIG_FILE}"; }
 
 # --- Per-game profiles -----------------------------------------------------------
 # PRE <profile> loads PROFILE_DIR/<profile>.conf on top of the global config.
@@ -735,6 +753,7 @@ ensure_debugfs() {
         return 1   # dry run never mounts anything
     fi
     if ! mountpoint -q /sys/kernel/debug 2>/dev/null; then
+        [[ "${SET_DEBUGFS_MOUNT}" == 1 ]] || return 1
         warn "debugfs not mounted, mounting..."
         if ! mount -t debugfs debugfs /sys/kernel/debug 2>/dev/null; then
             warn "debugfs mount failed — debug/sched parameters will be skipped"
@@ -755,12 +774,39 @@ _save_name_v() {
 
 # Write a state file SAFELY: reject symlinks
 _state_write() {
-    local file="$1" content="$2"
-    if [[ -L "${file}" ]]; then
-        err "SECURITY: state file is a symlink, not written: ${file}"
+    local file="$1" content="$2" tmp
+    [[ ! -L "${file}" && ( ! -e "${file}" || -f "${file}" ) ]] || return 1
+    tmp="$(mktemp "${file%/*}/.write.XXXXXX")" || return 1
+    if printf '%s' "${content}" > "${tmp}" && mv -fT -- "${tmp}" "${file}"; then
+        return 0
+    fi
+    rm -f -- "${tmp}"
+    return 1
+}
+
+# Append only after the previous contents have been read successfully.
+_state_append_line() {
+    local file="$1" line="$2" old=""
+    [[ ! -L "${file}" ]] || return 1
+    if [[ -e "${file}" ]]; then
+        old="$(cat -- "${file}")" || return 1
+    fi
+    if [[ -n "${old}" ]]; then old+=$'\n'; fi
+    _state_write "${file}" "${old}${line}"$'\n'
+}
+
+# Keep the previous file unless the entire replacement is successfully written.
+_state_remaining() {
+    local file="$1" remaining="$2"
+    if [[ -n "${remaining}" ]]; then
+        _state_write "${file}" "${remaining}" || return 1
         return 1
     fi
-    printf '%s' "${content}" > "${file}"
+    rm -f -- "${file}"
+}
+
+_session_marker() {
+    [[ -f "${STATE_DIR}/.session" || -f "${STATE_DIR}/.summary" || -f "${STATE_DIR}/.applying" ]]
 }
 
 # --- Run statistics / verification / dry run ---------------------------------------
@@ -819,7 +865,7 @@ _verify_applied() {
 
 _print_summary() {
     if (( DRY_RUN )); then
-        dry "Summary: ${STAT_SKIPPED} knob(s) not present on this system; everything else would be applied."
+        dry "Summary: ${STAT_SKIPPED} missing/unsupported interface(s). Writes and hardware acceptance are not verified."
         return 0
     fi
     local msg="${STAT_APPLIED} applied, ${STAT_MISMATCH} read back differently, ${STAT_FAILED} failed, ${STAT_SKIPPED} skipped (interface missing)"
@@ -840,11 +886,14 @@ tune_param() {
 
     if [[ ! -e "${path}" ]]; then
         warn "Does not exist, skipped: ${desc}"
+        (( ! DRY_RUN )) || dry "skipped [${desc}]: interface missing"
         _stat_skipped
         return 0
     fi
     if (( DRY_RUN )); then
-        dry "would set [${desc}]: $(cat "${path}" 2>/dev/null || echo '?') -> ${new_val}"
+        local access="write access unknown"
+        [[ -w "${path}" ]] || access="not writable"
+        dry "would set [${desc}]: $(cat "${path}" 2>/dev/null || echo '?') -> ${new_val} (${access}; unverified)"
         return 0
     fi
 
@@ -881,11 +930,21 @@ tune_choice_param() {
 
     if [[ ! -e "${path}" ]]; then
         warn "Does not exist, skipped: ${desc}"
+        (( ! DRY_RUN )) || dry "skipped [${desc}]: interface missing"
         _stat_skipped
         return 0
     fi
+    local offered
+    offered="$(cat "${path}" 2>/dev/null)" || { _stat_skipped; return 0; }
+    if [[ "${offered}" == *\[*\]* ]]; then
+        local choices="${offered//[\[\]]/}"
+        if [[ " ${choices} " != *" ${new_val} "* ]]; then
+            if [[ "${desc}" == thp.shmem_enabled && "${new_val}" == madvise && " ${choices} " == *" advise "* ]]; then new_val=advise
+            else warn "Unsupported choice [${desc}]: ${new_val}"; _stat_skipped; (( ! DRY_RUN )) || dry "skipped [${desc}]: unsupported ${new_val}"; return 0; fi
+        fi
+    fi
     if (( DRY_RUN )); then
-        dry "would set [${desc}]: $(cat "${path}" 2>/dev/null || echo '?') -> ${new_val}"
+        dry "would set [${desc}]: ${offered} -> ${new_val} (hardware write unverified)"
         return 0
     fi
 
@@ -926,7 +985,6 @@ restore_param() {
     fi
     if [[ -L "${save_file}" ]]; then
         err "SECURITY: state file is a symlink, not read: ${save_file}"
-        rm -f "${save_file}"
         return 0
     fi
     if [[ ! -e "${path}" ]]; then
@@ -954,58 +1012,59 @@ PCI_SAVE_FILE=""   # one file with "bdf value" lines
 
 SET_PCI_LATENCY=1
 
+_pci_identity() {
+    local dev="/sys/bus/pci/devices/$1" vendor device inode
+    vendor="$(cat "${dev}/vendor" 2>/dev/null)" && device="$(cat "${dev}/device" 2>/dev/null)" &&
+        inode="$(stat -Lc '%d:%i' "${dev}" 2>/dev/null)" || return 1
+    [[ "${vendor}" =~ ^0x[0-9a-fA-F]{4}$ && "${device}" =~ ^0x[0-9a-fA-F]{4}$ ]] || return 1
+    printf '%s:%s:%s' "${vendor}" "${device}" "${inode}"
+}
+
 tune_pci_latency() {
-    [[ "${SET_PCI_LATENCY}" == "1" ]] || return 0
+    [[ "${SET_PCI_LATENCY}" == 1 ]] || return 0
     if (( DRY_RUN )); then dry "would set PCI latency timers (bridge=80, host=00, other=20)"; return 0; fi
     PCI_SAVE_FILE="${STATE_DIR}/pci_latency"
-    if ! command -v setpci &>/dev/null; then
-        warn "setpci not found — PCI latency tuning skipped"
-        return 0
-    fi
-
-    local dev bdf class cur target
-    if [[ ! -f "${PCI_SAVE_FILE}" ]]; then
-        : > "${PCI_SAVE_FILE}"
-        for dev in /sys/bus/pci/devices/*; do
-            bdf="${dev##*/}"
-            cur="$(setpci -s "${bdf}" latency_timer 2>/dev/null)" || continue
-            echo "${bdf} ${cur}" >> "${PCI_SAVE_FILE}"
-        done
-        log "PCI latency values saved ($(wc -l < "${PCI_SAVE_FILE}") devices)"
-    else
-        log_debug "PCI latency already saved, not overwriting"
-    fi
-
+    command -v setpci &>/dev/null || return 0
+    local dev bdf class cur target identity
     for dev in /sys/bus/pci/devices/*; do
         bdf="${dev##*/}"
-        [[ -r "${dev}/class" ]] || continue
-        class=""
-        IFS= read -r class < "${dev}/class" || true
-        case "${class}" in
-            0x0600*)  target="00" ;;  # host bridge
-            0x0604*)  target="80" ;;  # PCI-PCI bridge
-            *)        target="20" ;;  # everything else
-        esac
-        setpci -s "${bdf}" latency_timer="${target}" 2>/dev/null || true
+        [[ "${bdf}" =~ ^[0-9a-fA-F]{4}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}\.[0-7]$ && -r "${dev}/class" ]] || continue
+        identity="$(_pci_identity "${bdf}")" || continue
+        cur="$(setpci -s "${bdf}" latency_timer 2>/dev/null)" || continue
+        [[ "${cur}" =~ ^[0-9a-fA-F]{2}$ ]] || continue
+        class="$(cat "${dev}/class")" || continue
+        case "${class}" in 0x0600*) target=00 ;; 0x0604*) target=80 ;; *) target=20 ;; esac
+        [[ "${cur,,}" != "${target}" ]] || continue
+        # The original must be durable in /run before the hardware write.
+        _state_append_line "${PCI_SAVE_FILE}" "${bdf} ${cur} ${identity}" || { _stat_failed; continue; }
+        [[ "$(_pci_identity "${bdf}")" == "${identity}" ]] || { _stat_failed; continue; }
+        if setpci -s "${bdf}" latency_timer="${target}" 2>/dev/null &&
+            [[ "$(setpci -s "${bdf}" latency_timer 2>/dev/null)" == "${target}" ]]; then
+            _stat_applied
+        else
+            warn "PCI latency write failed: ${bdf}"; _stat_failed
+        fi
     done
-    log "PCI latency timers set (bridge=80, host=00, other=20)"
 }
 
 restore_pci_latency() {
-    PCI_SAVE_FILE="${STATE_DIR}/pci_latency"
-    [[ -f "${PCI_SAVE_FILE}" ]] || return 0
-    if ! command -v setpci &>/dev/null; then
-        rm -f "${PCI_SAVE_FILE}"
-        return 0
-    fi
-    local bdf val
-    while read -r bdf val; do
-        [[ -z "${bdf}" || -z "${val}" ]] && continue
-        setpci -s "${bdf}" latency_timer="${val}" 2>/dev/null || \
-            warn "PCI latency restore failed: ${bdf}=${val}"
-    done < "${PCI_SAVE_FILE}"
-    rm -f "${PCI_SAVE_FILE}"
-    log "PCI latency timers restored"
+    local file="${STATE_DIR}/pci_latency" bdf val identity line remaining="" current
+    [[ -f "${file}" && ! -L "${file}" ]] || return 0
+    while IFS= read -r line || [[ -n "${line}" ]]; do
+        [[ -n "${line}" ]] || continue
+        read -r bdf val identity <<< "${line}"
+        if [[ "${bdf}" =~ ^[0-9a-fA-F]{4}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}\.[0-7]$ && "${val}" =~ ^[0-9a-fA-F]{2}$ ]] &&
+           command -v setpci &>/dev/null &&
+           { [[ -z "${identity}" ]] || [[ "$(_pci_identity "${bdf}")" == "${identity}" ]]; } &&
+           setpci -s "${bdf}" latency_timer="${val}" 2>/dev/null &&
+           current="$(setpci -s "${bdf}" latency_timer 2>/dev/null)" && [[ "${current,,}" == "${val,,}" ]]; then
+            log "Restored PCI latency: ${bdf}"
+        else
+            remaining+="${line}"$'\n'
+            warn "PCI restore pending: ${bdf}"
+        fi
+    done < "${file}"
+    _state_remaining "${file}" "${remaining}"
 }
 
 # --- CPU governor / EPP -------------------------------------------------------
@@ -1231,21 +1290,22 @@ restore_x3d_vcache() {
     [[ -f "${save_file}" ]] || return 0
     if [[ -L "${save_file}" ]]; then
         err "SECURITY: state file is a symlink, not read: ${save_file}"
-        rm -f "${save_file}"
-        return 0
+        return 1
     fi
 
     local saved_val
-    saved_val="$(cat "${save_file}")"
+    saved_val="$(cat "${save_file}")" || return 1
 
     # Same stall risk as tune_x3d_vcache() above — guard the restore write
     # too, so a firmware hang on POST can't block the rest of the restore
     # sequence (governor, ASPM, CCD teardown, ...) forever.
     if ! timeout 3 bash -c "printf '%s' \"\$1\" > \"\$2\"" _ "${saved_val}" "${path}" 2>/dev/null; then
         warn "Restore timed out (possible ACPI _DSM stall) or failed: amd_x3d_vcache.amd_x3d_mode = '${saved_val}'"
-    else
-        log "Restored    [amd_x3d_vcache.amd_x3d_mode]: '${saved_val}'"
+        return 1
     fi
+    local before="${STAT_MISMATCH}"
+    _verify_applied "${path}" "${saved_val}" x3d.restore
+    (( STAT_MISMATCH == before )) || return 1
     rm -f "${save_file}"
 }
 
@@ -1317,10 +1377,17 @@ tune_vm_dirty() {
         dry "would set [vm.dirty_bytes]: ${VM_DIRTY_BYTES}, [vm.dirty_background_bytes]: ${VM_DIRTY_BACKGROUND_BYTES}"
         return 0
     fi
-    for p in dirty_ratio dirty_bytes dirty_background_ratio dirty_background_bytes; do
-        sf="$(_save_name "${v}/${p}")"
-        [[ -f "${sf}" ]] || _state_write "${sf}" "$(cat "${v}/${p}")" || return 0
+    # All four mode-coupled values are committed as one journal before the
+    # first write, so interruption cannot leave a partial backup pair.
+    local saved value snapshot="" ratio bytes
+    for ratio in dirty_ratio dirty_background_ratio; do
+        bytes="${ratio%ratio}bytes"
+        saved="$(cat "${v}/${ratio}")" && value="$(cat "${v}/${bytes}")" || return 0
+        [[ "${saved}" =~ ^[0-9]+$ && "${value}" =~ ^[0-9]+$ ]] || return 0
+        snapshot+="${ratio} ${saved} ${value}"$'\n'
     done
+    [[ ! -e "${STATE_DIR}/.vm_dirty" ]] || return 1
+    _state_write "${STATE_DIR}/.vm_dirty" "${snapshot}" || { _stat_failed; return 0; }
     if printf '%s' "${VM_DIRTY_BYTES}" > "${v}/dirty_bytes" 2>/dev/null &&
        printf '%s' "${VM_DIRTY_BACKGROUND_BYTES}" > "${v}/dirty_background_bytes" 2>/dev/null; then
         log "Set         [vm.dirty_bytes / dirty_background_bytes]: ${VM_DIRTY_BYTES} / ${VM_DIRTY_BACKGROUND_BYTES}"
@@ -1332,22 +1399,48 @@ tune_vm_dirty() {
 }
 
 restore_vm_dirty() {
-    local v=/proc/sys/vm pair ratio bytes sr sb vr vb
+    local v=/proc/sys/vm pair ratio bytes sr sb vr vb target value
+    local file="${STATE_DIR}/.vm_dirty" line remaining=""
+    if [[ -f "${file}" && ! -L "${file}" ]]; then
+        while IFS= read -r line || [[ -n "${line}" ]]; do
+            [[ -n "${line}" ]] || continue
+            read -r ratio vr vb <<< "${line}"
+            if [[ ( "${ratio}" == dirty_ratio || "${ratio}" == dirty_background_ratio ) &&
+                  "${vr}" =~ ^[0-9]+$ && "${vb}" =~ ^[0-9]+$ ]]; then
+                bytes="${ratio%ratio}bytes"
+                if (( vb > 0 )); then target="${bytes}"; value="${vb}"; else target="${ratio}"; value="${vr}"; fi
+                if [[ -f "${v}/${target}" ]] &&
+                   printf '%s' "${value}" > "${v}/${target}" 2>/dev/null &&
+                   [[ "$(cat "${v}/${ratio}" 2>/dev/null)" == "${vr}" &&
+                      "$(cat "${v}/${bytes}" 2>/dev/null)" == "${vb}" ]]; then
+                    continue
+                fi
+            fi
+            remaining+="${line}"$'\n'
+        done < "${file}"
+        _state_remaining "${file}" "${remaining}" || true
+    fi
+    # Older installations use two independent files per pair. Keep these
+    # backwards-compatible records until the restore is verified.
     for pair in "dirty_ratio dirty_bytes" "dirty_background_ratio dirty_background_bytes"; do
         read -r ratio bytes <<< "${pair}"
         sr="$(_save_name "${v}/${ratio}")"
         sb="$(_save_name "${v}/${bytes}")"
-        [[ -f "${sr}" && -f "${sb}" ]] || { rm -f "${sr}" "${sb}"; continue; }
-        vr="$(cat "${sr}")"
-        vb="$(cat "${sb}")"
-        if [[ "${vb}" =~ ^[0-9]+$ ]] && (( vb > 0 )); then
-            printf '%s' "${vb}" > "${v}/${bytes}" 2>/dev/null || warn "Restore failed: vm.${bytes}"
-            log "Restored    [vm.${bytes}]: '${vb}'"
-        else
-            printf '%s' "${vr}" > "${v}/${ratio}" 2>/dev/null || warn "Restore failed: vm.${ratio}"
-            log "Restored    [vm.${ratio}]: '${vr}'"
+        [[ -f "${sr}" || -f "${sb}" ]] || continue
+        if [[ ! -f "${sr}" || ! -f "${sb}" || -L "${sr}" || -L "${sb}" ]]; then
+            warn "Incomplete VM backup retained: ${pair}"
+            continue
         fi
-        rm -f "${sr}" "${sb}"
+        vr="$(cat "${sr}")" && vb="$(cat "${sb}")" || continue
+        [[ "${vr}" =~ ^[0-9]+$ && "${vb}" =~ ^[0-9]+$ ]] || continue
+        if (( vb > 0 )); then target="${bytes}"; value="${vb}"; else target="${ratio}"; value="${vr}"; fi
+        if [[ -f "${v}/${target}" ]] && printf '%s' "${value}" > "${v}/${target}" 2>/dev/null &&
+           [[ "$(cat "${v}/${target}" 2>/dev/null)" == "${value}" ]]; then
+            rm -f "${sr}" "${sb}"
+            log "Restored [vm.${target}]: ${value}"
+        else
+            warn "VM restore failed; backup pair retained: ${pair}"
+        fi
     done
 }
 
@@ -1457,18 +1550,18 @@ tune_nvidia_persistence() {
         return 0
     fi
     local out idx mode save="${STATE_DIR}/${NVIDIA_PM_FILE_NAME}"
-    out="$(timeout 5 nvidia-smi --query-gpu=index,persistence_mode --format=csv,noheader 2>/dev/null)" || {
+    out="$(timeout 5 nvidia-smi --query-gpu=uuid,persistence_mode --format=csv,noheader 2>/dev/null)" || {
         warn "nvidia-smi query failed/timed out — persistence mode skipped"
         return 0
     }
     while IFS=, read -r idx mode; do
         idx="${idx//[[:space:]]/}"
         mode="${mode//[[:space:]]/}"
-        [[ "${idx}" =~ ^[0-9]+$ && "${mode}" == "Disabled" ]] || continue
+        [[ "${idx}" =~ ^GPU-[0-9a-fA-F-]+$ && "${mode}" == "Disabled" ]] || continue
         if (( DRY_RUN )); then dry "would enable persistence mode on GPU ${idx}"; continue; fi
         if [[ -L "${save}" ]]; then err "SECURITY: ${save} is a symlink"; return 0; fi
+        _state_append_line "${save}" "${idx}" || { _stat_failed; continue; }
         if timeout 5 nvidia-smi -i "${idx}" -pm 1 &>/dev/null; then
-            echo "${idx}" >> "${save}"
             log "Set         [nvidia.persistence.gpu${idx}]: Enabled"
             _stat_applied
         else
@@ -1479,19 +1572,22 @@ tune_nvidia_persistence() {
 }
 
 restore_nvidia_persistence() {
-    local save="${STATE_DIR}/${NVIDIA_PM_FILE_NAME}" idx
-    [[ -f "${save}" && ! -L "${save}" ]] || { rm -f "${save}"; return 0; }
-    if command -v nvidia-smi &>/dev/null; then
-        while read -r idx; do
-            [[ "${idx}" =~ ^[0-9]+$ ]] || continue
-            if timeout 5 nvidia-smi -i "${idx}" -pm 0 &>/dev/null; then
-                log "Restored    [nvidia.persistence.gpu${idx}]: Disabled"
-            else
-                warn "Could not restore persistence mode on GPU ${idx}"
-            fi
-        done < "${save}"
-    fi
-    rm -f "${save}"
+    local save="${STATE_DIR}/${NVIDIA_PM_FILE_NAME}" idx remaining="" mode
+    [[ -f "${save}" && ! -L "${save}" ]] || return 0
+    while read -r idx || [[ -n "${idx}" ]]; do
+        [[ -n "${idx}" ]] || continue
+        if [[ "${idx}" =~ ^(GPU-[0-9a-fA-F-]+|[0-9]+)$ ]] &&
+           command -v nvidia-smi &>/dev/null &&
+           timeout 5 nvidia-smi -i "${idx}" -pm 0 &>/dev/null &&
+           mode="$(timeout 5 nvidia-smi -i "${idx}" --query-gpu=persistence_mode --format=csv,noheader 2>/dev/null)" &&
+           [[ "${mode//[[:space:]]/}" == Disabled ]]; then
+            log "Restored NVIDIA persistence: ${idx}"
+        else
+            remaining+="${idx}"$'\n'
+            warn "NVIDIA restore pending: ${idx}"
+        fi
+    done < "${save}"
+    _state_remaining "${save}" "${remaining}"
 }
 
 tune_amdgpu_perf() {
@@ -1514,7 +1610,7 @@ restore_amdgpu_perf() {
 }
 
 tune_gpu()    { tune_nvidia_persistence; tune_amdgpu_perf; }
-restore_gpu() { restore_nvidia_persistence; restore_amdgpu_perf; }
+restore_gpu() { restore_nvidia_persistence || true; restore_amdgpu_perf; }
 
 # --- Wi-Fi power save / NVMe I/O scheduler --------------------------------------------
 WIFI_PS_FILE_NAME="wifi_powersave"
@@ -1525,7 +1621,7 @@ tune_wifi_powersave() {
         log_debug "iw not found, Wi-Fi power save skipped"
         return 0
     fi
-    local w ifc cur save="${STATE_DIR}/${WIFI_PS_FILE_NAME}"
+    local w ifc cur identity save="${STATE_DIR}/${WIFI_PS_FILE_NAME}"
     for w in /sys/class/net/*/wireless; do
         [[ -d "${w}" ]] || continue
         ifc="${w%/wireless}"; ifc="${ifc##*/}"
@@ -1534,8 +1630,10 @@ tune_wifi_powersave() {
         [[ "${cur}" == *"Power save: on"* ]] || continue
         if (( DRY_RUN )); then dry "would turn Wi-Fi power save off on ${ifc}"; continue; fi
         if [[ -L "${save}" ]]; then err "SECURITY: ${save} is a symlink"; return 0; fi
+        identity="$(_wifi_identity "${ifc}")" || continue
+        _state_append_line "${save}" "${ifc} ${identity}" || { _stat_failed; continue; }
+        [[ "$(_wifi_identity "${ifc}")" == "${identity}" ]] || continue
         if iw dev "${ifc}" set power_save off &>/dev/null; then
-            echo "${ifc}" >> "${save}"
             log "Set         [wifi.power_save.${ifc}]: off"
             _stat_applied
         else
@@ -1545,20 +1643,31 @@ tune_wifi_powersave() {
     done
 }
 
+_wifi_identity() {
+    local dev="/sys/class/net/$1" ifindex address
+    ifindex="$(cat "${dev}/ifindex" 2>/dev/null)" && address="$(cat "${dev}/address" 2>/dev/null)" || return 1
+    [[ "${ifindex}" =~ ^[0-9]+$ && "${address}" =~ ^[0-9a-fA-F:]+$ ]] || return 1
+    printf '%s:%s' "${ifindex}" "${address}"
+}
+
 restore_wifi_powersave() {
-    local save="${STATE_DIR}/${WIFI_PS_FILE_NAME}" ifc
-    [[ -f "${save}" && ! -L "${save}" ]] || { rm -f "${save}"; return 0; }
-    if command -v iw &>/dev/null; then
-        while read -r ifc; do
-            [[ "${ifc}" =~ ^[A-Za-z0-9_.:-]+$ ]] || continue
-            if iw dev "${ifc}" set power_save on &>/dev/null; then
-                log "Restored    [wifi.power_save.${ifc}]: on"
-            else
-                warn "Could not restore Wi-Fi power save on ${ifc}"
-            fi
-        done < "${save}"
-    fi
-    rm -f "${save}"
+    local save="${STATE_DIR}/${WIFI_PS_FILE_NAME}" ifc identity line cur remaining=""
+    [[ -f "${save}" && ! -L "${save}" ]] || return 0
+    while IFS= read -r line || [[ -n "${line}" ]]; do
+        [[ -n "${line}" ]] || continue
+        read -r ifc identity <<< "${line}"
+        if [[ "${ifc}" =~ ^[A-Za-z0-9_.:-]+$ && "${ifc}" != "." && "${ifc}" != ".." ]] &&
+           command -v iw &>/dev/null &&
+           { [[ -z "${identity}" ]] || [[ "$(_wifi_identity "${ifc}")" == "${identity}" ]]; } &&
+           iw dev "${ifc}" set power_save on &>/dev/null &&
+           cur="$(iw dev "${ifc}" get power_save 2>/dev/null)" && [[ "${cur}" == *"Power save: on"* ]]; then
+            log "Restored Wi-Fi power save: ${ifc}"
+        else
+            remaining+="${line}"$'\n'
+            warn "Wi-Fi restore pending: ${ifc}"
+        fi
+    done < "${save}"
+    _state_remaining "${save}" "${remaining}"
 }
 
 tune_nvme_sched() {
@@ -1612,42 +1721,70 @@ tune_scx_sched() {
         dry "would start ${SCX_SCHEDULER}"
         return 0
     fi
-    "${exe}" >/dev/null 2>&1 </dev/null &
+    (
+        exec 9>&-
+        local self="${BASHPID}" recorded start i
+        for i in {1..30}; do
+            if [[ -f "${STATE_DIR}/${SCX_PID_FILE_NAME}" ]]; then
+                read -r recorded start < "${STATE_DIR}/${SCX_PID_FILE_NAME}" || true
+                if [[ "${recorded:-}" == "${self}" ]]; then exec "${exe}"; fi
+            fi
+            sleep .1
+        done
+        exit 1
+    ) >/dev/null 2>&1 </dev/null &
     pid=$!
+    local started
+    started="$(_pid_start "${pid}")"
+    if [[ ! "${started}" =~ ^[0-9]+$ ]] || ! _state_write "${STATE_DIR}/${SCX_PID_FILE_NAME}" "${pid} ${started}"; then
+        kill "${pid}" 2>/dev/null || true
+        wait "${pid}" 2>/dev/null || true
+        return 1
+    fi
     for i in 1 2 3 4 5 6; do
         sleep 0.5
         [[ "$(cat "${SCX_STATE_FILE}" 2>/dev/null || true)" == "enabled" ]] && break
     done
     if [[ "$(cat "${SCX_STATE_FILE}" 2>/dev/null || true)" == "enabled" ]] && kill -0 "${pid}" 2>/dev/null; then
-        _state_write "${STATE_DIR}/${SCX_PID_FILE_NAME}" "${pid}" || true
         log "scx: ${SCX_SCHEDULER} active (pid ${pid})"
     else
-        kill "${pid}" 2>/dev/null || true
+        restore_scx_sched || return 1
         warn "scx: ${SCX_SCHEDULER} did not take over the scheduler, left as is"
     fi
 }
 
 # Stops the scheduler started by tune_scx_sched (SIGINT; the kernel then falls
 # back to the default scheduler). Only touches a pid whose name is scx_*.
+_pid_matches() {
+    local line rest
+    local -a fields
+    [[ "$1" =~ ^[0-9]+$ && "$2" =~ ^[0-9]+$ ]] || return 1
+    { IFS= read -r line < "/proc/$1/stat"; } 2>/dev/null || return 1
+    rest="${line##*) }"
+    read -ra fields <<< "${rest}"
+    [[ "${fields[19]:-}" == "$2" && "${fields[0]:-}" != Z && "${fields[0]:-}" != X ]]
+}
+
 restore_scx_sched() {
-    local pidf="${STATE_DIR}/${SCX_PID_FILE_NAME}" pid comm i
-    [[ -f "${pidf}" ]] || return 0
-    pid="$(cat "${pidf}" 2>/dev/null || true)"
-    if [[ "${pid}" =~ ^[0-9]+$ ]] && kill -0 "${pid}" 2>/dev/null; then
-        comm="$(cat "/proc/${pid}/comm" 2>/dev/null || true)"
-        if [[ "${comm}" == scx_* ]]; then
-            kill -INT "${pid}" 2>/dev/null || true
-            for i in 1 2 3 4 5 6 7 8 9 10; do
-                kill -0 "${pid}" 2>/dev/null || break
-                sleep 0.5
-            done
-            if kill -0 "${pid}" 2>/dev/null; then
-                kill -KILL "${pid}" 2>/dev/null || true
-            fi
-            log "scx: stopped ${comm} (pid ${pid})"
-        else
-            warn "scx: pid ${pid} is not a scx scheduler any more, not touched"
-        fi
+    local pidf="${STATE_DIR}/${SCX_PID_FILE_NAME}" pid started i
+    [[ -f "${pidf}" && ! -L "${pidf}" ]] || return 0
+    read -r pid started < "${pidf}" || [[ -n "${pid:-}" ]] || return 1
+    if [[ ! "${started:-}" =~ ^[0-9]+$ ]] && [[ -d "/proc/${pid}" ]]; then
+        warn "Legacy scheduler record lacks start time; not signaling."
+        return 1
+    fi
+    if _pid_matches "${pid}" "${started:-}"; then
+        kill -INT "${pid}" 2>/dev/null || true
+        for i in {1..10}; do
+            _pid_matches "${pid}" "${started}" || break
+            sleep 0.5
+        done
+        if _pid_matches "${pid}" "${started}"; then kill -KILL "${pid}" 2>/dev/null || true; fi
+        for i in {1..10}; do
+            _pid_matches "${pid}" "${started}" || break
+            sleep 0.1
+        done
+        _pid_matches "${pid}" "${started}" && return 1
     fi
     rm -f "${pidf}"
 }
@@ -1719,18 +1856,45 @@ detect_ccx_groups() {
     return 0
 }
 
-detect_mem_node_for_cpus() {
-    local cpu_list="$1" node_dir node_cpus first_cpu
-    first_cpu="${cpu_list%%[,-]*}"
-    for node_dir in /sys/devices/system/node/node*; do
-        [[ -f "${node_dir}/cpulist" ]] || continue
-        node_cpus=$(cat "${node_dir}/cpulist")
-        if [[ ",${node_cpus}," == *",${first_cpu},"* ]]; then
-            basename "${node_dir}" | tr -d 'node'
-            return 0
-        fi
+_cpulist_contains() {
+    local list="$1" cpu="$2" part lo hi
+    local IFS=,
+    [[ "${cpu}" =~ ^[0-9]+$ ]] || return 1
+    for part in ${list}; do
+        [[ "${part}" =~ ^([0-9]+)(-([0-9]+))?$ ]] || continue
+        lo="${BASH_REMATCH[1]}"; hi="${BASH_REMATCH[3]:-${lo}}"
+        (( 10#${cpu} >= 10#${lo} && 10#${cpu} <= 10#${hi} )) && return 0
     done
-    echo "0"
+    return 1
+}
+detect_mem_node_for_cpus() {
+    local list="$1" node node_cpus part lo hi cpu match found=0
+    local -A nodes=()
+    local -a parts
+    IFS=, read -ra parts <<< "${list}"
+    for part in "${parts[@]}"; do
+        [[ "${part}" =~ ^([0-9]+)(-([0-9]+))?$ ]] || return 1
+        lo="${BASH_REMATCH[1]}"; hi="${BASH_REMATCH[3]:-${lo}}"
+        for ((cpu=10#${lo}; cpu<=10#${hi}; cpu++)); do
+            match=""
+            for node in /sys/devices/system/node/node*; do
+                [[ -r "${node}/cpulist" && "${node##*/}" =~ ^node[0-9]+$ ]] || continue
+                found=1
+                node_cpus="$(cat "${node}/cpulist")" || return 1
+                if _cpulist_contains "${node_cpus}" "${cpu}"; then
+                    [[ -z "${match}" ]] || return 1
+                    match="${node##*node}"
+                fi
+            done
+            if [[ -z "${match}" ]]; then
+                (( found == 0 )) || return 1
+                match=0
+            fi
+            nodes["${match}"]=1
+        done
+    done
+    (( ${#nodes[@]} > 0 )) || return 1
+    printf '%s\n' "${!nodes[@]}" | sort -n | paste -sd, -
 }
 
 setup_cpuset_group() {
@@ -1743,14 +1907,21 @@ setup_cpuset_group() {
         mkdir "${dir}" || { warn "Failed to create ${dir}."; return 1; }
     fi
 
-    mem_node="$(detect_mem_node_for_cpus "${cpus}")"
+    mem_node="$(detect_mem_node_for_cpus "${cpus}")" || return 1
+    if [[ -r "${CGROUP_V2_ROOT}/cpuset.mems.effective" ]]; then
+        local allowed n
+        allowed="$(cat "${CGROUP_V2_ROOT}/cpuset.mems.effective")" || return 1
+        local -a mem_nodes
+        IFS=, read -ra mem_nodes <<< "${mem_node}"
+        for n in "${mem_nodes[@]}"; do _cpulist_contains "${allowed}" "${n}" || return 1; done
+    fi
 
     log "${name} -> cpuset.cpus=${cpus}, mems=${mem_node}, partition=${partition_type}"
-    echo "${cpus}" > "${dir}/cpuset.cpus" 2>/dev/null || warn "Failed to write cpuset.cpus: ${name}"
-    echo "${mem_node}" > "${dir}/cpuset.mems" 2>/dev/null || warn "Failed to write cpuset.mems: ${name}"
+    echo "${cpus}" > "${dir}/cpuset.cpus" 2>/dev/null || return 1
+    echo "${mem_node}" > "${dir}/cpuset.mems" 2>/dev/null || return 1
     if [[ "${partition_type}" != "member" ]]; then
         echo "${partition_type}" > "${dir}/cpuset.cpus.partition" 2>/dev/null || \
-            warn "Failed to write cpuset.cpus.partition: ${name}"
+            return 1
     fi
 
     local effective="" pstate=""
@@ -1770,7 +1941,7 @@ setup_cpuset_group() {
         return 2
     fi
     # Empty effective set means every task in this group would be unrunnable.
-    if [[ -z "${effective}" ]]; then
+    if [[ -z "${effective}" || "${effective}" != "${cpus}" || ( -n "${pstate}" && "${pstate}" != "${partition_type}" ) ]]; then
         warn "${name}: effective cpuset is empty — not usable."
         return 2
     fi
@@ -1800,9 +1971,12 @@ _pid_cgroup_path_v() {
 # hundreds of forks per monitor pass, and the cost grew with the size of the
 # game's process tree — the sweep itself became a jitter source over time.
 declare -gA CHILDREN_MAP=()
+declare -gA PROCESS_START_MAP=()
 build_process_map() {
     CHILDREN_MAP=()
+    PROCESS_START_MAP=()
     local stat_file line pid after ppid
+    local -a fields
     for stat_file in /proc/[0-9]*/stat; do
         read -r line < "${stat_file}" 2>/dev/null || continue
         [[ -n "${line}" ]] || continue
@@ -1811,9 +1985,10 @@ build_process_map() {
         # splitting on whitespace. Pure parameter expansion: no forks.
         pid="${line%% *}"
         after="${line##*) }"      # "<state> <ppid> ..."
-        after="${after#* }"       # "<ppid> ..."
-        ppid="${after%% *}"
-        [[ "${ppid}" =~ ^[0-9]+$ ]] || continue
+        read -ra fields <<< "${after}"
+        ppid="${fields[1]:-}"
+        [[ "${ppid}" =~ ^[0-9]+$ && "${fields[19]:-}" =~ ^[0-9]+$ ]] || continue
+        PROCESS_START_MAP["${pid}"]="${fields[19]}"
         CHILDREN_MAP["${ppid}"]+="${pid} "
     done
 }
@@ -1951,33 +2126,30 @@ collect_all_pids_under_map() {
 
 # Append NEW pids (and their origins) to the .ccd_pid_origin file.
 # Reads the existing file to avoid duplicate entries.
-append_pid_origins() {
-    local origin_file="${STATE_DIR}/.ccd_pid_origin"
-    local -A existing=()
-    local pid origin
-
-    # Load existing entries
-    if [[ -f "${origin_file}" ]]; then
-        while IFS=$'\t' read -r pid origin; do
-            existing["${pid}"]=1
-        done < "${origin_file}"
+_record_pid_origin() {
+    local pid="$1" started="$2" origin="$3" file="${STATE_DIR}/.ccd_pid_origin" inode
+    [[ "${started}" =~ ^[0-9]+$ && "${origin}" == "${CGROUP_V2_ROOT}"* && "${origin}" != *$'\t'* && "${origin}" != *$'\n'* ]] || return 1
+    inode="$(stat -Lc '%d:%i' "${origin}")" || return 1
+    if [[ -f "${file}" ]] && awk -F'\t' -v p="${pid}" -v st="${started}" '$1==p && $2==st { found=1 } END { exit !found }' "${file}"; then
+        return 0
     fi
-
-    # Append only new PIDs
+    _state_append_line "${file}" "${pid}"$'\t'"${started}"$'\t'"${origin}"$'\t'"${inode}"
+}
+append_pid_origins() {
+    local pid started
     for pid in "${!CCD_PID_ORIGIN[@]}"; do
-        if [[ -z "${existing[$pid]:-}" ]]; then
-            printf '%s\t%s\n' "${pid}" "${CCD_PID_ORIGIN[$pid]}" >> "${origin_file}"
-        fi
+        started="$(_pid_start "${pid}")" || return 1
+        _record_pid_origin "${pid}" "${started}" "${CCD_PID_ORIGIN[$pid]}" || return 1
     done
 }
 
 # Look up the recorded origin cgroup dir for a pid; echoes it, or nothing
 # if unknown (caller falls back to root).
 lookup_pid_origin() {
-    local pid="$1"
-    local origin_file="${STATE_DIR}/.ccd_pid_origin"
-    [[ -r "${origin_file}" ]] || return 0
-    awk -F'\t' -v p="${pid}" '$1 == p { print $2; exit }' "${origin_file}"
+    local pid="$1" started
+    started="$(_pid_start "${pid}")" || return 1
+    [[ -r "${STATE_DIR}/.ccd_pid_origin" ]] || return 1
+    awk -F'\t' -v p="${pid}" -v st="${started}" '$1==p && $2==st {print $3; exit}' "${STATE_DIR}/.ccd_pid_origin"
 }
 
 # The same lookup from memory: the file is read ONCE (first entry per pid wins, like awk's
@@ -1985,13 +2157,14 @@ lookup_pid_origin() {
 declare -gA ORIGIN_CACHE=()
 ORIGIN_CACHE_LOADED=0
 load_origin_cache() {
-    local origin_file="${STATE_DIR}/.ccd_pid_origin" pid origin
+    local file="${STATE_DIR}/.ccd_pid_origin" pid start origin inode
     ORIGIN_CACHE=()
     ORIGIN_CACHE_LOADED=1
-    [[ -r "${origin_file}" ]] || return 0
-    while IFS=$'\t' read -r pid origin || [[ -n "${pid}" ]]; do
-        [[ "${pid}" =~ ^[0-9]+$ && -z "${ORIGIN_CACHE[$pid]+x}" ]] && ORIGIN_CACHE[$pid]="${origin%%$'\t'*}"
-    done < "${origin_file}"
+    [[ -r "${file}" && ! -L "${file}" ]] || return 0
+    while IFS=$'\t' read -r pid start origin inode; do
+        [[ "${pid}" =~ ^[0-9]+$ && "${start}" =~ ^[0-9]+$ ]] || continue
+        ORIGIN_CACHE["${pid}:${start}"]="${origin}"$'\t'"${inode}"
+    done < "${file}"
     return 0
 }
 
@@ -2003,21 +2176,9 @@ load_origin_cache() {
 # NOTE: Not used in v4.1 architecture; kept for potential future use.
 move_all_procs_under() {
     local root_dir="$1" dst_procs="$2"; shift 2
-    local -a skip_dirs=("$@")
-    local success=0 fail=0 pid
     local -a pids=()
-    mapfile -t pids < <(collect_all_pids_under_map "${root_dir}" "${skip_dirs[@]}")
-    for pid in "${pids[@]}"; do
-        [[ -z "${pid}" ]] && continue
-        [[ -d "/proc/${pid}" ]] || continue
-        if echo "${pid}" > "${dst_procs}" 2>/dev/null; then
-            success=$((success + 1))
-        else
-            fail=$((fail + 1))
-        fi
-    done
-    append_pid_origins
-    echo "${success} ${fail}"
+    mapfile -t pids < <(collect_all_pids_under "${root_dir}" "$@")
+    move_pid_list_to_group "${dst_procs%/cgroup.procs}" "${pids[@]}"
 }
 
 # Move PIDs into a cgroup, SKIPPING any process that is already there.
@@ -2040,20 +2201,34 @@ move_pid_list_to_group() {
     local group_procs="${group_dir}/cgroup.procs"
     local rel="${group_dir#${CGROUP_V2_ROOT}}"
     [[ -z "${rel}" ]] && rel="/"
-    local success=0 fail=0 skipped=0 pid cur
+    local success=0 fail=0 skipped=0 pid cur started origin
     for pid in "$@"; do
         [[ -z "${pid}" ]] && continue
         [[ -d "/proc/${pid}" ]] || continue
         if is_pid_protected_by_name "${pid}"; then
             continue
         fi
-        _pid_cgroup_path_v "${pid}" || true
+        _pid_cgroup_path_v "${pid}" || continue
         cur="${_CGPATH}"
+        [[ "${require_root_origin:-0}" != 1 || "${cur}" == / ]] || continue
         if [[ "${cur}" == "${rel}" ]]; then
             skipped=$((skipped + 1))
             continue
         fi
-        if echo "${pid}" > "${group_procs}" 2>/dev/null; then
+        if [[ "${require_expected_start:-0}" == 1 ]]; then
+            started="${all_pids[$pid]:-}"
+        else
+            started="$(_pid_start "${pid}")" || continue
+        fi
+        _pid_matches "${pid}" "${started}" || continue
+        # Existing members inherit their placement; never replace an origin with our own group.
+        if [[ "${cur}" == "/${CCD_GOOD_GROUP}" || "${cur}" == "/${CCD_UGLY_GROUP}" ]]; then
+            [[ -n "$(lookup_pid_origin "${pid}" || true)" ]] || { fail=$((fail+1)); continue; }
+        else
+            origin="${CGROUP_V2_ROOT}${cur%/}"
+            _record_pid_origin "${pid}" "${started}" "${origin}" || { fail=$((fail+1)); continue; }
+        fi
+        if _pid_matches "${pid}" "${started}" && echo "${pid}" > "${group_procs}" 2>/dev/null; then
             success=$((success + 1))
         else
             fail=$((fail + 1))
@@ -2065,7 +2240,8 @@ move_pid_list_to_group() {
 move_launcher_tree_once() {
     local good_dir="$1"
     local -A all_pids=()
-    local pid p
+    local require_expected_start=1
+    local pid p started root_pid
     local -a patterns=()
     read -r -a patterns <<< "${CCD_LAUNCHER} ${CCD_EXTRA_GOOD_PROCS}"
 
@@ -2075,9 +2251,9 @@ move_launcher_tree_once() {
     # Step 1: Reload previously tracked live processes (reparenting protection)
     local tracked_file="${STATE_DIR}/.tracked_game_pids"
     if [[ -f "${tracked_file}" ]]; then
-        while read -r pid; do
-            if [[ -n "${pid}" && -d "/proc/${pid}" ]]; then
-                all_pids[$pid]=1
+        while read -r pid started; do
+            if [[ -n "${pid}" ]] && _pid_matches "${pid}" "${started:-}"; then
+                all_pids[$pid]="${started}"
             fi
         done < "${tracked_file}"
     fi
@@ -2086,7 +2262,8 @@ move_launcher_tree_once() {
     for p in "${patterns[@]}"; do
         [[ -z "${p}" ]] && continue
         while read -r root_pid; do
-            [[ -n "${root_pid}" ]] && all_pids[$root_pid]=1
+            [[ -n "${root_pid}" && -n "${PROCESS_START_MAP[$root_pid]:-}" ]] || continue
+            _pid_matches "${root_pid}" "${PROCESS_START_MAP[$root_pid]}" && all_pids[$root_pid]="${PROCESS_START_MAP[$root_pid]}"
         done < <(pgrep -x "${p}" 2>/dev/null)
     done
 
@@ -2102,16 +2279,25 @@ move_launcher_tree_once() {
     local child qi=0
     while (( qi < ${#queue[@]} )); do
         pid="${queue[qi++]}"
+        _pid_matches "${pid}" "${all_pids[$pid]}" || continue
         for child in ${CHILDREN_MAP[$pid]:-}; do
             if [[ -n "${child}" && -z "${all_pids[$child]:-}" ]]; then
-                all_pids[$child]=1
+                started="${PROCESS_START_MAP[$child]:-}"
+                _pid_matches "${child}" "${started}" || continue
+                all_pids[$child]="${started}"
                 queue+=("${child}")   # newly discovered child enters the scan loop
             fi
         done
     done
 
     # Step 4: Persist the live process list for the next monitoring iteration
-    printf '%s\n' "${!all_pids[@]}" > "${tracked_file}"
+    local tracked=""
+    for pid in "${!all_pids[@]}"; do
+        started="${all_pids[$pid]}"
+        _pid_matches "${pid}" "${started}" || continue
+        tracked+="${pid} ${started}"$'\n'
+    done
+    _state_write "${tracked_file}" "${tracked}" || { echo "0 0 0"; return 1; }
 
     # Step 5: Move only the processes that are not already in the group
     local s f sk
@@ -2134,36 +2320,36 @@ readonly CPUSET_SAVE_FILE_NAME=".ccd_cpuset_saved"
 # without any process ever changing cgroups, so session identity is never
 # disturbed.
 constrain_cgroup_cpus() {
-    local dir="$1" cpus="$2"
-    local name saved
-    name="$(basename "${dir}")"
-    [[ -w "${dir}/cpuset.cpus" ]] || return 1
-    saved="$(cat "${dir}/cpuset.cpus" 2>/dev/null)"
-    # Record original (possibly empty) value: name<TAB>value
-    printf '%s\t%s\n' "${name}" "${saved}" >> "${STATE_DIR}/${CPUSET_SAVE_FILE_NAME}"
-    if echo "${cpus}" > "${dir}/cpuset.cpus" 2>/dev/null; then
-        return 0
-    fi
-    return 1
+    local dir="$1" cpus="$2" name saved inode
+    name="${dir##*/}"
+    [[ -w "${dir}/cpuset.cpus" && "${name}" != *$'\t'* && "${name}" != *$'\n'* ]] || return 1
+    saved="$(cat "${dir}/cpuset.cpus" 2>/dev/null)" || return 1
+    inode="$(stat -Lc '%d:%i' "${dir}")" || return 1
+    _state_append_line "${STATE_DIR}/${CPUSET_SAVE_FILE_NAME}" "${name}"$'\t'"${inode}"$'\t'"${saved}" || return 1
+    [[ "$(stat -Lc '%d:%i' "${dir}" 2>/dev/null)" == "${inode}" ]] || return 1
+    echo "${cpus}" > "${dir}/cpuset.cpus" 2>/dev/null && [[ "$(cat "${dir}/cpuset.cpus")" == "${cpus}" ]]
 }
 
 restore_constrained_cgroups() {
-    local save_file="${STATE_DIR}/${CPUSET_SAVE_FILE_NAME}"
-    [[ -f "${save_file}" ]] || return 0
-    local name saved dir restored=0 failed=0
-    while IFS=$'\t' read -r name saved; do
-        [[ -z "${name}" ]] && continue
+    local file="${STATE_DIR}/${CPUSET_SAVE_FILE_NAME}" name inode saved dir line remaining=""
+    [[ -f "${file}" && ! -L "${file}" ]] || return 0
+    while IFS= read -r line || [[ -n "${line}" ]]; do
+        [[ -n "${line}" ]] || continue
+        IFS=$'\t' read -r name inode saved <<< "${line}"
+        # Legacy rows contain name and cpuset, not an inode.
+        if [[ ! "${inode}" =~ ^[0-9]+:[0-9]+$ ]]; then saved="${inode}"; inode=""; fi
         dir="${CGROUP_V2_ROOT}/${name}"
-        [[ -d "${dir}" && -w "${dir}/cpuset.cpus" ]] || { failed=$((failed+1)); continue; }
-        # Empty saved value means "no restriction" — clear the file.
-        if echo "${saved}" > "${dir}/cpuset.cpus" 2>/dev/null; then
-            restored=$((restored+1))
+        if [[ -n "${name}" && "${name}" != */* && "${name}" != "." && "${name}" != ".." && -d "${dir}" && -f "${dir}/cpuset.cpus" ]] &&
+           { [[ -z "${inode}" ]] || [[ "$(stat -Lc '%d:%i' "${dir}" 2>/dev/null)" == "${inode}" ]]; } &&
+           echo "${saved}" > "${dir}/cpuset.cpus" 2>/dev/null &&
+           [[ "$(cat "${dir}/cpuset.cpus" 2>/dev/null)" == "${saved}" ]]; then
+            log "Restored cgroup cpuset: ${name}"
         else
-            failed=$((failed+1))
+            remaining+="${line}"$'\n'
+            warn "Cgroup cpuset restore pending: ${name}"
         fi
-    done < "${save_file}"
-    log "  cpuset restore: ${restored} cgroup(s) restored, ${failed} failed/vanished."
-    rm -f "${save_file}"
+    done < "${file}"
+    _state_remaining "${file}" "${remaining}"
 }
 
 # Move only the processes sitting DIRECTLY in the root cgroup's own
@@ -2172,51 +2358,16 @@ restore_constrained_cgroups() {
 # constrained in place by constrain_cgroup_cpus() instead.
 move_root_level_procs() {
     local dst_procs="$1"
-    local success=0 fail=0 pid
+    local require_root_origin=1
     local -a pids=()
-    # Only track origins discovered in THIS sweep: with the session watcher
-    # running every few seconds, keeping the map across sweeps would make
-    # append_pid_origins() re-read a growing file forever.
-    CCD_PID_ORIGIN=()
-    mapfile -t pids < "${CGROUP_V2_ROOT}/cgroup.procs" 2>/dev/null
-    for pid in "${pids[@]}"; do
-        [[ -z "${pid}" ]] && continue
-        [[ -d "/proc/${pid}" ]] || continue
-        if is_pid_protected_by_name "${pid}"; then
-            continue
-        fi
-        CCD_PID_ORIGIN[$pid]="${CGROUP_V2_ROOT}"
-        if echo "${pid}" > "${dst_procs}" 2>/dev/null; then
-            success=$((success + 1))
-        else
-            fail=$((fail + 1))
-        fi
-    done
-    # Append only new PIDs to the persistent origin file
-    (( ${#CCD_PID_ORIGIN[@]} > 0 )) && append_pid_origins
+    local success fail skipped
+    mapfile -t pids < "${CGROUP_V2_ROOT}/cgroup.procs" 2>/dev/null || { echo "0 0"; return 0; }
+    read -r success fail skipped <<< "$(move_pid_list_to_group "${dst_procs%/cgroup.procs}" "${pids[@]}")"
     echo "${success} ${fail}"
 }
 
 # Stale cgroup cleanup: if theGood/theUgly exist from a previous failed
 # restore, move their processes back to root and remove the directories.
-cleanup_stale_ccd_cgroups() {
-    local dir pid
-    for grp in "${CCD_GOOD_GROUP}" "${CCD_UGLY_GROUP}"; do
-        dir="${CGROUP_V2_ROOT}/${grp}"
-        [[ -d "${dir}" ]] || continue
-        log "Cleaning up stale cgroup: ${grp}"
-        # Move all processes out
-        while IFS= read -r pid; do
-            [[ -n "${pid}" ]] || continue
-            echo "${pid}" > "${CGROUP_V2_ROOT}/cgroup.procs" 2>/dev/null || true
-        done < <(collect_all_pids_under "${dir}")
-        # Remove directory tree (depth-first)
-        find -P "${dir}" -depth -type d -exec rmdir {} + 2>/dev/null || true
-        if [[ -d "${dir}" ]]; then
-            warn "Could not remove stale cgroup ${grp} — continuing anyway"
-        fi
-    done
-}
 
 apply_ccd_isolation() {
     [[ "${CCD_ISOLATION_ENABLED}" == "1" ]] || return 0
@@ -2234,8 +2385,11 @@ apply_ccd_isolation() {
     log "--- CCD/CCX core isolation ---"
     refresh_protected_session_pids
 
-    # Clean up leftover cgroups from a previous failed restore
-    cleanup_stale_ccd_cgroups
+    # A familiar name alone is not proof that a cgroup belongs to us.
+    if [[ -d "${CGROUP_V2_ROOT}/${CCD_GOOD_GROUP}" || -d "${CGROUP_V2_ROOT}/${CCD_UGLY_GROUP}" ]]; then
+        warn "CCD groups already exist; refusing to modify them."
+        return 0
+    fi
 
     local ccx0="${CCX_GROUPS[0]}" ccx1="${CCX_GROUPS[1]}"
     log "  ${CCX_LABEL_GOOD}: ${ccx0}"
@@ -2245,21 +2399,22 @@ apply_ccd_isolation() {
         warn "Kernel does not support the cpuset controller — CCD isolation skipped."
         return 0
     fi
+    _state_write "${STATE_DIR}/.ccd_owned" 1 || return 1
     if ! grep -qw "cpuset" "${CGROUP_V2_ROOT}/cgroup.subtree_control"; then
-        echo "+cpuset" > "${CGROUP_V2_ROOT}/cgroup.subtree_control" 2>/dev/null || \
-            warn "Failed to enable the cpuset subtree_control."
+        _state_write "${STATE_DIR}/.ccd_subtree_enabled" 1 || return 1
+        if ! echo "+cpuset" > "${CGROUP_V2_ROOT}/cgroup.subtree_control" 2>/dev/null; then
+            rm -f "${STATE_DIR}/.ccd_subtree_enabled" "${STATE_DIR}/.ccd_owned"
+            return 0
+        fi
     fi
 
-    # Create theUgly first; bail out only on a hard failure (rc 1 = mkdir/
-    # write failed). rc 2 means "created but the partition is invalid", which
-    # has already been warned about and is survivable.
+    # Ownership was recorded before enabling the controller or creating groups.
     local rc=0
     setup_cpuset_group "${CCD_UGLY_GROUP}" "${ccx1}" "${CCD_UGLY_PARTITION_TYPE}" || rc=$?
-    (( rc == 1 )) && return 0
+    if (( rc != 0 )); then restore_ccd_isolation || return 1; return 0; fi
     local ugly_dir="${CGROUP_V2_ROOT}/${CCD_UGLY_GROUP}"
 
     # Constrain existing top-level cgroups IN PLACE
-    rm -f "${STATE_DIR}/${CPUSET_SAVE_FILE_NAME}"
     local dir cname constrained=0 cfailed=0
     for dir in "${CGROUP_V2_ROOT}"/*/; do
         dir="${dir%/}"
@@ -2284,10 +2439,9 @@ apply_ccd_isolation() {
     # Create theGood group
     rc=0
     setup_cpuset_group "${CCD_GOOD_GROUP}" "${ccx0}" "${CCD_GOOD_PARTITION_TYPE}" || rc=$?
-    if (( rc == 1 )); then
-        # If theGood creation fails, remove theUgly and abort
-        warn "Failed to create theGood cgroup — cleaning up theUgly"
-        cleanup_stale_ccd_cgroups
+    if (( rc != 0 )); then
+        warn "Failed to create valid theGood cgroup — reverting CCD setup"
+        restore_ccd_isolation || return 1
         return 0
     fi
     local good_dir="${CGROUP_V2_ROOT}/${CCD_GOOD_GROUP}"
@@ -2300,27 +2454,10 @@ apply_ccd_isolation() {
         log "  Process tree: ${total} processes found -> ${success} moved, ${fail} failed."
     fi
 
-    if (( CCD_MONITOR_SECONDS > 0 )); then
-        log "  Watching for newly spawned child processes for ${CCD_MONITOR_SECONDS} seconds..."
-        local end_time s f t rs rf
-        end_time=$(( $(date +%s) + CCD_MONITOR_SECONDS ))
-        while (( $(date +%s) < end_time )); do
-            sleep 2
-            read -r s f t <<< "$(move_launcher_tree_once "${good_dir}")"
-            (( s > 0 )) && log "  [watch] ${t} processes tracked (${s} newly moved)."
-            # Also re-sweep the root cgroup: wine/proton workers that are
-            # reparented or setsid'd away from the launcher's parent chain
-            # never show up in move_launcher_tree_once's targets, and would
-            # otherwise sit unconstrained in root.
-            read -r rs rf <<< "$(move_root_level_procs "${ugly_dir}/cgroup.procs")"
-            (( rs > 0 )) && log "  [watch] ${rs} new stray root-level process(es) moved to ${CCD_UGLY_GROUP}."
-        done
-        log "  Initial monitoring window finished."
+    if (( CCD_MONITOR_SECONDS > 0 )) || [[ "${CCD_MONITOR_MODE}" == session ]]; then
+        start_session_monitor "${good_dir}" "${ugly_dir}" || return 1
     fi
-
-    if [[ "${CCD_MONITOR_MODE}" == "session" ]]; then
-        start_session_monitor "${good_dir}" "${ugly_dir}"
-    fi
+    return 0
 }
 
 # --- Session-long CCD watcher --------------------------------------------------
@@ -2343,24 +2480,39 @@ start_session_monitor() {
     local good_dir="$1" ugly_dir="$2"
     local pid_file="${STATE_DIR}/${MONITOR_PID_FILE_NAME}"
 
-    stop_session_monitor   # never leave two watchers running
+    stop_session_monitor || return 1   # never leave two watchers running
 
     (
         # Release the PRE/POST lock inherited from the parent, otherwise POST
         # would block on it until the game exits and the watcher is killed.
         exec 9>&- 2>/dev/null || true
         exec 0</dev/null
-        trap 'exit 0' TERM INT
+        local sleeper=""
+        trap '[[ -z "${sleeper}" ]] || kill "${sleeper}" 2>/dev/null || true; exit 0' TERM INT
 
         # BASHPID, not $$: inside this subshell $$ is still the PRE shell's PID.
         renice -n 19 -p "${BASHPID}" >/dev/null 2>&1 || true
         # Put the watcher on the system CCD so its own work never lands on
         # the cores the game is using.
-        echo "${BASHPID}" > "${ugly_dir}/cgroup.procs" 2>/dev/null || true
+        local self="${BASHPID}" recorded="" recorded_start="" attempt
+        for attempt in {1..30}; do
+            if [[ -f "${pid_file}" ]]; then read -r recorded recorded_start < "${pid_file}" || true; fi
+            [[ "${recorded}" != "${self}" ]] || break
+            sleep .1
+        done
+        [[ "${recorded}" == "${self}" ]] || exit 1
+        # Monitor is short-lived; its exit removes it from the cgroup.
+        echo "${self}" > "${ugly_dir}/cgroup.procs" 2>/dev/null || true
 
-        local s f t rs rf
+        local s f t rs rf deadline=$((SECONDS + CCD_MONITOR_SECONDS))
         while :; do
-            sleep "${CCD_MONITOR_INTERVAL}"
+            local delay="${CCD_MONITOR_INTERVAL}"
+            if [[ "${CCD_MONITOR_MODE}" == timed ]]; then
+                (( SECONDS < deadline )) || break
+                (( delay <= deadline - SECONDS )) || delay=$((deadline - SECONDS))
+            fi
+            sleep "${delay}" & sleeper=$!
+            wait "${sleeper}" || true; sleeper=""
             # Stop as soon as game mode is over or the groups are gone.
             [[ -f "${REFCOUNT_FILE}" || -f "${STATE_DIR}/.applying" ]] || break
             [[ -d "${good_dir}" && -d "${ugly_dir}" ]] || break
@@ -2371,34 +2523,39 @@ start_session_monitor() {
             read -r rs rf <<< "$(move_root_level_procs "${ugly_dir}/cgroup.procs")"
             (( rs > 0 )) && log_debug "[monitor] ${rs} stray root-level process(es) moved to ${CCD_UGLY_GROUP}."
         done
-    ) &
-    local mon_pid=$!
+    ) >/dev/null 2>&1 &
+    local mon_pid=$! started
+    started="$(_pid_start "${mon_pid}")" || started=""
+    if [[ ! "${started}" =~ ^[0-9]+$ ]] || ! _state_write "${pid_file}" "${mon_pid} ${started}"; then
+        kill -TERM "${mon_pid}" 2>/dev/null || true
+        wait "${mon_pid}" 2>/dev/null || true
+        return 1
+    fi
     disown "${mon_pid}" 2>/dev/null || true
-    _state_write "${pid_file}" "${mon_pid}" || true
     log "  Session watcher started (pid ${mon_pid}, every ${CCD_MONITOR_INTERVAL}s, nice 19, inside ${CCD_UGLY_GROUP})."
 }
 
 stop_session_monitor() {
-    local pid_file="${STATE_DIR}/${MONITOR_PID_FILE_NAME}"
-    [[ -f "${pid_file}" ]] || return 0
-    local mon_pid
-    mon_pid="$(cat "${pid_file}" 2>/dev/null)"
-    rm -f "${pid_file}"
-    [[ "${mon_pid}" =~ ^[0-9]+$ ]] || return 0
-    [[ -d "/proc/${mon_pid}" ]] || return 0
-    # Only kill it if it really is one of ours.
-    local comm
-    comm="$(cat "/proc/${mon_pid}/comm" 2>/dev/null || true)"
-    [[ "${comm}" == "bash" || "${comm}" == "lutris-game-tun"* ]] || return 0
-    kill -TERM "${mon_pid}" 2>/dev/null || true
-    local i
-    for i in 1 2 3 4 5 6 7 8 9 10; do
-        [[ -d "/proc/${mon_pid}" ]] || break
-        sleep 0.1
-    done
-    [[ -d "/proc/${mon_pid}" ]] && kill -KILL "${mon_pid}" 2>/dev/null || true
-    log "  Session watcher stopped (pid ${mon_pid})."
-    return 0
+    local file="${STATE_DIR}/${MONITOR_PID_FILE_NAME}" pid started i
+    [[ -f "${file}" && ! -L "${file}" ]] || return 0
+    read -r pid started < "${file}" || [[ -n "${pid:-}" ]] || return 1
+    if [[ ! "${started:-}" =~ ^[0-9]+$ ]] && [[ -d "/proc/${pid}" ]]; then
+        warn "Legacy watcher identity unknown; refusing to signal."
+        return 1
+    fi
+    if _pid_matches "${pid}" "${started:-}"; then
+        kill -TERM "${pid}" 2>/dev/null || true
+        for i in {1..20}; do
+            _pid_matches "${pid}" "${started}" || break
+            sleep 0.1
+        done
+        if _pid_matches "${pid}" "${started}"; then
+            # Do not kill a watcher while its sweep child might still write.
+            warn "CCD watcher has not stopped; recovery deferred."
+            return 1
+        fi
+    fi
+    rm -f "${file}"
 }
 
 # Called from POST: moves all processes from theGood/theUgly back to the
@@ -2414,19 +2571,25 @@ restore_ccd_isolation() {
     local good_dir="${CGROUP_V2_ROOT}/${CCD_GOOD_GROUP}"
     # Run if our groups exist OR if we constrained existing cgroups in place
     # (the cpuset save-file may exist even when theGood/theUgly don't).
-    [[ -d "${ugly_dir}" || -d "${good_dir}" || -f "${STATE_DIR}/${CPUSET_SAVE_FILE_NAME}" ]] || return 0
+    [[ -d "${ugly_dir}" || -d "${good_dir}" || -f "${STATE_DIR}/${CPUSET_SAVE_FILE_NAME}" || -f "${STATE_DIR}/.ccd_owned" || -f "${STATE_DIR}/.ccd_pid_origin" ]] || return 0
 
     log "--- Reverting CCD/CCX core isolation ---"
 
     # Stop the session watcher first — otherwise it would keep moving
     # processes back into theGood/theUgly while we are trying to empty them.
-    stop_session_monitor
+    stop_session_monitor || return 1
 
     # Undo the in-place cpuset constraints on existing cgroups FIRST, so
     # session/service processes get their full CPU range back immediately,
     # independent of how long the theGood/theUgly teardown below takes.
-    restore_constrained_cgroups
+    restore_constrained_cgroups || true
 
+    # Do not evacuate unrelated groups with matching names. Legacy origin
+    # records are evidence of prior isolation, but unknown PIDs remain untouched.
+    if [[ ! -f "${STATE_DIR}/.ccd_owned" && ! -f "${STATE_DIR}/.ccd_pid_origin" ]]; then
+        [[ ! -f "${STATE_DIR}/${CPUSET_SAVE_FILE_NAME}" ]] || return 1
+        return 0  # No evidence these named groups belong to this session.
+    fi
     load_origin_cache
 
     local max_attempts=25
@@ -2470,7 +2633,15 @@ restore_ccd_isolation() {
 
         if (( ugly_done && good_done )); then
             log "  CCD/CCX isolation fully reverted after ${attempt} attempt(s)."
-            rm -f "${STATE_DIR}/.ccd_pid_origin"
+            restore_constrained_cgroups || return 1
+            if [[ -f "${STATE_DIR}/.ccd_subtree_enabled" ]]; then
+                if grep -qw cpuset "${CGROUP_V2_ROOT}/cgroup.subtree_control"; then
+                    echo "-cpuset" > "${CGROUP_V2_ROOT}/cgroup.subtree_control" 2>/dev/null || return 1
+                    ! grep -qw cpuset "${CGROUP_V2_ROOT}/cgroup.subtree_control" || return 1
+                fi
+                rm -f "${STATE_DIR}/.ccd_subtree_enabled"
+            fi
+            rm -f "${STATE_DIR}/.ccd_pid_origin" "${STATE_DIR}/.ccd_owned"
             rm -f "${STATE_DIR}/.tracked_game_pids"   # clean tracking file
             return 0
         fi
@@ -2493,18 +2664,17 @@ restore_ccd_isolation() {
 # missing/corrupt) or if the recorded origin directory no longer exists
 # (its owning service was stopped/restarted while game mode was active).
 restore_pid_to_origin() {
-    local pid="$1"
-    local origin
+    local pid="$1" start origin inode
+    start="$(_pid_start "${pid}")" || return 0  # process has exited
+    [[ "${start}" =~ ^[0-9]+$ ]] || return 1
     (( ORIGIN_CACHE_LOADED )) || load_origin_cache
-    origin="${ORIGIN_CACHE[$pid]:-}"
-    if [[ -n "${origin}" && -d "${origin}" && -w "${origin}/cgroup.procs" ]]; then
-        if echo "${pid}" > "${origin}/cgroup.procs" 2>/dev/null; then
-            return 0
-        fi
-        # Origin dir exists but refused the write (e.g. process no longer
-        # eligible, or origin is itself mid-removal) — fall through to root.
+    IFS=$'\t' read -r origin inode <<< "${ORIGIN_CACHE["${pid}:${start}"]:-}"
+    if [[ -z "${origin}" || ! -d "${origin}" || ! -w "${origin}/cgroup.procs" ||
+          "$(stat -Lc '%d:%i' "${origin}" 2>/dev/null)" != "${inode}" ]]; then
+        warn "PID ${pid}: verified original cgroup unavailable; leaving it untouched."
+        return 1
     fi
-    echo "${pid}" > "${CGROUP_V2_ROOT}/cgroup.procs" 2>/dev/null
+    _pid_matches "${pid}" "${start}" && echo "${pid}" > "${origin}/cgroup.procs" 2>/dev/null
 }
 
 # --- Game entries / reference counter --------------------------------------------
@@ -2559,7 +2729,7 @@ _games_init() {
         rm -f "${GAMES_DIR}"
     fi
     if [[ ! -d "${GAMES_DIR}" ]]; then
-        mkdir -m 0700 "${GAMES_DIR}"
+        mkdir -m 0700 "${GAMES_DIR}" || return 1
         # one-time migration from the pre-4.6 plain counter
         if [[ -f "${REFCOUNT_FILE}" && ! -L "${REFCOUNT_FILE}" ]]; then
             local n i
@@ -2634,11 +2804,15 @@ sweep_stale_games() {
 # Unknown/legacy anchors deliberately block automatic restoration.
 recover_stale_session() {
     [[ -d "${STATE_DIR}" && ! -L "${STATE_DIR}" ]] || return 0
-    if [[ -f "${STATE_DIR}/.applying" && ! -L "${STATE_DIR}/.applying" ]]; then
-        force_restore
+    if (( $(_refcount_read) == 0 )) && _session_marker; then
+        _restore_all
         return $?
     fi
-    [[ -d "${GAMES_DIR}" && ! -L "${GAMES_DIR}" ]] || return 0
+    if [[ ! -d "${GAMES_DIR}" || -L "${GAMES_DIR}" ]]; then
+        [[ -z "$(ls -A "${STATE_DIR}")" ]] && return 0
+        warn "RECOVER: outstanding state without reliable session marker"
+        return 2
+    fi
     local f anchor start active=0 unknown=0
     for f in "${GAMES_DIR}"/*; do
         [[ -f "${f}" && ! -L "${f}" ]] || continue
@@ -2669,7 +2843,7 @@ recover_stale_session() {
     fi
     # Even if no files remain, require a PRE marker before restoring; fresh
     # or unrelated state directories must never trigger a restore.
-    if [[ -f "${STATE_DIR}/.summary" && ! -L "${STATE_DIR}/.summary" ]]; then
+    if _session_marker; then
         warn "RECOVER: all tracked launchers exited without POST; restoring"
         _restore_all
     fi
@@ -2679,7 +2853,7 @@ recover_stale_session() {
 # print the new number of running games.
 refcount_inc() {
     local profile="${1:-}" token="${2:-}" anchor start id
-    _games_init
+    _games_init || return 1
     read -r anchor start <<< "$(_find_anchor "${PPID}")"
     if [[ -n "${token}" ]]; then
         valid_profile_name "${token}" || return 1
@@ -2688,12 +2862,22 @@ refcount_inc() {
         # Never auto-restore from a launcher PID for these sessions.
         if [[ "${token}" == run-* ]]; then anchor=0; start=0; fi
     else
+        local f a st
+        for f in "${GAMES_DIR}"/*; do
+            [[ -f "${f}" && "${f##*/}" != session-* ]] || continue
+            read -r a st _ < "${f}" || continue
+            if (( anchor > 0 )) && [[ "${a}" == "${anchor}" && "${st}" == "${start}" ]]; then
+                err "Ambiguous legacy PRE; use lgtune-session.py." >&2
+                return 1
+            fi
+        done
         id="$(date +%s%N)-$$"
     fi
     if [[ ! -f "${GAMES_DIR}/${id}" ]]; then
-        printf '%s %s %s\n' "${anchor}" "${start}" "${profile:-none}" > "${GAMES_DIR}/${id}"
+        _state_write "${GAMES_DIR}/${id}" "${anchor} ${start} ${profile:-none}"$'\n' || return 1
     fi
-    _refcount_sync
+    # The entry, not its advisory mirror, is the source of truth.
+    _refcount_sync || true
     _games_count
 }
 
@@ -2713,9 +2897,13 @@ refcount_dec() {
                 matches=$((matches + 1)); target="${f}"
             fi
         done
+        if (( matches > 1 )); then
+            warn "Ambiguous legacy POST; use unique session tokens." >&2
+            return 1
+        fi
         (( matches == 1 )) || target=""
     fi
-    if [[ -n "${target}" ]]; then rm -f -- "${target}"; fi
+    if [[ -n "${target}" ]]; then rm -f -- "${target}" || return 1; fi
     if [[ -d "${GAMES_DIR}" ]]; then _refcount_sync; fi
     _refcount_read
 }
@@ -2733,15 +2921,28 @@ apply_game_settings() {
         return 1
     fi
     [[ -z "${token}" ]] || valid_profile_name "${token}" || return 1
+    if [[ -z "${token}" ]]; then
+        local anchor start
+        read -r anchor start <<< "$(_find_anchor "${PPID}")"
+        if [[ ! "${anchor}" =~ ^[0-9]+$ ]] || (( anchor == 0 )); then
+            err "Legacy PRE has no reliable launcher anchor. Use lgtune-session.py."
+            return 1
+        fi
+    fi
     sweep_stale_games
     local count
     count="$(_refcount_read)"
-    if [[ -f "${STATE_DIR}/.applying" ]] || { (( count == 0 )) && [[ -f "${STATE_DIR}/.summary" ]]; }; then
+    if (( count == 0 )) && _session_marker; then
         warn "Incomplete previous session; restoring before applying new tuning"
-        force_restore || return 1
+        ( force_restore ) || return 1
+        ensure_state_dir
         count=0
     fi
     if (( count > 0 )); then
+        if [[ -f "${STATE_DIR}/.applying" ]]; then
+            err "Incomplete session with active/unknown games; refusing PRE."
+            return 1
+        fi
         local active_profile=""
         if [[ -f "${STATE_DIR}/.profile" ]]; then
             active_profile="$(cat "${STATE_DIR}/.profile" 2>/dev/null || true)"
@@ -2759,7 +2960,7 @@ apply_game_settings() {
 
     if [[ -n "${profile}" ]]; then
         if load_profile "${profile}"; then
-            _state_write "${STATE_DIR}/.profile" "${profile}" || return 1
+            :
         else
             err "Profile could not be loaded; refusing to apply a different profile."
             return 1
@@ -2768,25 +2969,42 @@ apply_game_settings() {
 
     # First game — stop any watcher left behind by a crashed session and
     # reset stale CCD tracking files
-    stop_session_monitor
-    rm -f "${STATE_DIR}/.tracked_game_pids" "${STATE_DIR}/.ccd_pid_origin" "${STATE_DIR}/.ccd_cpuset_saved" "${STATE_DIR}/.summary"
+    stop_session_monitor || return 1
+    # Do not discard original values, even if the marker is missing.
+    local pending
+    for pending in "${STATE_DIR}"/_* "${STATE_DIR}/pci_latency" "${STATE_DIR}/nvidia_persistence" "${STATE_DIR}/wifi_powersave" "${STATE_DIR}/.ccd_pid_origin" "${STATE_DIR}/.ccd_cpuset_saved" "${STATE_DIR}/.scx_pid" "${STATE_DIR}/.ccd_owned" "${STATE_DIR}/.ccd_subtree_enabled" "${STATE_DIR}/.vm_dirty"; do
+        [[ ! -e "${pending}" ]] || { err "Pending recovery: ${pending}"; return 1; }
+    done
+    rm -f "${STATE_DIR}/.tracked_game_pids"
 
     local key
     _state_write "${STATE_DIR}/.effective.conf" "$(
-        for key in CPU_GOVERNOR SET_CPU_GOVERNOR SET_EPP_BOOST SET_X3D_VCACHE_MODE X3D_VCACHE_MODE SET_VM_DIRTY SET_NUMA_BALANCING SET_IRQ_AFFINITY SET_NVIDIA_PERSISTENCE SET_AMDGPU_PERF_LEVEL SET_WIFI_POWERSAVE SET_NVME_SCHED SET_SCX_SCHED SCX_SCHEDULER VM_MAX_MAP_COUNT VM_DIRTY_BACKGROUND_BYTES VM_DIRTY_BYTES AMDGPU_PERF_LEVEL NVME_IO_SCHEDULER IRQ_AFFINITY_CPUS IRQ_AFFINITY_CLASSES SET_INTEL_TURBO SET_INTEL_HWP_BOOST SET_INTEL_EPB SET_INTEL_ITMT HYBRID_CORE_ISOLATION INTEL_MAX_PERF_PCT INTEL_MIN_PERF_PCT HYBRID_MIN_P_THREADS ASPM_POLICY SET_ASPM DISABLE_DEEP_CSTATES CSTATE_KEEP_MAX VM_SWAPPINESS VM_COMPACTION_PROACTIVENESS VM_WATERMARK_BOOST_FACTOR VM_STAT_INTERVAL LRU_GEN_ENABLED SCHED_MIN_BASE_SLICE_NS SCHED_MIGRATION_COST_NS SCHED_NR_MIGRATE CCD_MONITOR_MODE CCD_MONITOR_INTERVAL CCD_ISOLATION_ENABLED CCD_LAUNCHER CCD_EXTRA_GOOD_PROCS CCD_MONITOR_SECONDS CCD_PROTECTED_PROCS CCD_GOOD_PARTITION_TYPE CCD_UGLY_PARTITION_TYPE THP_ENABLED THP_SHMEM_ENABLED THP_DEFRAG SET_PCI_LATENCY LOG_LEVEL; do
+        for key in TUNE_GROUP_VM TUNE_GROUP_THP TUNE_GROUP_KERNEL TUNE_GROUP_SCHEDULER TUNE_GROUP_CPU TUNE_GROUP_PCIE TUNE_GROUP_AUDIO TUNE_GROUP_GPU TUNE_GROUP_NETWORK_STORAGE TUNE_GROUP_SCX TUNE_GROUP_CCD TUNE_GROUP_IRQ SET_DEBUGFS_MOUNT CPU_GOVERNOR SET_CPU_GOVERNOR SET_EPP_BOOST SET_X3D_VCACHE_MODE X3D_VCACHE_MODE SET_VM_DIRTY SET_NUMA_BALANCING SET_IRQ_AFFINITY SET_NVIDIA_PERSISTENCE SET_AMDGPU_PERF_LEVEL SET_WIFI_POWERSAVE SET_NVME_SCHED SET_SCX_SCHED SCX_SCHEDULER VM_MAX_MAP_COUNT VM_DIRTY_BACKGROUND_BYTES VM_DIRTY_BYTES AMDGPU_PERF_LEVEL NVME_IO_SCHEDULER IRQ_AFFINITY_CPUS IRQ_AFFINITY_CLASSES SET_INTEL_TURBO SET_INTEL_HWP_BOOST SET_INTEL_EPB SET_INTEL_ITMT HYBRID_CORE_ISOLATION INTEL_MAX_PERF_PCT INTEL_MIN_PERF_PCT HYBRID_MIN_P_THREADS ASPM_POLICY SET_ASPM DISABLE_DEEP_CSTATES CSTATE_KEEP_MAX VM_SWAPPINESS VM_COMPACTION_PROACTIVENESS VM_WATERMARK_BOOST_FACTOR VM_STAT_INTERVAL LRU_GEN_ENABLED SCHED_MIN_BASE_SLICE_NS SCHED_MIGRATION_COST_NS SCHED_NR_MIGRATE CCD_MONITOR_MODE CCD_MONITOR_INTERVAL CCD_ISOLATION_ENABLED CCD_LAUNCHER CCD_EXTRA_GOOD_PROCS CCD_MONITOR_SECONDS CCD_PROTECTED_PROCS CCD_GOOD_PARTITION_TYPE CCD_UGLY_PARTITION_TYPE THP_ENABLED THP_SHMEM_ENABLED THP_DEFRAG SET_PCI_LATENCY LOG_LEVEL; do
             if [[ -v "${key}" ]]; then printf '%s=%s\n' "${key}" "${!key}"; fi
         done
     )" || return 1
     _state_write "${STATE_DIR}/.applying" 1 || return 1
+    if [[ -n "${profile}" ]]; then
+        _state_write "${STATE_DIR}/.profile" "${profile}" || return 1
+    else
+        rm -f "${STATE_DIR}/.profile" || return 1
+    fi
     # Keep marker if killed before completing; the next PRE/RECOVER restores.
-    _apply_all
-    count="$(refcount_inc "${profile}" "${token}")" || return 1
+    if ! _apply_all || ! _state_write "${STATE_DIR}/.session" 1; then
+        ( force_restore ) || true
+        return 1
+    fi
+    if ! count="$(refcount_inc "${profile}" "${token}")"; then
+        ( force_restore ) || true
+        return 1
+    fi
     rm -f "${STATE_DIR}/.applying"
 }
 
 # DRYRUN [profile]: show what PRE would do. Writes, saves and moves nothing.
 dry_run() {
     local profile="${1:-}"
+    [[ "${profile}" != "--global" ]] || profile=""
     DRY_RUN=1
     dry "DRY RUN — nothing will be written, saved or moved."
     dry "CPU vendor: ${CPU_VENDOR}"
@@ -2794,7 +3012,8 @@ dry_run() {
         if load_profile "${profile}"; then
             dry "profile: ${profile}"
         else
-            dry "profile '${profile}' could not be loaded — showing the global config"
+            err "Profile '${profile}' could not be loaded; refusing preview."
+            return 1
         fi
     fi
     _apply_all
@@ -2803,98 +3022,124 @@ dry_run() {
 # The actual parameter application (shared by PRE and DRYRUN)
 _apply_all() {
 
-    log "--- VM Parameters ---"
-    tune_param "/proc/sys/vm/compaction_proactiveness"        "${VM_COMPACTION_PROACTIVENESS}" "vm.compaction_proactiveness"
-    tune_param "/proc/sys/vm/watermark_boost_factor"          "${VM_WATERMARK_BOOST_FACTOR}"   "vm.watermark_boost_factor"
-    tune_param "/proc/sys/vm/min_free_kbytes"                 "262144"            "vm.min_free_kbytes"
-    tune_param "/proc/sys/vm/watermark_scale_factor"          "50"                "vm.watermark_scale_factor"
-    tune_param "/proc/sys/vm/swappiness"                      "${VM_SWAPPINESS}"  "vm.swappiness"
-    tune_param "/proc/sys/vm/zone_reclaim_mode"               "0"                 "vm.zone_reclaim_mode"
-    tune_param "/proc/sys/vm/page_lock_unfairness"            "1"                 "vm.page_lock_unfairness"
-    # extend the vmstat update interval -> fewer periodic per-cpu timer wakeups
-    tune_param "/proc/sys/vm/stat_interval"                   "${VM_STAT_INTERVAL}" "vm.stat_interval"
-    # disable swap readahead -> single-page swap-in, lower latency (ideal with zram)
-    tune_param "/proc/sys/vm/page-cluster"                    "0"                 "vm.page-cluster"
-    if (( VM_MAX_MAP_COUNT > 0 )); then
-        tune_param_atleast "/proc/sys/vm/max_map_count"       "${VM_MAX_MAP_COUNT}" "vm.max_map_count"
-    fi
-    tune_vm_dirty
+    if [[ "${TUNE_GROUP_VM}" == 1 ]]; then
+        log "--- VM Parameters ---"
+        tune_param "/proc/sys/vm/compaction_proactiveness"        "${VM_COMPACTION_PROACTIVENESS}" "vm.compaction_proactiveness"
+        tune_param "/proc/sys/vm/watermark_boost_factor"          "${VM_WATERMARK_BOOST_FACTOR}"   "vm.watermark_boost_factor"
+        tune_param "/proc/sys/vm/min_free_kbytes"                 "262144"            "vm.min_free_kbytes"
+        tune_param "/proc/sys/vm/watermark_scale_factor"          "50"                "vm.watermark_scale_factor"
+        tune_param "/proc/sys/vm/swappiness"                      "${VM_SWAPPINESS}"  "vm.swappiness"
+        tune_param "/proc/sys/vm/zone_reclaim_mode"               "0"                 "vm.zone_reclaim_mode"
+        tune_param "/proc/sys/vm/page_lock_unfairness"            "1"                 "vm.page_lock_unfairness"
+        # extend the vmstat update interval -> fewer periodic per-cpu timer wakeups
+        tune_param "/proc/sys/vm/stat_interval"                   "${VM_STAT_INTERVAL}" "vm.stat_interval"
+        # disable swap readahead -> single-page swap-in, lower latency (ideal with zram)
+        tune_param "/proc/sys/vm/page-cluster"                    "0"                 "vm.page-cluster"
+        if (( VM_MAX_MAP_COUNT > 0 )); then
+            tune_param_atleast "/proc/sys/vm/max_map_count"       "${VM_MAX_MAP_COUNT}" "vm.max_map_count"
+        fi
+        tune_vm_dirty
 
-    log "--- LRU Gen ---"
-    tune_param "/sys/kernel/mm/lru_gen/enabled"               "${LRU_GEN_ENABLED}" "lru_gen.enabled"
-
-    log "--- Transparent HugePage ---"
-    tune_choice_param "/sys/kernel/mm/transparent_hugepage/enabled"       "${THP_ENABLED}" "thp.enabled"
-    tune_choice_param "/sys/kernel/mm/transparent_hugepage/shmem_enabled" "${THP_SHMEM_ENABLED}" "thp.shmem_enabled"
-    tune_choice_param "/sys/kernel/mm/transparent_hugepage/defrag"        "${THP_DEFRAG}" "thp.defrag"
-
-    log "--- Kernel / Latency ---"
-    # Split lock penalty: some Windows games trigger split locks; the kernel
-    # default penalizes the core by slowing it down ~1000x -> massive stutter.
-    # Disable the penalty during gameplay. (kernel >= 6.0)
-    tune_param "/proc/sys/kernel/split_lock_mitigate"         "0"       "kernel.split_lock_mitigate"
-    # Disable soft/NMI lockup watchdogs -> fewer periodic per-cpu interrupts
-    tune_param "/proc/sys/kernel/watchdog"                    "0"       "kernel.watchdog"
-    if [[ "${SET_NUMA_BALANCING}" == "1" ]]; then
-        tune_param "/proc/sys/kernel/numa_balancing"          "0"       "kernel.numa_balancing"
+        log "--- LRU Gen ---"
+        tune_param "/sys/kernel/mm/lru_gen/enabled"               "${LRU_GEN_ENABLED}" "lru_gen.enabled"
     fi
 
-    log "--- Scheduler (procfs) ---"
-    tune_param "/proc/sys/kernel/sched_autogroup_enabled"     "1"       "sched.autogroup_enabled"
-    tune_param "/proc/sys/kernel/sched_cfs_bandwidth_slice_us" "3000"   "sched.cfs_bandwidth_slice_us"
-
-    log "--- Scheduler (debugfs) ---"
-    if ensure_debugfs; then
-        tune_param "/sys/kernel/debug/sched/min_base_slice_ns" "${SCHED_MIN_BASE_SLICE_NS}" "sched_debug.min_base_slice_ns"
-        tune_param "/sys/kernel/debug/sched/migration_cost_ns" "${SCHED_MIGRATION_COST_NS}" "sched_debug.migration_cost_ns"
-        tune_param "/sys/kernel/debug/sched/nr_migrate"        "${SCHED_NR_MIGRATE}"        "sched_debug.nr_migrate"
-    else
-        warn "debugfs not accessible — sched debug parameters skipped"
+    if [[ "${TUNE_GROUP_THP}" == 1 ]]; then
+        log "--- Transparent HugePage ---"
+        tune_choice_param "/sys/kernel/mm/transparent_hugepage/enabled"       "${THP_ENABLED}" "thp.enabled"
+        tune_choice_param "/sys/kernel/mm/transparent_hugepage/shmem_enabled" "${THP_SHMEM_ENABLED}" "thp.shmem_enabled"
+        tune_choice_param "/sys/kernel/mm/transparent_hugepage/defrag"        "${THP_DEFRAG}" "thp.defrag"
     fi
 
-    log "--- CPU Governor / EPP ---"
-    tune_cpu_governor
-    tune_epp_boost
-
-    if [[ "${CPU_VENDOR}" == "intel" ]]; then
-        log "--- Intel (intel_pstate / EPB / ITMT) ---"
-        tune_intel
-    else
-        log "--- AMD 3D V-Cache ---"
-        tune_x3d_vcache
+    if [[ "${TUNE_GROUP_KERNEL}" == 1 ]]; then
+        log "--- Kernel / Latency ---"
+        # Split lock penalty: some Windows games trigger split locks; the kernel
+        # default penalizes the core by slowing it down ~1000x -> massive stutter.
+        # Disable the penalty during gameplay. (kernel >= 6.0)
+        tune_param "/proc/sys/kernel/split_lock_mitigate"         "0"       "kernel.split_lock_mitigate"
+        # Disable soft/NMI lockup watchdogs -> fewer periodic per-cpu interrupts
+        tune_param "/proc/sys/kernel/watchdog"                    "0"       "kernel.watchdog"
+        if [[ "${SET_NUMA_BALANCING}" == "1" ]]; then
+            tune_param "/proc/sys/kernel/numa_balancing"          "0"       "kernel.numa_balancing"
+        fi
     fi
 
-    tune_cstates
+    if [[ "${TUNE_GROUP_SCHEDULER}" == 1 ]]; then
+        log "--- Scheduler (procfs) ---"
+        tune_param "/proc/sys/kernel/sched_autogroup_enabled"     "1"       "sched.autogroup_enabled"
+        tune_param "/proc/sys/kernel/sched_cfs_bandwidth_slice_us" "3000"   "sched.cfs_bandwidth_slice_us"
 
-    log "--- PCIe ASPM ---"
-    if [[ "${SET_ASPM}" == "1" ]]; then
-        # Disables link power-state transition delays (L0s/L1 wake-up).
-        # Reduces GPU and NVMe latency jitter.
-        tune_choice_param "/sys/module/pcie_aspm/parameters/policy" "${ASPM_POLICY}" "pcie_aspm.policy"
+        log "--- Scheduler (debugfs) ---"
+        if ensure_debugfs; then
+            tune_param "/sys/kernel/debug/sched/min_base_slice_ns" "${SCHED_MIN_BASE_SLICE_NS}" "sched_debug.min_base_slice_ns"
+            tune_param "/sys/kernel/debug/sched/migration_cost_ns" "${SCHED_MIGRATION_COST_NS}" "sched_debug.migration_cost_ns"
+            tune_param "/sys/kernel/debug/sched/nr_migrate"        "${SCHED_NR_MIGRATE}"        "sched_debug.nr_migrate"
+        else
+            warn "debugfs not accessible — sched debug parameters skipped"
+        fi
     fi
 
-    log "--- Audio (HDA power save) ---"
-    # Codec sleep/wake cycling causes pops and latency at the start of audio
-    tune_param "/sys/module/snd_hda_intel/parameters/power_save"            "0" "snd_hda.power_save"
-    tune_param "/sys/module/snd_hda_intel/parameters/power_save_controller" "N" "snd_hda.power_save_controller"
+    if [[ "${TUNE_GROUP_CPU}" == 1 ]]; then
+        log "--- CPU Governor / EPP ---"
+        tune_cpu_governor
+        tune_epp_boost
 
-    log "--- PCI Latency Timer ---"
-    tune_pci_latency
+        if [[ "${CPU_VENDOR}" == "intel" ]]; then
+            log "--- Intel (intel_pstate / EPB / ITMT) ---"
+            tune_intel
+        else
+            log "--- AMD 3D V-Cache ---"
+            tune_x3d_vcache
+        fi
 
-    log "--- GPU ---"
-    tune_gpu
+        tune_cstates
+    fi
 
-    log "--- Network / Storage ---"
-    tune_wifi_powersave
-    tune_nvme_sched
+    if [[ "${TUNE_GROUP_PCIE}" == 1 ]]; then
+        log "--- PCIe ASPM ---"
+        if [[ "${SET_ASPM}" == "1" ]]; then
+            # Disables link power-state transition delays (L0s/L1 wake-up).
+            # Reduces GPU and NVMe latency jitter.
+            tune_choice_param "/sys/module/pcie_aspm/parameters/policy" "${ASPM_POLICY}" "pcie_aspm.policy"
+        fi
+    fi
 
-    log "--- sched_ext (scx) ---"
-    tune_scx_sched
+    if [[ "${TUNE_GROUP_AUDIO}" == 1 ]]; then
+        log "--- Audio (HDA power save) ---"
+        # Codec sleep/wake cycling causes pops and latency at the start of audio
+        tune_param "/sys/module/snd_hda_intel/parameters/power_save"            "0" "snd_hda.power_save"
+        tune_param "/sys/module/snd_hda_intel/parameters/power_save_controller" "N" "snd_hda.power_save_controller"
+    fi
 
-    apply_ccd_isolation
+    if [[ "${TUNE_GROUP_PCIE}" == 1 ]]; then
+        log "--- PCI Latency Timer ---"
+        tune_pci_latency
+    fi
 
-    log "--- IRQ affinity ---"
-    tune_irq_affinity
+    if [[ "${TUNE_GROUP_GPU}" == 1 ]]; then
+        log "--- GPU ---"
+        tune_gpu
+    fi
+
+    if [[ "${TUNE_GROUP_NETWORK_STORAGE}" == 1 ]]; then
+        log "--- Network / Storage ---"
+        tune_wifi_powersave
+        tune_nvme_sched
+    fi
+
+    if [[ "${TUNE_GROUP_SCX}" == 1 ]]; then
+        log "--- sched_ext (scx) ---"
+        tune_scx_sched || return 1
+    fi
+
+    if [[ "${TUNE_GROUP_CCD}" == 1 ]]; then
+        apply_ccd_isolation || return 1
+    fi
+
+    if [[ "${TUNE_GROUP_IRQ}" == 1 ]]; then
+        log "--- IRQ affinity ---"
+        tune_irq_affinity
+    fi
 
     _print_summary
     if (( DRY_RUN )); then
@@ -2912,7 +3157,7 @@ restore_game_settings() {
 
     if [[ ! -d "${STATE_DIR}" ]]; then
         warn "State directory not found (${STATE_DIR}) — did PRE ever run?"
-        exit 0
+        return 0
     fi
 
     local count
@@ -2922,7 +3167,7 @@ restore_game_settings() {
         log "========== RESTORE DEFERRED =========="
         return 0
     fi
-    if [[ ! -f "${STATE_DIR}/.summary" && ! -f "${STATE_DIR}/.applying" ]]; then
+    if ! _session_marker; then
         log "No tracked session to restore."
         return 0
     fi
@@ -2950,10 +3195,12 @@ _restore_all() {
 
     # Unconditional: restore_ccd_isolation() returns early when no cgroups
     # exist, and a watcher must never outlive game mode.
-    stop_session_monitor
-
     local ccd_restore_failed=0
-    restore_ccd_isolation || ccd_restore_failed=1
+    if ! stop_session_monitor; then
+        ccd_restore_failed=1
+    else
+        restore_ccd_isolation || ccd_restore_failed=1
+    fi
 
     log "--- VM Parameters ---"
     restore_param "/proc/sys/vm/compaction_proactiveness"        "vm.compaction_proactiveness"
@@ -2966,7 +3213,7 @@ _restore_all() {
     restore_param "/proc/sys/vm/stat_interval"                   "vm.stat_interval"
     restore_param "/proc/sys/vm/page-cluster"                    "vm.page-cluster"
     restore_param "/proc/sys/vm/max_map_count"                   "vm.max_map_count"
-    restore_vm_dirty
+    restore_vm_dirty || true
 
     log "--- LRU Gen ---"
     restore_param "/sys/kernel/mm/lru_gen/enabled"               "lru_gen.enabled"
@@ -2986,7 +3233,7 @@ _restore_all() {
     restore_param "/proc/sys/kernel/sched_cfs_bandwidth_slice_us" "sched.cfs_bandwidth_slice_us"
 
     log "--- Scheduler (debugfs) ---"
-    if ensure_debugfs; then
+    if compgen -G "${STATE_DIR}/*_sys_kernel_debug_sched_*" >/dev/null && ensure_debugfs; then
         restore_param "/sys/kernel/debug/sched/min_base_slice_ns" "sched_debug.min_base_slice_ns"
         restore_param "/sys/kernel/debug/sched/migration_cost_ns" "sched_debug.migration_cost_ns"
         restore_param "/sys/kernel/debug/sched/nr_migrate"        "sched_debug.nr_migrate"
@@ -3001,7 +3248,7 @@ _restore_all() {
         restore_intel
     else
         log "--- AMD 3D V-Cache ---"
-        restore_x3d_vcache
+        restore_x3d_vcache || true
     fi
 
     restore_cstates
@@ -3014,14 +3261,14 @@ _restore_all() {
     restore_param "/sys/module/snd_hda_intel/parameters/power_save_controller" "snd_hda.power_save_controller"
 
     log "--- PCI Latency Timer ---"
-    restore_pci_latency
+    restore_pci_latency || true
 
     log "--- sched_ext (scx) ---"
-    restore_scx_sched
+    restore_scx_sched || true
 
     log "--- GPU / Network / Storage / IRQ ---"
-    restore_gpu
-    restore_wifi_powersave
+    restore_gpu || true
+    restore_wifi_powersave || true
     restore_nvme_sched
     restore_irq_affinity
 
@@ -3029,7 +3276,8 @@ _restore_all() {
     # is gone. This makes a subsequent RESTORE/RECOVER retry safe.
     local pending_file
     for pending_file in "${STATE_DIR}"/_* "${STATE_DIR}/pci_latency" \
-        "${STATE_DIR}/${NVIDIA_PM_FILE_NAME}" "${STATE_DIR}/${WIFI_PS_FILE_NAME}"; do
+        "${STATE_DIR}/${NVIDIA_PM_FILE_NAME}" "${STATE_DIR}/${WIFI_PS_FILE_NAME}" \
+        "${STATE_DIR}/.ccd_cpuset_saved" "${STATE_DIR}/.ccd_pid_origin" "${STATE_DIR}/.monitor_pid" "${STATE_DIR}/.scx_pid" "${STATE_DIR}/.ccd_owned" "${STATE_DIR}/.ccd_subtree_enabled" "${STATE_DIR}/.vm_dirty"; do
         if [[ -f "${pending_file}" ]]; then
             err "Restore incomplete; saved state retained: ${pending_file}"
             return 1
@@ -3039,8 +3287,9 @@ _restore_all() {
         err "CCD/CCX isolation did not fully revert; saved state retained."
         return 1
     fi
+    rm -f "${STATE_DIR}"/.write.* "${GAMES_DIR}"/.write.* 2>/dev/null || true
     rmdir "${GAMES_DIR}" 2>/dev/null || true
-    rm -f "${STATE_DIR}/.profile" "${STATE_DIR}/.summary" "${STATE_DIR}/.effective.conf" "${STATE_DIR}/.applying"
+    rm -f "${STATE_DIR}/.profile" "${STATE_DIR}/.summary" "${STATE_DIR}/.effective.conf" "${STATE_DIR}/.applying" "${STATE_DIR}/.session"
     if rmdir "${STATE_DIR}" 2>/dev/null; then
         log "State directory cleaned up."
     else
@@ -3058,7 +3307,17 @@ show_status() {
         game_count="$(_refcount_read)"
         local param_count
         param_count="$(find -P "${STATE_DIR}" -maxdepth 1 -type f -not -name '.*' | wc -l)"
-        echo "Game mode: ACTIVE (${game_count} game(s) running, ${param_count} parameter(s) saved)"
+        if (( game_count > 0 )); then
+            echo "Game mode: ACTIVE (${game_count} game(s), ${param_count} saved parameter(s))"
+        elif _session_marker; then
+            echo "Game mode: RECOVERY PENDING (0 tracked games; ${param_count} saved parameter(s))"
+        else
+            echo "Game mode: IDLE (state directory contains files; inspect before removal)"
+        fi
+        local pending
+        for pending in .applying .vm_dirty .ccd_cpuset_saved .ccd_pid_origin .scx_pid .monitor_pid; do
+            [[ ! -f "${STATE_DIR}/${pending}" ]] || echo "  Recovery record: ${pending}"
+        done
         if [[ -f "${STATE_DIR}/.profile" ]]; then echo "Profile: $(cat "${STATE_DIR}/.profile" 2>/dev/null)"; fi
         local gf ga gs gp gstate
         for gf in "${GAMES_DIR}"/*; do
@@ -3098,9 +3357,9 @@ show_status() {
         echo "  ${CCD_UGLY_GROUP} (system):      $(cat "${CGROUP_V2_ROOT}/${CCD_UGLY_GROUP}/cpuset.cpus.effective" 2>/dev/null)"
         echo "  ${CCD_GOOD_GROUP} partition:      $(cat "${CGROUP_V2_ROOT}/${CCD_GOOD_GROUP}/cpuset.cpus.partition" 2>/dev/null)"
         echo "  ${CCD_UGLY_GROUP} partition:      $(cat "${CGROUP_V2_ROOT}/${CCD_UGLY_GROUP}/cpuset.cpus.partition" 2>/dev/null)"
-        local mon_pid=""
-        [[ -f "${STATE_DIR}/${MONITOR_PID_FILE_NAME}" ]] && mon_pid="$(cat "${STATE_DIR}/${MONITOR_PID_FILE_NAME}" 2>/dev/null)"
-        if [[ -n "${mon_pid}" && -d "/proc/${mon_pid}" ]]; then
+        local mon_pid="" mon_start=""
+        if [[ -f "${STATE_DIR}/${MONITOR_PID_FILE_NAME}" ]]; then read -r mon_pid mon_start < "${STATE_DIR}/${MONITOR_PID_FILE_NAME}" || true; fi
+        if _pid_matches "${mon_pid}" "${mon_start}"; then
             echo "  session watcher:        RUNNING (pid ${mon_pid})"
         else
             echo "  session watcher:        not running"
@@ -3134,6 +3393,15 @@ show_status() {
     return 0
 }
 
+check_safe_removal() {
+    recover_stale_session || return 1
+    (( $(_refcount_read) == 0 )) || { err "Active game session; removal refused."; return 1; }
+    if [[ -d "${STATE_DIR}" ]]; then
+        rmdir "${STATE_DIR}" || { err "Pending state; removal refused."; return 1; }
+    fi
+    touch "${LOCK_FILE}.removing"
+}
+
 # =============================================================================
 # Entry point
 # =============================================================================
@@ -3149,22 +3417,23 @@ if [[ "${GT_TEST_MODE}" == "1" && "${BASH_SOURCE[0]}" != "${0}" ]]; then
 fi
 
 require_root
-rotate_log
-load_config
-detect_cpu_vendor
-
 ACTION="${1:-}"
+if [[ "${ACTION^^}" == DRYRUN ]]; then DRY_RUN=1; else rotate_log; fi
+if ! load_config; then
+    # Restore must still work with the saved effective config.
+    case "${ACTION^^}" in PRE|DRYRUN) exit 1 ;; esac
+fi
+detect_cpu_vendor
 case "${ACTION}" in
+    REMOVE_CHECK)
+        # Only root installer calls this directly; the setuid wrapper excludes it.
+        [[ /proc/$$/fd/9 -ef "${LOCK_FILE}" ]] && flock -n 9 || exit 1
+        check_safe_removal
+        ;;
     PRE|pre|POST|post|RESTORE|restore|RECOVER|recover)
         # Lock against concurrent PRE/POST runs (Lutris fast-restart scenario).
-        # PRE can hold this lock for up to CCD_MONITOR_SECONDS while it scans
-        # for newly spawned child processes — if a game is closed quickly
-        # (shorter than that window), a fixed short wait here would make
-        # POST time out and exit BEFORE it ever restores anything, leaving
-        # the system stuck in game-mode settings with no visible error.
-        # Scale the wait with CCD_MONITOR_SECONDS (already loaded from
-        # config above) plus a safety margin.
-        LOCK_WAIT=$(( CCD_MONITOR_SECONDS + 20 ))
+        # CCD monitoring is detached; bound lock wait independently of its duration.
+        LOCK_WAIT=60
         (( LOCK_WAIT < 15 )) && LOCK_WAIT=15
         exec 9>"${LOCK_FILE}"
         if ! flock -w "${LOCK_WAIT}" 9; then
@@ -3172,7 +3441,9 @@ case "${ACTION}" in
             exit 1
         fi
         case "${ACTION}" in
-            PRE|pre)         apply_game_settings "${2:-}" "${3:-}" ;;
+            PRE|pre)
+                [[ ! -e "${LOCK_FILE}.removing" ]] || { err "Game Tune is being removed; refusing PRE."; exit 1; }
+                apply_game_settings "${2:-}" "${3:-}" ;;
             POST|post)       restore_game_settings "${2:-}" ;;
             RESTORE|restore) force_restore ;;
             RECOVER|recover) recover_stale_session ;;

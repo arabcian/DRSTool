@@ -1,6 +1,7 @@
 """lutris-game-tune page: settings and installer."""
 
 import os
+import hashlib
 import re
 import shutil
 from datetime import datetime
@@ -10,7 +11,7 @@ from typing import Dict, List, Optional
 from PySide6.QtCore import QProcess, QSize, Qt
 from PySide6.QtGui import QFont, QFontMetrics
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
+    QCheckBox, QComboBox, QGridLayout, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMessageBox,
     QPlainTextEdit, QScrollArea, QSpinBox, QVBoxLayout, QWidget,
 )
 
@@ -48,9 +49,52 @@ def lgtune_mode() -> str:
         st = os.stat(LGTUNE_WRAPPER)
     except OSError:
         return ""
+    if st.st_uid != 0 or st.st_mode & 0o022 or not os.access(LGTUNE_WRAPPER, os.X_OK):
+        return ""
     if st.st_mode & 0o4000:
         return "setuid"
     return "polkit" if LGTUNE_POLICY.is_file() else ""
+
+
+
+def lgtune_install_error(session=None, wrapper=None) -> str:
+    wrapper = Path(wrapper or LGTUNE_WRAPPER)
+    session = Path(session or (LGTUNE_LIB_DIR / "lgtune-session.py"))
+    for path in (wrapper, session):
+        if not path.is_file() or not os.access(path, os.X_OK):
+            return f"Game Tune missing or not executable: {path}"
+    mode = lgtune_mode()
+    if mode not in ("setuid", "polkit"):
+        return "Game Tune installation mode is unknown; reinstall it."
+    if mode == "polkit" and not shutil.which("pkexec"):
+        return "Game Tune requires pkexec in polkit mode."
+    return ""
+
+
+def valid_lgtune_profile(name: str) -> bool:
+    return not name or bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", name)
+                            and (Path("/etc/lutris-game-tune.d") / (name + ".conf")).is_file())
+
+
+def merge_lgtune_config(original: str, changes: dict) -> str:
+    """Preserve untouched settings, comments, unknown keys and ordering."""
+    pending = dict(changes)
+    lines = []
+    for line in original.splitlines(keepends=True):
+        match = re.match(r"^([A-Z0-9_]+)=", line)
+        if match and match[1] in changes:
+            value = changes[match[1]]
+            suffix = "\r\n" if line.endswith("\r\n") else "\n" if line.endswith("\n") else ""
+            lines.append(f"{match[1]}={value}{suffix}")
+            pending.pop(match[1], None)
+        else:
+            lines.append(line)
+    result = "".join(lines)
+    if pending:
+        if result and not result.endswith("\n"):
+            result += "\n"
+        result += "".join(f"{key}={value}\n" for key, value in pending.items())
+    return result
 
 
 def lgtune_cmd(action: str, wrapper=None) -> str:
@@ -81,6 +125,20 @@ def lgtune_cmd(action: str, wrapper=None) -> str:
 #   options: list[str] for combo, (min,max) tuple for spin, None otherwise
 
 LGTUNE_KEYS: List[tuple] = [
+    ("TUNE_GROUP_VM", "check", "1", "Tune vm group", "Disable to skip every setting in this group."),
+    ("TUNE_GROUP_THP", "check", "1", "Tune thp group", "Disable to skip every setting in this group."),
+    ("TUNE_GROUP_KERNEL", "check", "1", "Tune kernel group", "Disable to skip every setting in this group."),
+    ("TUNE_GROUP_SCHEDULER", "check", "1", "Tune scheduler group", "Disable to skip every setting in this group."),
+    ("TUNE_GROUP_CPU", "check", "1", "Tune cpu group", "Disable to skip every setting in this group."),
+    ("TUNE_GROUP_PCIE", "check", "1", "Tune pcie group", "Disable to skip every setting in this group."),
+    ("TUNE_GROUP_AUDIO", "check", "1", "Tune audio group", "Disable to skip every setting in this group."),
+    ("TUNE_GROUP_GPU", "check", "1", "Tune gpu group", "Disable to skip every setting in this group."),
+    ("TUNE_GROUP_NETWORK_STORAGE", "check", "1", "Tune network / storage group", "Disable to skip every setting in this group."),
+    ("TUNE_GROUP_SCX", "check", "1", "Tune scx group", "Disable to skip every setting in this group."),
+    ("TUNE_GROUP_CCD", "check", "1", "Tune ccd group", "Disable to skip every setting in this group."),
+    ("TUNE_GROUP_IRQ", "check", "1", "Tune irq group", "Disable to skip every setting in this group."),
+    ("SET_DEBUGFS_MOUNT", "check", "0", "Allow debugfs mount", "Opt in to mounting debugfs when needed."),
+
     # ── CPU Governor / EPP ────────────────────────────────────────────────────
     ("SET_CPU_GOVERNOR", "check", "1",
      "Set CPU governor on game start",
@@ -202,12 +260,12 @@ LGTUNE_KEYS: List[tuple] = [
      "'never' disables THP completely.",
      ["always", "madvise", "never"]),
 
-    ("THP_SHMEM_ENABLED", "combo", "madvise",
+    ("THP_SHMEM_ENABLED", "combo", "advise",
      "THP shmem_enabled",
      "Value written to /sys/kernel/mm/transparent_hugepage/shmem_enabled.  "
      "Controls THP for shared-memory (shmem/tmpfs) mappings — used by "
      "Vulkan drivers for command/descriptor buffers and by Wine's shared "
-     "memory segments.  'madvise' is the safe default: huge pages are used "
+     "memory segments.  'advise' is the default: huge pages are used "
      "only when the allocation explicitly requests them.",
      ["always", "within_size", "advise", "never", "deny", "force"]),
 
@@ -223,7 +281,7 @@ LGTUNE_KEYS: List[tuple] = [
      ["always", "defer", "defer+madvise", "madvise", "never"]),
 
     # ── CCD/CCX core isolation ────────────────────────────────────────────────
-    ("CCD_ISOLATION_ENABLED", "check", "1",
+    ("CCD_ISOLATION_ENABLED", "check", "0",
      "Enable CCD/CCX core isolation",
      "When enabled, the script detects the CPU's CCD topology at PRE time "
      "and pins the game (and its child processes) to CCD 0 while confining "
@@ -780,6 +838,12 @@ QSpinBox::up-button, QSpinBox::down-button{ width:16px; }
         action_row.addWidget(self._save_btn)
         action_row.addWidget(self._status_btn)
         action_row.addWidget(self._log_btn)
+        preview_btn = _tool_btn(tr("Preview (saved config)"))
+        preview_btn.clicked.connect(lambda: self._on_dryrun())
+        action_row.addWidget(preview_btn)
+        recover_btn = _tool_btn(tr("Safe recovery"))
+        recover_btn.clicked.connect(lambda: self._on_safe_recover())
+        action_row.addWidget(recover_btn)
         action_row.addStretch()
         settings_layout.addLayout(action_row)
 
@@ -868,13 +932,16 @@ QPlainTextEdit{
 
     def _load_conf(self):
         """Parse /etc/lutris-game-tune.conf and populate the UI widgets."""
+        self._loaded_conf_text = None
+        self._loaded_widget_values = {}
         if not LGTUNE_CONF.is_file():
             return
         try:
-            text = LGTUNE_CONF.read_text(encoding="utf-8", errors="replace")
-        except OSError:
+            text = LGTUNE_CONF.read_bytes().decode("utf-8")
+        except (OSError, UnicodeError):
             return
 
+        self._loaded_conf_text = text
         values: Dict[str, str] = {}
         for line in text.splitlines():
             line = line.strip()
@@ -901,6 +968,11 @@ QPlainTextEdit{
                     pass
             elif isinstance(ctrl, QLineEdit):
                 ctrl.setText(val)
+        self._loaded_widget_values = self._conf_values(self._build_conf_text())
+
+    @staticmethod
+    def _conf_values(text):
+        return dict(line.split("=", 1) for line in text.splitlines() if re.match(r"^[A-Z0-9_]+=", line))
 
     def _build_conf_text(self) -> str:
         """Generate the full /etc/lutris-game-tune.conf content from UI state."""
@@ -1010,7 +1082,8 @@ QPlainTextEdit{
             f"LOG_LEVEL={_val('LOG_LEVEL')}",
             "",
         ]
-        return "\n".join(lines)
+        lines.extend(f"{key}={_val(key)}" for key in ['TUNE_GROUP_VM', 'TUNE_GROUP_THP', 'TUNE_GROUP_KERNEL', 'TUNE_GROUP_SCHEDULER', 'TUNE_GROUP_CPU', 'TUNE_GROUP_PCIE', 'TUNE_GROUP_AUDIO', 'TUNE_GROUP_GPU', 'TUNE_GROUP_NETWORK_STORAGE', 'TUNE_GROUP_SCX', 'TUNE_GROUP_CCD', 'TUNE_GROUP_IRQ', 'SET_DEBUGFS_MOUNT'])
+        return "\n".join(lines) + "\n"
 
     # ── action handlers ───────────────────────────────────────────────────────
 
@@ -1059,6 +1132,24 @@ QPlainTextEdit{
 
     def _on_save(self):
         conf_text = self._build_conf_text()
+        expected = "missing"
+        if LGTUNE_CONF.is_file():
+            try:
+                current = LGTUNE_CONF.read_bytes().decode("utf-8")
+            except (OSError, UnicodeError) as exc:
+                self._log(f"Unable to read current config: {exc}")
+                return
+            if current != getattr(self, "_loaded_conf_text", None):
+                self._log("Configuration changed on disk; reload before saving.")
+                return
+            generated = self._conf_values(conf_text)
+            changes = {key: value for key, value in generated.items()
+                       if value != self._loaded_widget_values.get(key)}
+            if not changes:
+                self._log("No settings changed.")
+                return
+            conf_text = merge_lgtune_config(current, changes)
+            expected = hashlib.sha256(current.encode()).hexdigest()
         # Content goes through stdin. It is written to a temp file next to the
         # target and renamed over it, so an interrupted write can never leave
         # an empty/truncated /etc/lutris-game-tune.conf behind.
@@ -1069,6 +1160,8 @@ QPlainTextEdit{
             "trap 'rm -f \"$tmp\"' EXIT; "
             "cat > \"$tmp\"; "
             "chmod 644 \"$tmp\"; chown root:root \"$tmp\"; "
+            "actual=missing; if test -f /etc/lutris-game-tune.conf; then actual=$(sha256sum /etc/lutris-game-tune.conf); actual=${actual%% *}; fi; "
+            f"test \"$actual\" = {expected} || {{ echo 'Configuration changed; reload before saving' >&2; exit 1; }}; "
             "mv -f \"$tmp\" /etc/lutris-game-tune.conf; "
             "trap - EXIT; "
             "echo 'Saved: /etc/lutris-game-tune.conf'"
@@ -1079,6 +1172,28 @@ QPlainTextEdit{
             tag="save",
             stdin_data=conf_text.encode()
         )
+
+    def _run_action(self, action, args=()):
+        error = lgtune_install_error()
+        if error:
+            self._log(error)
+            return
+        command = [str(LGTUNE_WRAPPER), action, *args]
+        if lgtune_mode() == "polkit":
+            self._run_proc("pkexec", command, tag=action.lower())
+        else:
+            self._run_proc(command[0], command[1:], tag=action.lower())
+
+    def _on_dryrun(self):
+        names = [""] + sorted(p.stem for p in Path("/etc/lutris-game-tune.d").glob("*.conf")
+                              if valid_lgtune_profile(p.stem))
+        selection, ok = QInputDialog.getItem(self, tr("Preview saved profile"),
+                                            tr("Profile (blank = global):"), names, 0, False)
+        if ok:
+            self._run_action("DRYRUN", (selection,) if selection else ())
+
+    def _on_safe_recover(self):
+        self._run_action("RECOVER")
 
     def _on_run_status(self):
         if not self._is_installed():
@@ -1153,3 +1268,4 @@ QPlainTextEdit{
             self._refresh_install_state()
         elif tag == "save":
             self._log(tr("==> Config saved successfully."))
+            self._load_conf()

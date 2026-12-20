@@ -319,11 +319,12 @@ pkg_postinst() {
 		elog "In Lutris (per-game: Configure → System options, or"
 		elog "globally: Preferences → System options), set:"
 		elog ""
-		elog "  Pre-game script:   ${lgt_pfx}${LGT_WRAPPER_DEST} PRE"
-		elog "  Post-game script:  ${lgt_pfx}${LGT_WRAPPER_DEST} POST"
-		elog ""
-		elog "Optional — start the game at higher CPU priority:"
-		elog "  Command prefix:    ${LGT_WRAPPER_DEST} RUN -5"
+		local supervisor_mode=""
+		use polkit && supervisor_mode=" --polkit"
+		elog "  Clear old Pre/Post hooks."
+		elog "  Command prefix: ${LGT_LIB_DIR}/lgtune-session.py${supervisor_mode} --nice -5 --"
+		elog "  Optional profile: --profile NAME before --"
+		[[ "${EROOT}" != / ]] || rm -f /run/lutris-game-tune.lock.removing
 		elog ""
 		elog "Status check:   ${LGT_WRAPPER_DEST} STATUS"
 		elog "Configuration:  ${LGT_CONF_DEST}   (edit via DRSTool Extra Tools tab)"
@@ -372,17 +373,15 @@ pkg_postinst() {
 }
 
 pkg_prerm() {
-	# If lutris-game-tune game mode is active when the package is removed,
-	# run POST to restore the original system parameters before the files
-	# are deleted.
-	if use lutris-tune; then
-		if [[ -d "${EROOT}/run/lutris-game-tune" ]] && \
-		   compgen -G "${EROOT}/run/lutris-game-tune/*" >/dev/null 2>&1; then
-			einfo "Game mode is active — running POST to restore system state..."
-			"${EROOT}${LGT_WRAPPER_DEST}" POST 2>/dev/null \
-				|| ewarn "POST restore failed; reboot to clear /run/lutris-game-tune state."
-		fi
-	fi
+    # An upgrade must not forcibly restore an active game or delete its journal.
+    [[ -z "${REPLACED_BY_VERSION:-}" ]] || return 0
+    if use lutris-tune && [[ "${EROOT}" == / ]]; then
+        (
+            exec 9>/run/lutris-game-tune.lock
+            flock -w 30 9 &&
+                bash "${LGT_SCRIPT_DEST}" REMOVE_CHECK
+        ) || die "Live or pending Game Tune state: close games and run safe recovery before unmerging."
+    fi
 }
 
 pkg_postrm() {

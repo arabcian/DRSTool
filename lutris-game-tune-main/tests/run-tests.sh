@@ -223,17 +223,16 @@ printf 'fake active state\n' > "${STATE_DIR}/.summary"
 (
     _restore_all() { printf 'restored\n' > "${TMP}/recovered"; }
     printf '0 0 legacy\n' > "${GAMES_DIR}/legacy"
-    recover_stale_session >/dev/null 2>&1
-    [[ ! -f "${TMP}/recovered" ]]
+    rc=0; recover_stale_session >/dev/null 2>&1 || rc=$?
+    [[ "${rc}" == 2 && ! -f "${TMP}/recovered" ]]
 ) && PASS=$((PASS + 1)) || { echo 'FAIL: unanchored game safety'; FAIL=$((FAIL + 1)); }
 rm -f "${GAMES_DIR}/legacy"
 (
     _restore_all() { printf 'restored\n' > "${TMP}/recovered"; }
-    _pid_start() { printf 'expected-start'; }
-    printf '%s\n' '1234 expected-start still-running' > "${GAMES_DIR}/live"
+    printf '%s %s still-running\n' "$$" "${start_me}" > "${GAMES_DIR}/live"
     touch -d '2 minutes ago' "${GAMES_DIR}/live"
-    recover_stale_session >/dev/null 2>&1
-    [[ ! -f "${TMP}/recovered" ]]
+    rc=0; recover_stale_session >/dev/null 2>&1 || rc=$?
+    [[ "${rc}" == 0 && ! -f "${TMP}/recovered" ]]
 ) && PASS=$((PASS + 1)) || { echo 'FAIL: live launcher recovery safety'; FAIL=$((FAIL + 1)); }
 rm -f "${GAMES_DIR}/live"
 (
@@ -253,11 +252,11 @@ rm -rf "${STATE_DIR}"
     : > "${TMP}/ugly/cgroup.procs"
     CCD_MONITOR_INTERVAL=1
     start_session_monitor "${TMP}/good" "${TMP}/ugly" >/dev/null 2>&1
-    mon="$(cat "${STATE_DIR}/${MONITOR_PID_FILE_NAME}")"
+    read -r mon mon_start < "${STATE_DIR}/${MONITOR_PID_FILE_NAME}" || [[ -n "${mon_start}" ]]
     for _ in 1 2 3 4 5 6 7 8 9 10; do [[ -s "${TMP}/ugly/cgroup.procs" ]] && break; sleep 0.1; done
     got="$(cat "${TMP}/ugly/cgroup.procs")"
     stop_session_monitor >/dev/null 2>&1
-    [[ "${got}" == "${mon}" && "${got}" != "$$" ]]
+    [[ "${got}" == "${mon}" && "${got}" != "$$" && "${mon_start}" =~ ^[0-9]+$ ]]
 ) && PASS=$((PASS + 1)) || { echo 'FAIL: session watcher moves its own pid'; FAIL=$((FAIL + 1)); }
 rm -rf "${STATE_DIR}" "${TMP}/good" "${TMP}/ugly"
 

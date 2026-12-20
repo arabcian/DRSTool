@@ -35,19 +35,15 @@ if [[ "${1:-}" == "--purge" ]]; then
     PURGE=1
 fi
 
-# --- 1. Restore if game mode is still active -----------------------------------
-if [[ -d "${STATE_DIR}" ]] && [[ -n "$(ls -A "${STATE_DIR}" 2>/dev/null)" ]]; then
-    msg "Game mode is still ACTIVE — restoring original values before removal..."
-    # RESTORE (not POST): the game counter may be stale, and we are removing
-    # the tool anyway, so force everything back.
-    if [[ -x "${WRAPPER_DST}" ]]; then
-        "${WRAPPER_DST}" RESTORE || "${WRAPPER_DST}" POST || echo "WARNING: RESTORE/POST failed, continuing anyway." >&2
-    elif [[ -f "${SCRIPT_DST}" ]]; then
-        bash "${SCRIPT_DST}" RESTORE || bash "${SCRIPT_DST}" POST || echo "WARNING: RESTORE/POST failed, continuing anyway." >&2
-    else
-        echo "WARNING: Neither wrapper nor script found; saved state could not be restored." >&2
-        echo "         Saved original values: ${STATE_DIR}/ (a reboot also clears everything)" >&2
-    fi
+# --- 1. Prevent races with launch and recover only confirmed inactive sessions.
+exec 9>"${LOCK_FILE}"
+flock -w 30 9 || die "Game Tune is busy; retry after all games close."
+if [[ -f "${SCRIPT_DST}" ]]; then
+    bash "${SCRIPT_DST}" REMOVE_CHECK || die "Active or unresolved session; close games and run safe recovery first."
+elif [[ -d "${STATE_DIR}" ]]; then
+    die "Recovery script missing; preserve ${STATE_DIR} and reinstall first."
+else
+    touch "${LOCK_FILE}.removing"
 fi
 
 # --- 2. Remove files -------------------------------------------------------------
@@ -82,12 +78,8 @@ if [[ -d "${LIB_DIR}" ]]; then
         echo "WARNING: ${LIB_DIR} is not empty, left in place." >&2
 fi
 
-# Runtime leftovers (if any)
-remove "${LOCK_FILE}"
-if [[ -d "${STATE_DIR}" ]]; then
-    rm -rf "${STATE_DIR}"
-    msg "Removed: ${STATE_DIR}"
-fi
+# Never unlink the lock inode or erase outstanding state. REMOVE_CHECK
+# guarantees the state directory was empty under this same lock.
 
 # --- 3. Purge ---------------------------------------------------------------------
 if (( PURGE )); then

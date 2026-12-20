@@ -30,7 +30,7 @@ from .flm import FLM_LEGACY_ENV_KEYS
 from .gamescope import GamescopeFlagsWidget
 from .i18n import tr
 from .launch_import import _parse_drs_string, ParsedLaunch
-from .lgtune import lgtune_mode
+from .lgtune import lgtune_mode, lgtune_install_error, valid_lgtune_profile
 from .lookup import arch_by_code
 from .settings_manager import SettingsManager
 from .toasts import offer_undo
@@ -331,6 +331,12 @@ class LutrisSyncWidget(QWidget):
         nice_row.addWidget(self._lgtune_nice)
         nice_row.addStretch()
         lgtune_layout.addLayout(nice_row)
+        profile_row = QHBoxLayout()
+        profile_row.addWidget(QLabel(tr("Profile:")))
+        self._lgtune_profile = QLineEdit()
+        self._lgtune_profile.setPlaceholderText(tr("Global (or profile filename without .conf)"))
+        profile_row.addWidget(self._lgtune_profile)
+        lgtune_layout.addLayout(profile_row)
 
         lgtune_note = QLabel(
             tr("When enabled, writes:\n  prefix_command: {value_1} --nice <nice> --\nA unique PRE/POST session is managed for each launch.\ndirectly into system.* — no separate prompt, same 'Write to Lutris config' confirmation as everything else.").format(value_1=self._LGTUNE_SESSION_PATH)
@@ -404,6 +410,7 @@ class LutrisSyncWidget(QWidget):
         for w in (self._chk_lgtune,):
             w.stateChanged.connect(self._update_preview)
         self._lgtune_nice.valueChanged.connect(self._update_preview)
+        self._lgtune_profile.textChanged.connect(self._update_preview)
         self.settings_manager.settings_changed.connect(self._update_preview)
         self.settings_manager.arch_changed.connect(self._update_preview)
 
@@ -697,8 +704,16 @@ class LutrisSyncWidget(QWidget):
         prefix_cmd = str(sysdict.get("prefix_command", "") or "")
         lgtune_on = (self._LGTUNE_WRAPPER_PATH in prefix_cmd or self._LGTUNE_SESSION_PATH in prefix_cmd)
         self._chk_lgtune.setChecked(lgtune_on)
+        self._lgtune_profile.clear()
         if lgtune_on:
-            parts = prefix_cmd.split()
+            try:
+                parts = shlex.split(prefix_cmd)
+            except ValueError:
+                parts = prefix_cmd.split()
+            if "--profile" in parts:
+                idx = parts.index("--profile")
+                if idx + 1 < len(parts):
+                    self._lgtune_profile.setText(parts[idx + 1])
             if "RUN" in parts or "--nice" in parts:
                 idx = parts.index("--nice" if "--nice" in parts else "RUN")
                 if idx + 1 < len(parts):
@@ -825,9 +840,13 @@ class LutrisSyncWidget(QWidget):
         if self._chk_lgtune.isChecked():
             nice = self._lgtune_nice.value()
             polkit = " --polkit" if lgtune_mode() == "polkit" else ""
-            prefix = f"{self._LGTUNE_SESSION_PATH}{polkit} --nice {nice} --"
+            profile = self._lgtune_profile.text().strip()
+            profile_arg = f" --profile {shlex.quote(profile)}" if profile else ""
+            prefix = f"{self._LGTUNE_SESSION_PATH}{polkit} --nice {nice}{profile_arg} --"
             if not self._lgtune_available():
-                warnings.append("Update Lutris Game Tune before launching: session supervisor not installed")
+                warnings.append(lgtune_install_error(self._LGTUNE_SESSION_PATH, self._LGTUNE_WRAPPER_PATH))
+            if not valid_lgtune_profile(profile):
+                warnings.append("Invalid or missing Game Tune profile.")
             if mangohud_on:
                 prefix += f" {GamescopeFlagsWidget.MANGOHUD_PREFIX}"
             system_keys["prefix_command"] = prefix
@@ -943,6 +962,19 @@ class LutrisSyncWidget(QWidget):
     def _merge_yaml(cls, original_text: str, system_keys: Dict[str, object],
                     env_vars: Dict[str, str], owned: Optional[dict] = None):
         """Non-destructive Lutris merge; see the Qt-free core implementation."""
+        proposed = system_keys.get("prefix_command")
+        if proposed and cls._LGTUNE_SESSION_PATH in str(proposed):
+            data = yaml.load(original_text, Loader=_YAML_LOADER) or {}
+            existing = (data.get("system") or {}).get("prefix_command") or ""
+            if existing and existing != proposed:
+                known_session = re.fullmatch(
+                    re.escape(cls._LGTUNE_SESSION_PATH) + r"(?: --polkit)? --nice -[0-9]+"
+                    r"(?: --profile [A-Za-z0-9][A-Za-z0-9._-]{0,63})? --"
+                    r"(?: " + re.escape(GamescopeFlagsWidget.MANGOHUD_PREFIX) + r")?", str(existing))
+                known_legacy = re.fullmatch(re.escape(cls._LGTUNE_WRAPPER_PATH) +
+                                            r" RUN(?: -[0-9]+)?(?: --)?", str(existing))
+                if not (known_session or known_legacy or existing == GamescopeFlagsWidget.MANGOHUD_PREFIX):
+                    raise ValueError("Custom command prefix preserved; remove or integrate it explicitly before enabling Game Tune.")
         return merge_lutris_yaml(original_text, system_keys, env_vars, owned)
 
     @staticmethod
@@ -985,8 +1017,7 @@ class LutrisSyncWidget(QWidget):
             pass
 
     def _lgtune_available(self) -> bool:
-        path = Path(self._LGTUNE_SESSION_PATH)
-        return path.is_file() and os.access(path, os.X_OK)
+        return not lgtune_install_error(self._LGTUNE_SESSION_PATH, self._LGTUNE_WRAPPER_PATH)
 
     def _apply_to_game(self, *_, confirm: bool = True, expected_text: str | None = None) -> bool:
         """True when the file was written or already matched; False on any failure/abort
@@ -996,7 +1027,10 @@ class LutrisSyncWidget(QWidget):
             return False
         entry = self._games[index]
         if self._chk_lgtune.isChecked() and not self._lgtune_available():
-            self._status_label.setText(tr("Game Tune session supervisor is missing or not executable."))
+            self._status_label.setText(lgtune_install_error(self._LGTUNE_SESSION_PATH, self._LGTUNE_WRAPPER_PATH))
+            return False
+        if self._chk_lgtune.isChecked() and not valid_lgtune_profile(self._lgtune_profile.text().strip()):
+            self._status_label.setText(tr("Invalid or missing Game Tune profile."))
             return False
         all_env = self._collect_all_env()
         system_keys, env_vars, warnings = self._split_gamescope(all_env)

@@ -41,15 +41,8 @@ uninstall() {
         c_yellow "Delegating to uninstall.sh (restores game state, supports --purge)..."
         exec bash "${uninstall_sh}" "${@:2}"
     fi
-    # Fallback if uninstall.sh is missing from this directory: minimal removal.
-    c_yellow "uninstall.sh not found next to install.sh — doing a minimal removal."
-    c_yellow "Note: this fallback does NOT restore game state if still active."
-    rm -f "${WRAPPER_DEST}"
-    rm -rf "${LIB_DIR}"
-    c_yellow "Note: ${CONF_DEST} is kept so you don't lose your settings."
-    c_yellow "To remove it entirely: sudo rm -f ${CONF_DEST}"
-    c_green "Uninstall complete."
-    exit 0
+    c_red "uninstall.sh missing; refusing unsafe partial removal."
+    exit 1
 }
 
 MODE="setuid"
@@ -79,6 +72,15 @@ gcc -O2 -Wall -Wextra -D_FORTIFY_SOURCE=2 -fstack-protector-strong -fPIE -pie \
     -Wl,-z,relro,-z,now -o "${TMP_BUILD}/lutris-game-tune-wrapper" "${SCRIPT_DIR}/lutris-game-tune-wrapper.c"
 c_green "    Build succeeded."
 
+# Hold the same lock while replacing the installed files. Keep live
+# snapshots intact and do not install over an active session.
+exec 9>/run/lutris-game-tune.lock
+flock -w 30 9 || { c_red "Game Tune is busy"; exit 1; }
+if [[ -d /run/lutris-game-tune ]] && [[ -n "$(ls -A /run/lutris-game-tune)" ]]; then
+    c_red "Close games and recover pending settings before updating."
+    exit 1
+fi
+
 # --- 2. Install the script ---------------------------------------------------
 c_yellow "[2/5] Copying script -> ${SCRIPT_DEST}"
 mkdir -p "${LIB_DIR}"
@@ -103,7 +105,7 @@ if [[ -f "${CONF_DEST}" ]]; then
     c_yellow "    To see differences: diff ${CONF_DEST} ${SCRIPT_DIR}/lutris-game-tune.conf"
     if grep -q '^THP_MODE=' "${CONF_DEST}" 2>/dev/null; then
         c_yellow "    NOTE: your existing config still has the now-unused THP_MODE key."
-        c_yellow "    THP is always 'always' now — this line is ignored by the script,"
+        c_yellow "    Use THP_ENABLED, THP_SHMEM_ENABLED and THP_DEFRAG instead; THP_MODE is ignored,"
         c_yellow "    you may remove it manually if you'd like."
     fi
     if grep -q '^CCD_PROTECTED_CGROUPS=' "${CONF_DEST}" 2>/dev/null; then
@@ -196,23 +198,13 @@ if [[ "${MODE}" == "polkit" ]]; then
 else
     PFX=""
 fi
-echo "  Pre-game script:   ${PFX}${WRAPPER_DEST} PRE"
-echo "  Post-game script:  ${PFX}${WRAPPER_DEST} POST"
-echo
-if [[ "${MODE}" == "polkit" ]]; then
-    echo "(polkit mode: games whose Lutris config still says '${WRAPPER_DEST} PRE' without"
-    echo " 'pkexec' must be updated — DRSTool's Lutris tab rewrites them on the next Apply.)"
-    echo
-fi
-echo "Optional: to start the game with a higher priority (lower nice value),"
-echo "put this in Lutris's 'Command prefix' field:"
-echo
-echo "  ${WRAPPER_DEST} RUN -5"
-echo
-echo "(Lutris prepends this prefix to the actual launch command automatically.)"
-echo
-echo "Per-game profile (optional): ${PFX}${WRAPPER_DEST} PRE <profile>"
-echo "  -> loads ${PROFILE_DIR}/<profile>.conf on top of the global config"
+SUPERVISOR_MODE=""
+[[ "${MODE}" != polkit ]] || SUPERVISOR_MODE=" --polkit"
+echo "  Clear old Pre-game and Post-game hooks."
+echo "  Command prefix:    ${LIB_DIR}/lgtune-session.py${SUPERVISOR_MODE} --nice -5 --"
+echo "  Optional profile: add --profile NAME before --"
+echo "  Each launch has a unique session ID."
+rm -f /run/lutris-game-tune.lock.removing
 echo "Extra RUN options: --io idle|be:0-7  --sched other|batch|idle"
 echo "  (real-time: rt:N / rr:N / fifo:N need: sudo install -o root -g root -m 644 /dev/null /etc/lutris-game-tune.allow-rt)"
 echo

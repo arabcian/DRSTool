@@ -526,9 +526,10 @@ int main(int argc, char *argv[])
     if (!takes_profile &&
         strcmp(action, "POST")    != 0 &&
         strcmp(action, "STATUS")  != 0 &&
-        strcmp(action, "RESTORE") != 0) {
+        strcmp(action, "RESTORE") != 0 &&
+        strcmp(action, "RECOVER") != 0) {
         fprintf(stderr,
-                "Error: invalid argument '%s'. Expected PRE, POST, STATUS, RESTORE, DRYRUN, or RUN.\n",
+                "Error: invalid argument '%s'. Expected PRE, POST, STATUS, RESTORE, RECOVER, DRYRUN, or RUN.\n",
                 action);
         return 1;
     }
