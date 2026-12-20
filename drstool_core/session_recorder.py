@@ -276,8 +276,12 @@ class SessionStore:
 
 
 def supervise(store: SessionStore, entry: dict, command: list[str], env: dict,
-              *, update_interval: float = 2.0) -> tuple[int, dict]:
+              *, update_interval: float = 2.0, warn=None) -> tuple[int, dict]:
     """Start a foreground process, forward termination, preserve actual exit code.
+
+    Failures to write the record never abandon the child: they are collected in
+    entry['write_errors'] (and reported once through `warn`), separate from the
+    child's exit code.
 
     This is opt-in because start_new_session and supervision necessarily differ
     from --run's exec replacement. SIGKILL leaves a detectable partial record.
@@ -304,9 +308,19 @@ def supervise(store: SessionStore, entry: dict, command: list[str], env: dict,
         store.finish(entry, error=f'{type(ex).__name__}: {ex}')
         return 127, entry
     entry.update(status='running', pid=child.pid, pid_start_ticks=_proc_start(child.pid))
-    store.write(entry)
     signals_received = []
     saved_handlers = {}
+    write_errors = []
+
+    def save(stage, write=store.write):
+        try:
+            write(entry)
+        except OSError as ex:
+            # telemetry failure must not abandon the running child
+            if not write_errors and warn is not None:
+                warn(f'session record could not be written: {ex}')
+            write_errors.append(f'{stage}: {type(ex).__name__}: {ex}'[:256])
+            entry['write_errors'] = write_errors[-8:]
 
     def forward(sig, _frame):
         signals_received.append(sig)
@@ -322,6 +336,7 @@ def supervise(store: SessionStore, entry: dict, command: list[str], env: dict,
             pass
     seen = set()
     try:
+        save('start')
         while True:
             try:
                 rc = child.wait(timeout=update_interval)
@@ -335,13 +350,12 @@ def supervise(store: SessionStore, entry: dict, command: list[str], env: dict,
                     if key not in seen and len(seen) < 48:
                         seen.add(key)
                         entry['processes'].append(proc)
-                try:
-                    store.write(entry)
-                except OSError:
-                    pass  # telemetry failure must not abandon the running child
+                save('update')
         entry['termination_requested'] = bool(signals_received)
-        store.finish(entry, returncode=rc)
+        save('finish', lambda e: store.finish(e, returncode=rc))
     finally:
+        if child.returncode is None:     # an unexpected error above: never leave it unwatched
+            rc = child.wait()
         for sig, handler in saved_handlers.items():
             signal.signal(sig, handler)
     return (128 - rc if rc < 0 else rc), entry

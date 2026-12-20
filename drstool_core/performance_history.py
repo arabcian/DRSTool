@@ -87,19 +87,23 @@ def compare_groups(a: dict, b: dict) -> dict:
         if va is None or vb is None:
             continue
         if va == 0:
-            # An infinite relative change for stutter=0 has no stable interpretation.
-            changes[metric] = {'before': va, 'after': vb, 'pct': None}
+            # An infinite relative change for stutter=0 has no stable interpretation:
+            # the absolute change is reported instead.
+            changes[metric] = {'before': va, 'after': vb, 'pct': None, 'abs': vb - va}
             continue
         pct = 100 * (vb / va - 1)
-        changes[metric] = {'before': va, 'after': vb, 'pct': pct}
+        changes[metric] = {'before': va, 'after': vb, 'pct': pct, 'abs': vb - va}
     signals = []
     if not warnings:
         for metric, worse_when_increases in _METRICS.items():
             change = changes.get(metric)
             if change is None or change['pct'] is None:
                 continue
-            bad = change['pct'] >= _THRESHOLDS[metric] if worse_when_increases else change['pct'] <= -_THRESHOLDS[metric]
-            if bad:
+            # Compare the absolute difference with threshold × base, so an exact
+            # 8 % drop (100 -> 92) is not lost to float rounding of the percentage.
+            worse = change['abs'] if worse_when_increases else -change['abs']
+            limit = _THRESHOLDS[metric] * change['before'] / 100
+            if worse >= limit - 1e-9 * max(1.0, abs(change['before'])):
                 signals.append(metric)
     return {'from_fp': a['fp'], 'to_fp': b['fp'], 'from_profile': a['profile'], 'to_profile': b['profile'],
             'warnings': warnings, 'comparable': not warnings,

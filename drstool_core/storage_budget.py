@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Dict, Iterable, List, Optional
 
 from . import archive_health
-from .dll_ops import _slug, backup_root
+from .dll_ops import _slug, backup_dir_name, backup_root
 from .session_recorder import SessionStore
 
 _SOUND = ('committed', 'restored')
@@ -124,6 +124,7 @@ def budget(games: Iterable = (), *, dll_root: Optional[Path] = None,
     games = list(games)
     names = {g.key: g.name for g in games}
     slug_to_key = {_slug(g.key): g.key for g in games}
+    slug_to_key.update({backup_dir_name(g.key): g.key for g in games})
     per: Dict[str, Dict[str, dict]] = {}
 
     def add(key, cat, items):

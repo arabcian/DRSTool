@@ -463,25 +463,29 @@ def _tm_offline_tool_dir(tool):
     return _tm_cache_dir() / "offline" / hashlib.sha256(source.encode()).hexdigest()
 
 
-def _tm_saved_versions(tool):
+def _tm_saved_versions(tool, invalid: Optional[list] = None):
+    """Sound saved archives, newest first. A broken record never hides the others:
+    it is skipped, and listed in `invalid` as (folder name, reasons) when given."""
     entries = []
     if tool.kind not in ("proton", "wine"):
         return entries
     for metadata in _tm_offline_tool_dir(tool).glob("*/archive.json"):
         if metadata.parent.name.startswith(".") or metadata.parent.is_symlink() or metadata.is_symlink():
             continue
+        rec = archive_health.check_record(metadata.parent)
         try:
+            if rec["status"] == "bad":
+                raise ValueError("; ".join(rec["reasons"]))
             data = json.loads(metadata.read_text(encoding="utf-8"))
-            version = TMVer(**data["version"])
+            # Optional text left empty (null) is stored as "" so sorting never mixes types.
+            version = TMVer(**{k: ("" if v is None and k != "size" else v)
+                               for k, v in data["version"].items()})
             archive = metadata.with_name("archive.zip" if version.name.endswith(".zip") else "archive.tar")
-            if archive.is_symlink() or not archive.is_file() or archive.stat().st_size != data["size"]:
-                continue
-            if not re.fullmatch(r"[a-f0-9]{128}", data["sha512"]):
-                continue
             entries.append(TMSavedArchive(version, archive, data["size"], data["sha512"],
                                           data["publisher_verified"] is True))
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            continue
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as ex:
+            if invalid is not None:
+                invalid.append((metadata.parent.name, str(ex) or type(ex).__name__))
     return sorted(entries, key=lambda e: (e.version.date, e.version.label), reverse=True)
 
 
@@ -1190,14 +1194,18 @@ class ToolManagerWidget(QWidget):
     def _fill_versions(self, t: TMTool):
         self._vc.clear()
         if self._offline.isChecked():
+            invalid = []
             try:
-                saved = _tm_saved_versions(t)
+                saved = _tm_saved_versions(t, invalid)
             except OSError as ex:
                 self._say(str(ex))
                 saved = []
             for item in saved:
                 verification = tr("Publisher SHA-512 verified") if item.publisher_verified else tr("No publisher checksum")
                 self._vc.addItem(f"{item.version.label}  ·  {ngx_human(item.size)}  ·  {verification}", item)
+            for folder, why in invalid:                   # listed apart, never installable
+                self._vc.addItem(tr("⚠ unusable saved archive {value_1}: {value_2}").format(
+                    value_1=folder[:12], value_2=why), None)
             if not saved:
                 self._vc.addItem(tr("— no saved archives for this tool —"), None)
             self._sel_changed()

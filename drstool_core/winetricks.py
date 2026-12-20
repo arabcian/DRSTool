@@ -123,9 +123,10 @@ def system_runner() -> Optional[WineRunner]:
 
 
 def lutris_runners(game, home: Optional[Path] = None):
-    """Return the configured label, its resolved pair, and locally installed alternatives."""
+    """Return the configured label, its resolved pair, locally installed alternatives and
+    the conflicting paths (empty unless the Lutris configuration is ambiguous)."""
     if game is None or game.launcher != "Lutris":
-        return "", None, []
+        return "", None, [], []
     import yaml
     from .launcher_paths import steam_libraries, steam_roots
 
@@ -149,17 +150,51 @@ def lutris_runners(game, home: Optional[Path] = None):
         except (OSError, UnicodeError, yaml.YAMLError):
             return {}
 
+    def same(a, b):
+        try:
+            return Path(a).resolve() == Path(b).resolve()
+        except OSError:
+            return Path(a) == Path(b)
+
+    def game_prefix(path):
+        from .game_scan import _lutris_game_paths
+        try:
+            prefix = _lutris_game_paths(path.read_text(errors="replace"))[2]
+        except OSError:
+            return None
+        return Path(os.path.expanduser(prefix)) if prefix else None
+
+    # The game file, the global wine.yml and the runner folders all come from the
+    # one installation the scanner read the game from (GameEntry.config_path).
     game_id = game.key.partition(":")[2]
-    configured_data, wine_config = None, {}
-    if game_id and Path(game_id).name == game_id:
+    files = []
+    picked = getattr(game, "config_path", None)
+    if picked:
+        picked = Path(picked)
+        base = picked.parent.parent
+        data_dir = next((d for c, d in locations if same(c, base)), base)
+        files.append((base, data_dir, picked))
+    elif game_id and Path(game_id).name == game_id:
         for config_dir, data_dir in locations:
             game_file = config_dir / "games" / f"{game_id}.yml"
-            if game_file.is_file():
-                wine_config = read_wine(config_dir / "runners/wine.yml")
-                wine_config.update({key: value for key, value in read_wine(game_file).items()
-                                    if value is not None and value != ""})
-                configured_data = data_dir
-                break
+            if game_file.is_file() and not any(same(game_file, f) for _, _, f in files):
+                files.append((config_dir, data_dir, game_file))
+    conflict = []
+    scanned = getattr(game, "prefix", None)
+    if picked and picked.is_file():
+        current = game_prefix(picked)
+        if scanned and current and not same(current, scanned):
+            conflict = [Path(scanned), current]          # the file changed after the scan
+    elif len(files) > 1:
+        prefixes = [game_prefix(f) for _, _, f in files]
+        if any(p and not same(p, prefixes[0] or "") for p in prefixes[1:]):
+            conflict = [f for _, _, f in files]          # several installations disagree
+    configured_data, wine_config = None, {}
+    if files and files[0][2].is_file():
+        config_dir, configured_data, game_file = files[0]
+        wine_config = read_wine(config_dir / "runners/wine.yml")
+        wine_config.update({key: value for key, value in read_wine(game_file).items()
+                            if value is not None and value != ""})
     version = str(wine_config.get("version") or "")
     defaults = {"system": system_runner()}
     for name, path in (("winehq-devel", "/opt/wine-devel/bin/wine"),
@@ -213,7 +248,9 @@ def lutris_runners(game, home: Optional[Path] = None):
             if resolved is None and build.name == version and (is_configured_dir or pair.proton):
                 resolved = pair
 
-    return version, resolved, choices
+    if conflict:
+        resolved = None                          # never pick a runner automatically then
+    return version, resolved, choices, conflict
 
 
 def steam_appid(prefix: Path) -> Optional[str]:

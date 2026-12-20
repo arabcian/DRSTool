@@ -60,7 +60,7 @@ Startup keys apply when the game starts again.
 | `FLM_FLOOR_RATIO` | Live. Optional base floor override, 500–1000. The controller continues to adjust around it. |
 | `FLM_LOG_LEVEL` | Live. `DEBUG`, `INFO`, `WARN` or `ERROR`. The default is `WARN`, or `INFO` when stats are enabled. |
 | `FLM_STATS` | Startup. `1` logs average, p99, maximum, and fake/hitch counts for measured flip intervals every five seconds. |
-| `FLM_CSV` / `FLM_LOG_FILE` | Startup. Paths for per-flip CSV and diagnostic logs. Logs go to stderr by default. |
+| `FLM_CSV` / `FLM_LOG_FILE` | Startup. Paths for per-flip CSV and diagnostic logs. Logs go to stderr by default. Each launch starts `FLM_CSV` over; `%p` in the path becomes the process id (one file per launch). A path another running process is writing gets `<path>.2` etc., and the log names the file actually written. |
 | `FLM_MFG_MULTIPLIER` | Startup. `0` detects frame generation automatically. `1`–`4` forces a multiplier. |
 | `FLM_RT_PRIORITY` / `FLM_MEASURE_CPU` | Startup. Advanced overrides for the measurement thread's SCHED_FIFO priority and CPU list (e.g. `0-3,8`). Defaults inherit the application's scheduling and affinity. |
 

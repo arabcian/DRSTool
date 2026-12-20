@@ -188,6 +188,7 @@
 #include <pthread.h>
 #include <sched.h>
 #include <signal.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <sys/prctl.h>
 #include <strings.h>
@@ -1144,29 +1145,65 @@ static std::unordered_map<std::string, CsvPathInfo>& csv_registry() {
     static auto& r = *new std::unordered_map<std::string, CsvPathInfo>; return r;   // [V31-6]
 }
 
+// Open `path` for this process's measurement: the first open in the process
+// starts the file over (header included), later ones append. The exclusive
+// flock is held for as long as the FILE* is open, so a second PROCESS asking
+// for the same path is refused here and writes to "<path>.N" instead of
+// truncating a file another game is still writing.
+static FILE* csv_open_locked(const std::string& path, bool append) {
+    int fd = open(path.c_str(), O_WRONLY | O_CREAT | O_CLOEXEC | (append ? O_APPEND : 0), 0644);
+    if (fd < 0) return nullptr;
+    if (flock(fd, LOCK_EX | LOCK_NB) != 0 || (!append && ftruncate(fd, 0) != 0)) {
+        const int err = errno;
+        close(fd);
+        errno = err;
+        return nullptr;
+    }
+    FILE* f = fdopen(fd, append ? "a" : "w");
+    if (!f) close(fd);
+    return f;
+}
+
+// "%p" in FLM_CSV becomes the process id: one file per launch, never shared.
+static std::string csv_expand_path(std::string path) {
+    const std::string pid = std::to_string(getpid());
+    for (size_t at = path.find("%p"); at != std::string::npos; at = path.find("%p", at + pid.size()))
+        path.replace(at, 2, pid);
+    return path;
+}
+
 // Returns the FILE* (nullptr on failure) and stores the registry key the
 // state must release in its destructor.
-static FILE* csv_open_registered(const std::string& base_path, std::string& reg_key_out) {
+static FILE* csv_open_registered(const std::string& requested, std::string& reg_key_out) {
     std::lock_guard lk(csv_registry_lock());
+    const std::string base_path = csv_expand_path(requested);
     std::string path = base_path;
-    for (size_t suffix = 2; csv_registry()[path].active > 0; ++suffix)
+    FILE* f = nullptr;
+    bool append = false;
+    for (size_t suffix = 2; suffix < 100; ++suffix) {
+        if (csv_registry()[path].active == 0) {         // not used by a live swapchain here
+            append = csv_registry()[path].seen;
+            if ((f = csv_open_locked(path, append))) break;
+            if (errno != EWOULDBLOCK) return nullptr;    // a real error, not another process
+        }
         path = base_path + "." + std::to_string(suffix);
-    CsvPathInfo& info = csv_registry()[path];
-    const bool append = info.seen;
-    FILE* f = fopen(path.c_str(), append ? "a" : "w");
+    }
     if (!f) return nullptr;
     setvbuf(f, nullptr, _IOFBF, FlmConst::CSV_STDIO_BUF);   // [FIX-30]
+    CsvPathInfo& info = csv_registry()[path];
     if (!append)
         fprintf(f, "flip_ns,interval_ns,is_fake,is_hitch,slot,mfg,slot_mean_ns,pacing\n");
     info.active++;
     info.seen = true;
     reg_key_out = path;
     if (path != base_path)
-        FLM_LOG(LogLevel::WARN, "FLM_CSV '%s' already in use by a live swapchain — "
-                "writing to '%s' instead", base_path.c_str(), path.c_str());
+        FLM_LOG(LogLevel::WARN, "FLM_CSV '%s' already in use by a live swapchain or another "
+                "process — writing to '%s' instead", base_path.c_str(), path.c_str());
     else if (append)
         FLM_LOG(LogLevel::INFO, "FLM_CSV '%s': swapchain recreated — appending "
                 "(no header repeat)", base_path.c_str());
+    else
+        FLM_LOG(LogLevel::INFO, "FLM_CSV writing to '%s'", path.c_str());
     return f;
 }
 
@@ -1181,33 +1218,43 @@ static void csv_release_registered(const std::string& reg_key) {
 // "4,5,6", "0-3,8,10-11"). Returns true and fills `set` only if the WHOLE
 // spec is valid and selects at least one cpu. Split out of
 // apply_thread_policies so the accept/reject behaviour is unit-testable.
+static bool parse_cpu_number(const std::string& tok, int& out) {
+    if (tok.empty() || tok.size() > 5) return false;
+    int v = 0;
+    for (char ch : tok) {
+        if (ch < '0' || ch > '9') return false;      // "2foo", "+1", " 3" are not cpu numbers
+        v = v * 10 + (ch - '0');
+    }
+    if (v >= CPU_SETSIZE) return false;
+    out = v;
+    return true;
+}
+
 static bool parse_cpu_list(const std::string& s, cpu_set_t& set) {
+    cpu_set_t parsed;
+    CPU_ZERO(&parsed);
     CPU_ZERO(&set);
-    bool any = false;
     size_t pos = 0;
-    try {
-        while (pos <= s.size()) {
-            size_t comma = s.find(',', pos);
-            std::string tok = s.substr(pos, (comma == std::string::npos)
-                                            ? std::string::npos : comma - pos);
-            pos = (comma == std::string::npos) ? s.size() + 1 : comma + 1;
-            if (tok.empty()) return false;   // ",," / trailing ","
-            size_t dash = tok.find('-');
-            if (dash != std::string::npos) {
-                int a = std::stoi(tok.substr(0, dash));
-                int b = std::stoi(tok.substr(dash + 1));
-                if (a < 0 || b < a || b >= CPU_SETSIZE) return false;
-                for (int c = a; c <= b; c++) CPU_SET(c, &set);
-                any = true;
-            } else {
-                int c = std::stoi(tok);
-                if (c < 0 || c >= CPU_SETSIZE) return false;
-                CPU_SET(c, &set);
-                any = true;
-            }
+    while (pos <= s.size()) {
+        size_t comma = s.find(',', pos);
+        std::string tok = s.substr(pos, (comma == std::string::npos)
+                                        ? std::string::npos : comma - pos);
+        pos = (comma == std::string::npos) ? s.size() + 1 : comma + 1;
+        if (tok.empty()) return false;   // ",," / trailing ","
+        size_t dash = tok.find('-');
+        int a = 0, b = 0;
+        if (dash == std::string::npos) {
+            if (!parse_cpu_number(tok, a)) return false;
+            b = a;
+        } else if (tok.find('-', dash + 1) != std::string::npos   // "0-2-4"
+                   || !parse_cpu_number(tok.substr(0, dash), a)
+                   || !parse_cpu_number(tok.substr(dash + 1), b) || b < a) {
+            return false;
         }
-    } catch (...) { return false; }
-    return any;
+        for (int c = a; c <= b; c++) CPU_SET(c, &parsed);
+    }
+    set = parsed;                        // only a wholly valid list is used
+    return true;
 }
 
 static void apply_thread_policies() {

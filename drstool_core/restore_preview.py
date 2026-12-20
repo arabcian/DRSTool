@@ -5,6 +5,7 @@ Works on DRSTool's journal format (DLL Manager ``manifest.json`` and prefix
 on disk now:
 
     restore          target holds the version DRSTool installed; put the backup back
+    not-written      the update never wrote this target (rolled back or not reached)
     remove-added     DRSTool added the file (there was no original); delete it
     already-original target already holds the original content
     conflict         target was changed by something else since the update
@@ -29,7 +30,7 @@ from typing import Callable, List, Optional, Sequence
 
 from . import file_transactions as tx
 
-ACTIONS = ('restore', 'remove-added', 'already-original', 'conflict',
+ACTIONS = ('restore', 'remove-added', 'not-written', 'already-original', 'conflict',
            'missing-backup', 'unsafe', 'folder-missing')
 WRITES = ('restore', 'remove-added')
 
@@ -109,6 +110,9 @@ def _classify(entry: dict, backup_dir: Path, folders: Sequence[Path]) -> Item:
         item.current_sha256 = tx.sha256(target) if target.is_file() else ''
     except (OSError, ValueError) as ex:
         item.action, item.reason = 'unsafe', str(ex)
+        return item
+    if entry.get('state') in tx.NOT_WRITTEN:
+        item.action, item.reason = 'not-written', 'the update never wrote this file; left as it is'
         return item
     if item.current_sha256 == original:
         item.action, item.reason = 'already-original', 'target already holds the original'

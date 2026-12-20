@@ -514,26 +514,73 @@ def restore_prefix_backup(prefix: Path) -> tuple:
         # rescan discovers the actual DLLs rather than trusting stale metadata.
         (prefix / _PD_MANIFEST).unlink(missing_ok=True)
         return n, last.name
+    # Legacy layout (no transaction journal): only touch a DLL that still holds
+    # what the update installed, as recorded in the provenance manifest. Anything
+    # else was changed afterwards (or never recorded) and is left in place.
     win = prefix / "drive_c" / "windows"
-    n = 0
+    installed: dict = {}
+    for comp in read_prefix_manifest(prefix).values():
+        files = comp.get("files") if isinstance(comp, dict) else None
+        if isinstance(files, dict):
+            installed.update({str(k): v for k, v in files.items() if isinstance(v, str)})
+    n, notes = 0, []
+
+    def _current(rel: str, dst: Path):
+        """-> None if dst may be replaced/removed, else a note why not."""
+        try:
+            digest = _sha256(dst)
+        except OSError as ex:
+            return f"{rel}: cannot read current file ({ex})"
+        if installed.get(rel) == digest:
+            return None
+        return (f"{rel}: changed after the update or its installed version was not recorded; "
+                "left in place")
+
     for sub in ("system32", "syswow64"):
         for f in (last / sub).glob("*.dll") if (last / sub).is_dir() else []:
-            dst = win / sub / f.name
-            # The legacy format also needs the newer symlink/dirfd protections.
-            tx.atomic_copy(f, dst)
-            n += 1
-    try:                                       # files that update created: there was no original
-        added = json.loads((last / _PD_ADDED).read_text())
-    except (OSError, ValueError):
-        added = []
-    for rel in added if isinstance(added, list) else []:
+            rel, dst = f"{sub}/{f.name}", win / sub / f.name
+            try:
+                if dst.exists() or dst.is_symlink():
+                    if not dst.is_symlink() and _sha256(dst) == _sha256(f):
+                        n += 1                   # already restored (an earlier partial run)
+                        continue
+                    why = _current(rel, dst)
+                    if why:
+                        notes.append(why)
+                        continue
+                # The legacy format also needs the newer symlink/dirfd protections.
+                tx.atomic_copy(f, dst)
+                n += 1
+            except OSError as ex:
+                notes.append(f"{rel}: {ex}")
+    added: list = []
+    apath = last / _PD_ADDED
+    if apath.exists():                          # files that update created: there was no original
+        try:
+            added = json.loads(apath.read_text())
+            if not isinstance(added, list):
+                raise ValueError("not a list")
+        except (OSError, ValueError) as ex:
+            notes.append(f"{_PD_ADDED} unreadable ({ex}); files the update created were not removed")
+            added = []
+    for rel in added:
         sub, _, name = str(rel).partition("/")
         if sub in ("system32", "syswow64") and name and "/" not in name and name != "..":
+            dst = win / sub / name
+            if not (dst.exists() or dst.is_symlink()):
+                continue
+            why = _current(f"{sub}/{name}", dst)
+            if why:
+                notes.append(why)
+                continue
             try:
-                tx.safe_unlink(win / sub / name)
+                tx.safe_unlink(dst)
                 n += 1
-            except OSError:
-                pass
+            except OSError as ex:
+                notes.append(f"{sub}/{name}: could not remove ({ex})")
+    if notes:
+        # Keep the backup and the manifest (its digests decide the retry).
+        raise PrefixRestoreError(last, n, notes)
     try:
         (prefix / _PD_MANIFEST).unlink()
     except OSError:
@@ -843,6 +890,14 @@ class DllRestoreDialog(QDialog):
         for bdir, m in dll_ops.list_backups(st.game.key):
             labels = sorted({e.get("label", "?") for e in m.get("entries", [])})
             it = QTreeWidgetItem([tr('game folder · {value_1}').format(value_1=bdir.name), ", ".join(labels) or "(empty)"])
+            it.setData(0, Qt.UserRole, ("dll", bdir))
+            self._list.addTopLevelItem(it)
+        for bdir, m in dll_ops.unassigned_backups(st.game.key):     # interrupted, owner unknown
+            labels = sorted({e.get("label", "?") for e in m.get("entries", [])})
+            it = QTreeWidgetItem([tr('needs review · {value_1}').format(value_1=bdir.name),
+                                  ", ".join(labels) or "(empty)"])
+            it.setToolTip(0, tr("An interrupted update that did not record which game it belongs to. "
+                                "Restoring only touches files that still hold the version it installed."))
             it.setData(0, Qt.UserRole, ("dll", bdir))
             self._list.addTopLevelItem(it)
         pb = st.game.prefix / ".drstool-backup" if st.game.prefix is not None else None

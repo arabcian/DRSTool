@@ -142,6 +142,7 @@ class GameEntry:
     prefix_manager: str = ""           # "Proton" / "Bottles" when something else keeps it in sync
     note: str = ""
     launch_id: str = ""                # Lutris: slug · Heroic: "<runner>/<appName>" (for launch URIs)
+    config_path: Optional[Path] = None  # Lutris: the games/<id>.yml this entry was read from
 
     @property
     def label(self) -> str:
@@ -306,8 +307,10 @@ def scan_lutris(home: Optional[Path] = None) -> List[GameEntry]:
             if key in seen:
                 continue
             exe = wd = prefix = ""
+            config_path = None
             try:
                 text = yml.read_text(errors="replace")
+                config_path = yml
                 exe, wd, prefix = (_cached_lutris_game_paths(text) if len(text) <= 8192
                                    else _lutris_game_paths(text))
             except OSError:
@@ -335,7 +338,8 @@ def scan_lutris(home: Optional[Path] = None) -> List[GameEntry]:
                 continue
             seen.add(key)
             out.append(GameEntry("Lutris", key, str(r.get("name") or r.get("slug") or r["configpath"]),
-                                 folders, pfx, "", launch_id=str(r.get("slug") or "")))
+                                 folders, pfx, "", launch_id=str(r.get("slug") or ""),
+                                 config_path=config_path))
     return out
 
 

@@ -4,8 +4,10 @@ The analyzer GUI imports the same implementation as recorded CLI sessions.
 """
 
 import csv
+import io
 import itertools
 import math
+import os
 from array import array
 from concurrent.futures import CancelledError
 from contextlib import contextmanager
@@ -35,6 +37,44 @@ def load_frametimes(path: str) -> dict:
 def load_frametime_metrics(path: str) -> tuple[str, dict]:
     """Return the capture format and frame metrics without collecting sensors."""
     data = _load(path, include_samples=False)
+    return data["kind"], data["metrics"]
+
+
+def capture_state(path) -> Optional[tuple]:
+    """(device, inode, size, mtime_ns) of a capture file, or None if it is missing."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns
+
+
+def load_session_metrics(path: str, before: Optional[tuple]) -> tuple[str, dict]:
+    """Metrics of what a session wrote to `path`; `before` is capture_state() from launch.
+
+    Unchanged file -> ValueError. Same file grown -> only the complete rows written
+    since launch (with the original header lines). New or rewritten file -> all of it.
+    """
+    after = capture_state(path)
+    if after is None:
+        raise ValueError("capture file does not exist")
+    if after == before:
+        raise ValueError("capture did not change during the recorded session")
+    if before is None or before[:2] != after[:2] or after[2] <= before[2] or before[2] == 0:
+        return load_frametime_metrics(path)
+    with open(path, "rb") as fh:
+        raw_head = list(itertools.islice(fh, 12))
+        head = [ln.decode("utf-8", "replace").rstrip("\r\n") for ln in raw_head]
+        idx = _capture_header(head)[0]
+        if sum(map(len, raw_head[:idx + 1])) > before[2]:
+            return load_frametime_metrics(path)     # the header itself is new: all rows are
+        fh.seek(before[2] - 1)
+        if fh.read(1) != b"\n":
+            fh.readline()                           # rest of a row begun before launch
+        new = fh.read(max(0, after[2] - fh.tell()))
+    new = new[:new.rfind(b"\n") + 1]               # complete rows only
+    data = _parse_frametimes(path, head[:idx + 1], io.StringIO(new.decode("utf-8", "replace")),
+                             include_samples=False)
     return data["kind"], data["metrics"]
 
 

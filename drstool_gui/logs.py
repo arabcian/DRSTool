@@ -110,8 +110,12 @@ class LogHighlighter(QSyntaxHighlighter):
                 return
 
 
+_LOG_SIG = 64      # bytes before the read position kept to notice a log rewritten in place
+
+
 class _LogLoadThread(QThread):
-    done = Signal(int, int, object, object, object)     # generation, file position, lines, levels, hits
+    # generation, file position, lines, levels, hits, (device/inode, bytes just before the position)
+    done = Signal(int, int, object, object, object, object)
     failed = Signal(int, str)
 
     def __init__(self, gen: int, path: Path, max_read: int):
@@ -120,22 +124,28 @@ class _LogLoadThread(QThread):
 
     def run(self):
         try:
-            size = self._path.stat().st_size
             with open(self._path, "rb") as f:
-                f.seek(max(0, size - self._max))
+                st = os.fstat(f.fileno())
+                start = max(0, st.st_size - self._max)
+                f.seek(start)
                 data = f.read(self._max)
-                pos = f.tell()
-                if size > self._max:
+                if start:
                     first_break = data.find(b"\n")
+                    start += first_break + 1 if first_break >= 0 else len(data)
                     data = data[first_break + 1:] if first_break >= 0 else b""
         except OSError as ex:
             self.failed.emit(self._gen, f"⚠ {ex}")
             return
+        # A line still being written stays in the file: the tail reads it whole,
+        # so it is neither split in two nor cut inside a multi-byte character.
+        data = LogViewerWidget._whole_lines(data, False)
+        pos = start + len(data)
         lines = data.decode("utf-8", "replace").splitlines()
         if len(lines) > 200000:
             lines = lines[-150000:]
         levels, hits = _log_analyse(lines)
-        self.done.emit(self._gen, pos, lines, levels, hits)
+        self.done.emit(self._gen, pos, lines, levels, hits,
+                       ((st.st_dev, st.st_ino), data[-_LOG_SIG:]))
 
 
 class LogViewerWidget(QWidget):
@@ -146,6 +156,8 @@ class LogViewerWidget(QWidget):
         super().__init__(parent)
         self._path: Optional[Path] = None
         self._pos = 0
+        self._ident = None                   # (device, inode) of the file being followed
+        self._sig = b""                      # the bytes just before self._pos
         self._lines: List[str] = []
         self._levels: List[str] = []
         self._hits: Dict[str, int] = {}
@@ -384,13 +396,18 @@ class LogViewerWidget(QWidget):
     def _on_load_failed(self, gen: int, msg: str):
         if gen == self._gen:
             self._loading = False
+            # Never show the previous file's text under the new file's name.
+            self._lines, self._levels, self._hits, self._buffer_chars = [], [], {}, 0
+            self._pos, self._ident, self._sig = 0, None, b""
+            self._render()
             self._status.setText(msg)
 
-    def _on_loaded(self, gen: int, pos: int, lines, levels, hits):
+    def _on_loaded(self, gen: int, pos: int, lines, levels, hits, state=None):
         if gen != self._gen:                  # a newer file was picked meanwhile
             return
         self._loading = False
         self._pos = pos
+        self._ident, self._sig = state if state else (None, b"")
         self._lines, self._levels, self._hits = lines, levels, hits
         self._buffer_chars = sum(len(line) + 1 for line in lines)
         self._render()
@@ -400,17 +417,20 @@ class LogViewerWidget(QWidget):
         if p is None or self._loading:
             return
         try:
-            size = p.stat().st_size
-        except OSError:
-            return
-        if size < self._pos:
-            self._load(p)
-            return
-        if size == self._pos:
-            return
-        try:
             with open(p, "rb") as f:
-                f.seek(self._pos)
+                st = os.fstat(f.fileno())
+                ident = (st.st_dev, st.st_ino)
+                if self._ident is None:
+                    self._ident = ident
+                if ident != self._ident or st.st_size < self._pos:
+                    self._load(p)             # replaced or truncated: start over with the new file
+                    return
+                if st.st_size == self._pos:
+                    return
+                f.seek(self._pos - len(self._sig))
+                if f.read(len(self._sig)) != self._sig:
+                    self._load(p)             # rewritten in place and already longer again
+                    return
                 data = f.read(self.MAX_READ)
         except OSError:
             return
@@ -419,6 +439,7 @@ class LogViewerWidget(QWidget):
         if not data:
             return
         self._pos += len(data)
+        self._sig = (self._sig + data)[-_LOG_SIG:]
         new = data.decode("utf-8", "replace").splitlines()
         trimmed = self._ingest(new)
         if trimmed or self._find_timer.isActive():

@@ -157,6 +157,10 @@ def atomic_copy(src: Path, dst: Path):
         os.close(sfd)
 
 
+# Journal entry states for targets the transaction did not (or no longer) write
+NOT_WRITTEN = ('not-applied', 'rolled-back')
+
+
 class TransactionCommittedError(RuntimeError):
     """Files committed, but recording the final commit state failed."""
 
@@ -164,6 +168,15 @@ class TransactionCommittedError(RuntimeError):
         self.journal, self.changed = journal, list(changed)
         super().__init__(f"files changed successfully; final journal update failed: {cause}; "
                          f"journal retained at {journal}")
+
+
+def _identity(path: Path):
+    """(st_dev, st_ino) of the file at path, None when there is none."""
+    try:
+        st = os.stat(path, follow_symlinks=False)
+    except FileNotFoundError:
+        return None
+    return (st.st_dev, st.st_ino)
 
 
 def safe_unlink(path: Path):
@@ -252,8 +265,13 @@ def apply(changes: Iterable[Change], backup: Path, *, log: Callable[[str], None]
     journal['state'] = 'prepared'
     atomic_write_json(path, journal)
     changed = []
+    # Only targets whose atomic swap really happened are rolled back. A file with
+    # the "new" content is not proof that this transaction wrote it: another writer
+    # may have created it, and targets not reached yet were never touched.
+    written: dict[int, tuple] = {}          # entry index -> (st_dev, st_ino) we wrote
+    ambiguous: set[int] = set()             # swap may or may not have happened
     try:
-        for c, e in zip(change_list, new_entries):
+        for i, (c, e) in enumerate(zip(change_list, new_entries)):
             assert_safe_path(c.target, allow_missing=True)
             current = sha256(c.target) if c.target.is_file() else ''
             if c.target.is_symlink() or current != e['old_sha256']:
@@ -268,7 +286,17 @@ def apply(changes: Iterable[Change], backup: Path, *, log: Callable[[str], None]
                 assert_safe_path(c.target, allow_missing=True)
                 if (sha256(c.target) if c.target.is_file() else '') != e['old_sha256']:
                     raise RuntimeError(f'target modified concurrently: {c.target}')
-                atomic_copy(staged, c.target)
+                before = _identity(c.target)
+                try:
+                    atomic_copy(staged, c.target)
+                except BaseException:
+                    # Same file as before: the swap never happened. Anything else
+                    # (it may have been us, or another writer) is left for recovery.
+                    if _identity(c.target) != before:
+                        ambiguous.add(i)
+                    raise
+                written[i] = _identity(c.target)
+            e['state'] = 'replaced'
             if sha256(c.target) != e['new_sha256']:
                 raise RuntimeError(f'written file failed checksum: {c.target}')
             changed.append(c.target)
@@ -276,31 +304,42 @@ def apply(changes: Iterable[Change], backup: Path, *, log: Callable[[str], None]
             atomic_write_json(path, journal)
             log(f'  ✓ {c.target.name}: {c.label}')
     except BaseException:
-        for e in reversed(new_entries):
+        def holds_old(t: Path, e: dict) -> bool:
+            return (sha256(t) if t.is_file() else '') == e['old_sha256']
+
+        for i in sorted(written, reverse=True):
+            e = new_entries[i]
             t = Path(e['target'])
             try:
                 assert_safe_path(t, allow_missing=True)
-                if t.is_file() and sha256(t) == e['new_sha256']:
-                    if e['old_sha256']:
-                        original = backup / 'files' / e['backup']
-                        assert_safe_path(original)
-                        if sha256(original) != e['old_sha256']:
-                            raise RuntimeError('backup checksum mismatch')
-                        atomic_copy(original, t)
-                    else:
-                        safe_unlink(t)
+                if _identity(t) != written[i]:
+                    raise RuntimeError('target replaced again by someone else')
+                if e['old_sha256']:
+                    original = backup / 'files' / e['backup']
+                    assert_safe_path(original)
+                    if sha256(original) != e['old_sha256']:
+                        raise RuntimeError('backup checksum mismatch')
+                    atomic_copy(original, t)
+                else:
+                    safe_unlink(t)
             except (OSError, ValueError, RuntimeError):
                 log(f'  ⚠ automatic rollback failed: {t}; backup preserved')
-        complete = True
-        for e in new_entries:
+        complete = not ambiguous
+        for i, e in enumerate(new_entries):
             t = Path(e['target'])
+            if i in ambiguous:
+                e['state'] = 'recovery-needed'
+                log(f'  ⚠ {t}: unclear whether it was replaced; left as it is, backup preserved')
+                continue
+            if i not in written:
+                e['state'] = 'not-applied'          # never touched by this transaction
+                continue
             try:
                 assert_safe_path(t, allow_missing=True)
-                current = sha256(t) if t.is_file() else ''
-                if current != e['old_sha256']:
-                    complete = False
-                else:
+                if holds_old(t, e):
                     e['state'] = 'rolled-back'
+                else:
+                    complete = False
             except (OSError, ValueError, RuntimeError):
                 complete = False
         journal['state'] = ('committed' if original_entries else 'rolled-back') if complete else 'recovery-needed'
@@ -325,6 +364,8 @@ def restore(backup: Path, *, journal_name: str = 'transaction.json',
     for e in reversed(journal['entries']):
         target = Path(e['target'])
         original = backup / 'files' / e['backup'] if e.get('backup') else None
+        if e.get('state') in NOT_WRITTEN:
+            continue                         # this transaction never wrote the target
         try:
             assert_safe_path(target, allow_missing=True)
             current = sha256(target) if target.is_file() else ''

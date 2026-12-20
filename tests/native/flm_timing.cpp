@@ -260,10 +260,67 @@ void check_display_worker() {
     assert(state.slot_mean_ns == 10'000'000 && state.slot_count == 2);
 }
 
+void check_cpu_list() {
+    cpu_set_t set;
+    assert(parse_cpu_list("0-3,5", set));
+    assert(CPU_COUNT(&set) == 5 && CPU_ISSET(5, &set) && !CPU_ISSET(4, &set));
+    for (const char* bad : {"2foo", "0-2-4", "3-1", "1,", ",1", "1,,2", "", "-1", "1-", " 1", "+1", "99999"}) {
+        CPU_ZERO(&set);
+        CPU_SET(7, &set);
+        assert(!parse_cpu_list(bad, set));
+        assert(CPU_COUNT(&set) == 0);      // nothing from a rejected list is applied
+    }
+}
+
+std::string read_file(const std::string& path) {
+    std::string out;
+    if (FILE* f = fopen(path.c_str(), "r")) {
+        char buf[512];
+        size_t n;
+        while ((n = fread(buf, 1, sizeof buf, f)) > 0) out.append(buf, n);
+        fclose(f);
+    }
+    return out;
+}
+
+void check_csv_open() {
+    char dir_template[] = "/tmp/flm-csv-XXXXXX";
+    const std::string dir = mkdtemp(dir_template);
+    const std::string path = dir + "/run.csv";
+    const std::string header = "flip_ns,interval_ns,is_fake,is_hitch,slot,mfg,slot_mean_ns,pacing\n";
+    // Another process is writing this path: it holds the flock (a separate open
+    // file description conflicts just like another process would).
+    int other = open(path.c_str(), O_WRONLY | O_CREAT, 0644);
+    assert(other >= 0 && flock(other, LOCK_EX) == 0);
+    assert(write(other, "theirs\n", 7) == 7);
+    std::string key;
+    FILE* f = csv_open_registered(path, key);
+    assert(f && key == path + ".2");
+    fputs("1\n", f);
+    fclose(f);
+    csv_release_registered(key);
+    assert(read_file(path) == "theirs\n");                 // never truncated
+    // A swapchain recreated in this process appends without a second header.
+    f = csv_open_registered(path, key);
+    assert(f && key == path + ".2");
+    fputs("2\n", f);
+    fclose(f);
+    csv_release_registered(key);
+    assert(read_file(path + ".2") == header + "1\n2\n");
+    close(other);
+    // %p gives one file per process.
+    f = csv_open_registered(dir + "/pid-%p.csv", key);
+    assert(f && key == dir + "/pid-" + std::to_string(getpid()) + ".csv");
+    fclose(f);
+    csv_release_registered(key);
+}
+
 } // namespace
 
 int main() {
     check_device_creation();
     check_present_timing();
     check_display_worker();
+    check_cpu_list();
+    check_csv_open();
 }

@@ -148,7 +148,7 @@ def run_argv(profile, command) -> tuple:
 
 def _record_cli(argv) -> int:
     """Opt-in supervisor. Other launch modes keep execvpe's original semantics."""
-    from drstool_core.frametime_csv import load_frametime_metrics
+    from drstool_core.frametime_csv import capture_state, load_session_metrics
     from drstool_core.game_links import LinkStore
     from drstool_core.session_recorder import SessionStore, supervise
     from .links import profile_fp
@@ -212,11 +212,18 @@ def _record_cli(argv) -> int:
             return 2
     err(tr('session {value_1} recorded in {value_2}').format(value_1=session['id'],
            value_2=store.directory))
+    # Identity of a capture file that already exists: an untouched file is never
+    # associated with this session, and only rows appended during it are counted.
+    capture_before = capture_state(Path(opts.capture).expanduser()) if opts.capture else None
     try:
-        rc, session = supervise(store, session, cmd, environment)
+        rc, session = supervise(store, session, cmd, environment, warn=err)
     except OSError as ex:
         err(tr('session could not be saved: {value_1}').format(value_1=ex))
         return 1
+    if session.get('write_errors'):
+        # Reported apart from the game's own exit code, which is returned unchanged.
+        err(tr('the session record may be incomplete: {value_1}').format(
+            value_1='; '.join(session['write_errors'])))
     if not opts.capture and redirected:
         from drstool_core.session_artifacts import frametime_capture
         opts.capture = frametime_capture(Path(session['artifacts']['dir']), redirected)
@@ -224,11 +231,11 @@ def _record_cli(argv) -> int:
         try:
             capture = Path(opts.capture).expanduser().resolve(strict=True)
             stat = capture.stat()
-            if not capture.is_file() or stat.st_mtime < session['started_at'] - 2:
-                raise ValueError('capture did not change during the recorded session')
+            if not capture.is_file():
+                raise ValueError('capture is not a file')
             if stat.st_size > 512 * 1024 * 1024:
                 raise ValueError('capture exceeds 512 MiB')
-            kind, metrics = load_frametime_metrics(str(capture))
+            kind, metrics = load_session_metrics(str(capture), capture_before)
             perf = {'path': str(capture), 'mtime': stat.st_mtime,
                     'avg': metrics['average_fps'], 'low1': metrics['one_percent_low_fps'],
                     'low01': metrics['point_one_percent_low_fps'], 'p99': metrics['p99_ms'],

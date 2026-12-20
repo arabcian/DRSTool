@@ -44,6 +44,32 @@ def _slug(s: str) -> str:
     return (re.sub(r"[^A-Za-z0-9._-]+", "-", s).strip("-.") or "game")[:80]
 
 
+def backup_dir_name(game_key: str) -> str:
+    """Readable name plus a stable digest of the full key: "custom:/a b" and
+    "custom:/a-b" (or two long paths cut at the same place) no longer share a folder."""
+    return f"{_slug(game_key)[:60]}-{hashlib.sha256(game_key.encode()).hexdigest()[:12]}"
+
+
+def _backup_dirs(game_key: str, root: Path) -> List[Path]:
+    """The game's own folder and the shared pre-digest folder older versions used."""
+    return [root / backup_dir_name(game_key), root / _slug(game_key)]
+
+
+def _manifests(game_key: str, root: Path):
+    for d in _backup_dirs(game_key, root):
+        try:
+            subs = [p for p in d.iterdir() if p.is_dir() and not p.is_symlink()]
+        except OSError:
+            continue
+        for p in subs:
+            try:
+                m = json.loads((p / "manifest.json").read_text())
+            except (OSError, ValueError):
+                continue
+            if isinstance(m, dict) and isinstance(m.get("entries"), list):
+                yield p, m
+
+
 def sha256(path: Path) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -152,16 +178,20 @@ def replace_files(game_key: str, game_name: str, pairs: List[Tuple[Path, Path, s
         return ReplaceResult(None, [], skipped, status="no_changes")
 
     stamp = time.strftime("%Y%m%d-%H%M%S")
-    bdir = root / _slug(game_key) / stamp
+    bdir = root / backup_dir_name(game_key) / stamp
     n = 1
     while bdir.exists():
         n += 1
-        bdir = root / _slug(game_key) / f"{stamp}-{n}"
+        bdir = root / backup_dir_name(game_key) / f"{stamp}-{n}"
     (bdir / "files").mkdir(parents=True)
     changes = [tx.Change(target, src, f"{i:03d}-{target.name}", label, old_sha[target], src_sha[src])
                for i, (target, src, label) in enumerate(work)]
+    # The owner is recorded before the first file changes, so even an interrupted
+    # run's journal says which game it belongs to.
+    tx.atomic_write_json(bdir / "manifest.json", {"state": "prepared", "entries": [],
+                                         "game_key": game_key, "game": game_name, "created": stamp})
     try:
-        replaced = tx.apply(changes, bdir, log=log, journal_name="manifest.json")
+        replaced = tx.apply(changes, bdir, log=log, journal_name="manifest.json", existing=True)
     except tx.TransactionCommittedError as ex:
         log(f"  ⚠ DLL replacement committed, final journal metadata failed: {ex}")
         return ReplaceResult(bdir, ex.changed, skipped,
@@ -171,6 +201,12 @@ def replace_files(game_key: str, game_name: str, pairs: List[Tuple[Path, Path, s
         # recovery. Metadata updates must never be confused with this phase.
         log(f"  ✗ game DLL transaction failed (see journal for recovery): {ex}")
         skipped.extend((target, f"transaction failed: {ex}") for target, _src, _label in work)
+        try:
+            if not json.loads((bdir / "manifest.json").read_text()).get("entries"):
+                shutil.rmtree(bdir)              # failed before any file was touched
+                return ReplaceResult(None, [], skipped, status="failed", detail=str(ex))
+        except (OSError, ValueError):
+            pass
         return ReplaceResult(bdir, [], skipped, status="failed", detail=str(ex))
 
     try:
@@ -193,21 +229,18 @@ def _write_json(path: Path, data: dict):
 
 
 def list_backups(game_key: str, root: Optional[Path] = None) -> List[Tuple[Path, dict]]:
-    """[(backup dir, manifest)] newest first; entries without a usable manifest are ignored."""
-    d = (root or backup_root()) / _slug(game_key)
-    out = []
-    try:
-        subs = sorted((p for p in d.iterdir() if p.is_dir()), reverse=True)
-    except OSError:
-        return []
-    for p in subs:
-        try:
-            m = json.loads((p / "manifest.json").read_text())
-        except (OSError, ValueError):
-            continue
-        if isinstance(m, dict) and isinstance(m.get("entries"), list):
-            out.append((p, m))
-    return out
+    """[(backup dir, manifest)] of this game only (manifest game_key), newest first.
+    Entries without a usable manifest are ignored."""
+    out = [(p, m) for p, m in _manifests(game_key, root or backup_root())
+           if m.get("game_key") == game_key]
+    return sorted(out, key=lambda pm: pm[0].name, reverse=True)
+
+
+def unassigned_backups(game_key: str, root: Optional[Path] = None) -> List[Tuple[Path, dict]]:
+    """Backups in this game's folders whose manifest names no game (a run interrupted
+    before older versions recorded the owner). Listed for recovery; never pruned."""
+    out = [(p, m) for p, m in _manifests(game_key, root or backup_root()) if not m.get("game_key")]
+    return sorted(out, key=lambda pm: pm[0].name, reverse=True)
 
 
 def _relocate(target: Path, folders: Sequence[Path]) -> Optional[Path]:
@@ -252,6 +285,8 @@ def restore(backup_dir: Path, log: Callable[[str], None] = lambda _m: None,
         except (KeyError, TypeError):
             notes.append("malformed manifest entry skipped")
             continue
+        if e.get("state") in tx.NOT_WRITTEN:
+            continue                         # the update never wrote this target
         if not bfile.is_file():
             notes.append(f"{target.name}: backup file missing")
             continue

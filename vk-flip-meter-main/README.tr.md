@@ -62,7 +62,7 @@ Başlangıç ayarları oyunu yeniden başlattığınızda devreye girer.
 | `FLM_FLOOR_RATIO` | Canlı. İsteğe bağlı taban oranı, 500–1000. Denetleyici bu değer etrafında ayarlamaya devam eder. |
 | `FLM_LOG_LEVEL` | Canlı. `DEBUG`, `INFO`, `WARN` veya `ERROR`. Varsayılan `WARN`, istatistik açıkken `INFO`. |
 | `FLM_STATS` | Başlangıç. `1`, ölçülen flip aralıklarının ortalamasını, p99’unu, en yükseğini ve üretilmiş kare/takılma sayılarını beş saniyede bir yazar. |
-| `FLM_CSV` / `FLM_LOG_FILE` | Başlangıç. Flip başına CSV ve tanılama günlüğü yolları. Günlük varsayılan olarak stderr'e gider. |
+| `FLM_CSV` / `FLM_LOG_FILE` | Başlangıç. Flip başına CSV ve tanılama günlüğü yolları. Günlük varsayılan olarak stderr'e gider. Her başlatma `FLM_CSV` dosyasını baştan yazar; yoldaki `%p` süreç kimliğine dönüşür (her başlatmaya ayrı dosya). Çalışan başka bir sürecin yazdığı yol için `<yol>.2` vb. kullanılır ve günlük gerçekten yazılan dosyayı bildirir. |
 | `FLM_MFG_MULTIPLIER` | Başlangıç. `0` kare üretimini otomatik algılar. `1`–`4` çarpanı sabitler. |
 | `FLM_RT_PRIORITY` / `FLM_MEASURE_CPU` | Başlangıç. Ölçüm iş parçacığı için SCHED_FIFO önceliği ve CPU listesi (ör. `0-3,8`). Varsayılan olarak uygulamanın zamanlama ve CPU affinity ayarları devralınır. |
 

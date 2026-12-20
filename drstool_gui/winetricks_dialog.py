@@ -115,9 +115,13 @@ def choose_prefix_runner(game, parent):
     """Return (accepted, runner) for the game-card prefix menu."""
     if winetricks.steam_appid(game.prefix):
         return True, None
-    label, runner, choices = winetricks.lutris_runners(game)
+    label, runner, choices, conflict = winetricks.lutris_runners(game)
     if runner or game.launcher != "Lutris":
         return True, runner
+    if conflict:
+        QMessageBox.warning(parent, tr("Wine runner"), tr(
+            "The Lutris configuration of this game is ambiguous, so no runner was chosen "
+            "automatically:\n{value_1}").format(value_1="\n".join(map(str, conflict))))
     if not choices:
         QMessageBox.warning(parent, tr("Wine runner"), tr("No usable Wine runner was found."))
         return False, None
@@ -141,7 +145,7 @@ class WinetricksDialog(QDialog):
         self._prefix = Path(prefix)
         self._steam = bool(winetricks.steam_appid(self._prefix))
         self._lutris = not self._steam and getattr(game, "launcher", "") == "Lutris"
-        configured, runner, choices = winetricks.lutris_runners(game if self._lutris else None)
+        configured, runner, choices, conflict = winetricks.lutris_runners(game if self._lutris else None)
         self._runner = runner if self._lutris else (None if self._steam else winetricks.system_runner())
         self._configured = configured
         self._worker: Optional[_TricksWorker] = None
@@ -167,6 +171,14 @@ class WinetricksDialog(QDialog):
             shared.setWordWrap(True)
             shared.setStyleSheet(f"color:{T['warn']}")
             lay.addWidget(shared)
+
+        if conflict:
+            clash = QLabel(tr(
+                "The Lutris configuration of this game is ambiguous, so no runner was chosen "
+                "automatically:\n{value_1}").format(value_1="\n".join(map(str, conflict))))
+            clash.setWordWrap(True)
+            clash.setStyleSheet(f"color:{T['warn']}")
+            lay.addWidget(clash)
 
         self._runner_choice = QComboBox()
         self._runner_choice.setStyleSheet(_COMBO_QSS)

@@ -139,8 +139,8 @@ def inventory(*, home: Path | None = None, env: dict | None = None, game_key: st
             linked = str(m.get('game_key') or '')
             # Existing manifest versions often have a game key only in the slug.
             if game_key and linked != game_key:
-                from .dll_ops import _slug
-                if root.name != _slug(game_key):
+                from .dll_ops import _slug, backup_dir_name
+                if linked or root.name not in (_slug(game_key), backup_dir_name(game_key)):
                     continue
             state = str(m.get('state') or 'unknown')[:40]
             _add(records, 'game-dll', backup, state=state, target='DLL Manager', game_key=linked)

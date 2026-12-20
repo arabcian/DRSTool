@@ -1215,6 +1215,8 @@ class GameCardWidget(QWidget):
             for metric, v in cmp['changes'].items():
                 if v['pct'] is not None:
                     lines.append(f"{metric}: {v['pct']:+.1f}%")
+                elif v['after'] != v['before']:      # from 0: a percentage means nothing
+                    lines.append(f"{metric}: {v['before']:g} → {v['after']:g} ({v['abs']:+g})")
             if cmp['warnings']:
                 lines.extend(['', tr('Comparison is not controlled:'),
                               *('- ' + tr(w) for w in cmp['warnings'])])

@@ -459,7 +459,7 @@ class DllOpsTests(unittest.TestCase):
             for i in range(dll_ops.KEEP_BACKUPS + 3):
                 d = td / "bk" / "k" / f"2026010{i:02d}"
                 (d / "files").mkdir(parents=True)
-                (d / "manifest.json").write_text('{"entries": []}')
+                (d / "manifest.json").write_text('{"entries": [], "game_key": "k"}')
             dll_ops.prune("k", td / "bk")
             left = dll_ops.list_backups("k", td / "bk")
             self.assertEqual(len(left), dll_ops.KEEP_BACKUPS)

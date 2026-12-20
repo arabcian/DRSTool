@@ -39,7 +39,7 @@ class CoreUtilitiesTests(unittest.TestCase):
                     exe = bin_path / binary
                     exe.touch(mode=0o700)
             game = SimpleNamespace(launcher="Lutris", key="lutris:example")
-            name, runner, _ = winetricks.lutris_runners(game, home)
+            name, runner, _, _ = winetricks.lutris_runners(game, home)
             self.assertEqual(name, "selected-build")
             self.assertEqual(runner.wine, str(root / name / "bin/wine"))
             with patch.object(winetricks.shutil, "which", return_value="/usr/bin/winetricks"):
@@ -49,7 +49,7 @@ class CoreUtilitiesTests(unittest.TestCase):
             self.assertEqual(install.env["WINESERVER"], runner.wineserver)
             self.assertEqual(winecfg.argv, [runner.wine, "winecfg"])
             game_config.write_text("wine:\n  version: unavailable-build\n")
-            name, runner, choices = winetricks.lutris_runners(game, home)
+            name, runner, choices, _ = winetricks.lutris_runners(game, home)
             self.assertEqual(name, "unavailable-build")
             self.assertIsNone(runner)
             self.assertIn("selected-build", dict(choices))
