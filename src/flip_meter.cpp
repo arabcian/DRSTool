@@ -234,8 +234,7 @@ namespace FlmConst {
     constexpr int64_t  RATCHET_MARGIN_NS   = 50'000LL;
     constexpr int      MFG_DETECT_WINDOW   = 32;
     constexpr int64_t  PROBE_PERIOD_NS     = 10'000'000'000LL;
-    constexpr int      PROBE_FLIPS         = 24;
-    constexpr int      PROBE_RATIO_CAP     = 600;
+    constexpr int      PROBE_FLIPS         = 12;
     constexpr int      MIN_SC_WIDTH        = 640;
     constexpr int      MIN_SC_HEIGHT       = 480;
     constexpr int      CSV_BUFFER          = 256;
@@ -808,6 +807,7 @@ struct DeviceDispatch {
     PFN_vkQueuePresentKHR             QueuePresentKHR             = nullptr;
     PFN_vkWaitForPresentKHR           WaitForPresentKHR           = nullptr;
     PFN_vkGetPastPresentationTimingGOOGLE GetPastPresentationTiming = nullptr;
+    PFN_vkGetRefreshCycleDurationGOOGLE GetRefreshCycleDuration = nullptr;
     PFN_vkCreateSwapchainKHR          CreateSwapchainKHR          = nullptr;
     PFN_vkDestroySwapchainKHR         DestroySwapchainKHR         = nullptr;
     PFN_vkGetDeviceQueue              GetDeviceQueue              = nullptr;
@@ -826,6 +826,35 @@ static void csv_release_registered(const std::string& reg_key);
 // serializes the producer's access to each swapchain via vkQueuePresentKHR's
 // host synchronization rule. The measurement thread consumes batches and
 // never calls the GOOGLE timing API, which shares that rule.
+// Per successful submission, not a snapshot of the most recent gate.
+struct Submission {
+    uint64_t id = 0, epoch = 0, sequence = 0;
+    int64_t arrival_ns = 0, input_interval_ns = 0, wait_ns = 0, previous_wait_ns = 0;
+    bool pacing = false;
+};
+
+// The present call is the single producer, the measurement worker the single
+// consumer. Never block the rendering thread; a sequence gap breaks cadence.
+struct WaitQueue {
+    static constexpr uint32_t capacity = 256;
+    std::array<Submission, capacity> entries{};
+    std::atomic<uint32_t> read{0}, written{0};
+    bool push(const Submission& entry) {
+        auto w = written.load(std::memory_order_relaxed);
+        if (w - read.load(std::memory_order_acquire) >= capacity) return false;
+        entries[w % capacity] = entry;
+        written.store(w + 1, std::memory_order_release);
+        return true;
+    }
+    bool pop(Submission& entry) {
+        auto r = read.load(std::memory_order_relaxed);
+        if (r == written.load(std::memory_order_acquire)) return false;
+        entry = entries[r % capacity];
+        read.store(r + 1, std::memory_order_release);
+        return true;
+    }
+};
+
 struct DisplayTiming {
     static constexpr uint32_t batch_size = 16;
     static constexpr uint32_t capacity = 4;
@@ -833,6 +862,7 @@ struct DisplayTiming {
     static constexpr int64_t fallback_ns = 2'000'000'000LL;
     struct Batch {
         std::array<int64_t, batch_size> timestamps{};
+        std::array<Submission, batch_size> submissions{};
         uint32_t count = 0;
         uint64_t epoch = 0;
         uint64_t sequence = 0;
@@ -844,6 +874,12 @@ struct DisplayTiming {
 
     uint32_t next_id = 1;
     uint32_t recent_ids = 0;
+    // Producer-owned lookup; copied into batches before publishing to worker.
+    std::array<Submission, history_limit> history{};
+    int64_t next_query_ns = 0;
+    uint32_t empty_streak = 0;
+    uint64_t refresh_duration = 0;
+    int64_t next_refresh_query_ns = 0;
     int64_t no_records_since_ns = 0;
     uint32_t missed_queries = 0;
     std::atomic<bool> use_present_wait{false};
@@ -880,6 +916,22 @@ struct SwapchainState {
 
     std::jthread    measure_thread;
     std::unique_ptr<DisplayTiming> display_timing;
+    WaitQueue wait_queue;
+    Submission pending;
+    int64_t previous_arrival_ns = 0;
+    int64_t previous_wait_ns = 0;
+    int64_t gate_wait_ns = 0;
+    bool gate_enabled = false;
+    std::atomic<uint64_t> dropped{0}, immediate{0}, valid{0}, gaps{0};
+    std::atomic<bool> degraded{false};
+    std::atomic<int> mfg_confidence{0};
+    int recovery_samples = 0;
+    uint64_t recovery_drop_snapshot = 0;
+    int64_t input_win[FlmConst::SLOT_WINDOW] = {};
+    int input_idx = 0, input_count = 0;
+    int64_t input_sum = 0;
+    int64_t input_mean_ns = 0;
+    int mfg_candidate = 1, mfg_votes = 0;
 
     bool uses_display_timing() const {
         return display_timing && !display_timing->use_present_wait.load(std::memory_order_relaxed);
@@ -893,8 +945,7 @@ struct SwapchainState {
                 std::atomic<uint64_t> submitted_present_id{0}; // successful driver submission only
                 std::atomic<uint64_t> measurement_epoch{0};
                 std::atomic<bool>     measuring{false};
-                std::atomic<int64_t>  last_gate_wait_ns{0};   // MFG detection freeze
-                std::atomic<uint32_t> present_seq{0};
+                std::atomic<uint64_t> present_seq{0};
                 std::atomic<int>      frame_count{0};
                 std::atomic<int>      eff_ratio{0};           // [V3-13] observability
                 int64_t limiter_next_ns = 0;
@@ -945,7 +996,8 @@ struct SwapchainState {
     int64_t stat_sum_ns     = 0;
     int64_t stat_max_ns     = 0;
     int     stat_frames     = 0;
-    int     stat_fake       = 0;
+    int     stat_fake       = 0;  // estimated generated frames, not verified
+    int     stat_unknown    = 0;
     int     stat_hitch      = 0;
     std::unique_ptr<int64_t[]> stat_ring;
     int     stat_ring_n     = 0;
@@ -956,10 +1008,16 @@ struct SwapchainState {
     struct CsvRow {
         int64_t  flip_ns, interval_ns;
         int      is_fake, is_hitch;
-        uint32_t slot;
+        uint64_t slot;
         int      mfg;
         int64_t  slot_mean_ns;
         int      pacing;
+        uint64_t present_id;
+        int64_t arrival_ns, input_interval_ns, wait_ns, previous_wait_ns;
+        int estimated_fake, confidence;
+        const char* source;
+        const char* event;
+        uint64_t lost;
     };
     std::unique_ptr<CsvRow[]> csv_buf;
     int     csv_n = 0;
@@ -1010,14 +1068,24 @@ struct SwapchainState {
         real_median_cache = tmp[n / 2];
     }
 
+    static const std::string& csv_session_id() {
+        // Stable across recreations, different across process launches even on PID reuse.
+        static const auto* id = new std::string(std::to_string(getpid()) + "-" +
+            std::to_string(std::chrono::system_clock::now().time_since_epoch().count()) + "-" +
+            std::to_string(now_ns()));
+        return *id;
+    }
     void csv_flush() {
         if (!csv_fp) return;
         for (int i = 0; i < csv_n; i++) {
-            fprintf(csv_fp, "%lld,%lld,%d,%d,%u,%d,%lld,%d\n",
-                    (long long)csv_buf[i].flip_ns, (long long)csv_buf[i].interval_ns,
-                    csv_buf[i].is_fake, csv_buf[i].is_hitch, csv_buf[i].slot,
-                    csv_buf[i].mfg, (long long)csv_buf[i].slot_mean_ns,
-                    csv_buf[i].pacing);
+            const auto& r = csv_buf[i];
+            fprintf(csv_fp, "%lld,%lld,%d,%d,%llu,%d,%lld,%d,%llu,%lld,%lld,%d,%lld,%lld,%d,%d,%s,%s,%llu,%s\n",
+                    (long long)r.flip_ns, (long long)r.interval_ns, r.is_fake, r.is_hitch,
+                    (unsigned long long)r.slot, r.mfg, (long long)r.slot_mean_ns, r.pacing,
+                    (unsigned long long)r.present_id, (long long)r.arrival_ns,
+                    (long long)r.input_interval_ns, r.wait_ns > 0, (long long)r.wait_ns,
+                    (long long)r.previous_wait_ns, r.estimated_fake, r.confidence, r.source, r.event,
+                    (unsigned long long)r.lost, csv_session_id().c_str());
         }
         csv_n = 0;
     }
@@ -1031,11 +1099,15 @@ struct SwapchainState {
         fflush(csv_fp);
         csv_last_sync_ns = t;
     }
-    void csv_push(int64_t flip, int64_t interval, bool fake, bool hitch, uint32_t slot,
-                  int mfg, int64_t slot_mean, bool pacing) {
+    void csv_push(int64_t flip, int64_t interval, bool hitch, const Submission& sub,
+                  int mfg, int estimated, int confidence, const char* source,
+                  const char* event = "frame", uint64_t lost = 0) {
         if (!csv_fp) return;
-        csv_buf[csv_n++] = {flip, interval, fake ? 1 : 0, hitch ? 1 : 0, slot,
-                            mfg, slot_mean, pacing ? 1 : 0};
+        // Vulkan supplies no origin marker for individual generated frames.
+        csv_buf[csv_n++] = {flip, interval, -1, hitch ? 1 : 0, sub.sequence,
+                            mfg, slot_mean_ns, sub.pacing ? 1 : 0, sub.id,
+                            sub.arrival_ns, sub.input_interval_ns, sub.wait_ns, sub.previous_wait_ns,
+                            estimated, confidence, source, event, lost};
         if (csv_n >= FlmConst::CSV_BUFFER) csv_flush();
     }
     void csv_close() {
@@ -1192,7 +1264,7 @@ static FILE* csv_open_registered(const std::string& requested, std::string& reg_
     setvbuf(f, nullptr, _IOFBF, FlmConst::CSV_STDIO_BUF);   // [FIX-30]
     CsvPathInfo& info = csv_registry()[path];
     if (!append)
-        fprintf(f, "flip_ns,interval_ns,is_fake,is_hitch,slot,mfg,slot_mean_ns,pacing\n");
+        fprintf(f, "flip_ns,interval_ns,is_fake,is_hitch,slot,mfg,slot_mean_ns,pacing,present_id,arrival_ns,input_interval_ns,held,wait_ns,previous_wait_ns,estimated_fake,mfg_confidence,source,event,lost,session_id\n");
     info.active++;
     info.seen = true;
     reg_key_out = path;
@@ -1335,9 +1407,16 @@ static void fifo_classify(SwapchainState* st, int64_t interval_ns) {
 }
 
 static void mfg_publish_estimate(SwapchainState* st, int m, const char* tag) {
-    double p = (double)st->mfg_small_cnt / (double)st->mfg_total_cnt;
-    int mhat = (p < 0.99) ? (int)std::lround(1.0 / (1.0 - p)) : 4;
-    mhat = std::clamp(mhat, 1, 4);
+    const double p = (double)st->mfg_small_cnt / st->mfg_total_cnt;
+    int mhat = std::clamp(p < 0.99 ? (int)std::lround(1.0 / (1.0 - p)) : 4, 1, 4);
+    const bool strong = mhat > 1 && p < 0.90 &&
+        std::abs(p - (1.0 - 1.0 / mhat)) <= 0.10;
+    if (!strong) mhat = 1;
+    if (mhat != st->mfg_candidate) { st->mfg_candidate = mhat; st->mfg_votes = 0; }
+    st->mfg_votes = std::min(st->mfg_votes + 1, 2);
+    // Two windows to promote a burst pattern; one to drop an unsupported estimate.
+    if (mhat > 1 && st->mfg_votes < 2) mhat = 1;
+    st->mfg_confidence.store(mhat > 1 ? 70 : 0, std::memory_order_relaxed);
     if (mhat != m) {
         FLM_LOG(LogLevel::INFO, "MFG multiplier%s: %d -> %d", tag, m, mhat);
         st->eff_mfg.store(mhat, std::memory_order_relaxed);
@@ -1360,7 +1439,7 @@ static void probe_schedule(SwapchainState* st, int64_t tnow) {
     if (tnow - st->probe_last_ns >= FlmConst::PROBE_PERIOD_NS) {
         st->probe_left = FlmConst::PROBE_FLIPS;
         st->probe_active.store(true, std::memory_order_relaxed);
-        FLM_LOG(LogLevel::DEBUG, "MFG probe: half-floor for %d flips", FlmConst::PROBE_FLIPS);
+        FLM_LOG(LogLevel::DEBUG, "MFG probe: gently relaxed floor for %d flips", FlmConst::PROBE_FLIPS);
     }
 }
 static void probe_end(SwapchainState* st, int64_t tnow) {
@@ -1381,8 +1460,48 @@ static void csv_open_lazy(SwapchainState* st) {
 }
 
 // One real flip interval. All of this used to be inline in the thread loop.
+static void measurement_gap(SwapchainState* st, int64_t tnow, int64_t duration,
+                            int64_t flip, const Submission& sub, const char* source,
+                            const char* reason, uint64_t lost = 0) {
+    st->gaps.fetch_add(1, std::memory_order_relaxed);
+    if (!st->degraded.exchange(true, std::memory_order_relaxed))
+        FLM_LOG(LogLevel::WARN, "Measurement discontinuity (%s/%s); floor suspended until reliable samples return", source, reason);
+    st->recovery_samples = 0;
+    st->recovery_drop_snapshot = st->dropped.load(std::memory_order_relaxed);
+    st->last_flip_ns.store(0, std::memory_order_relaxed);
+    st->detect_ready.store(false, std::memory_order_relaxed);
+    st->reanchor_req.store(true, std::memory_order_release);
+    st->mfg_confidence.store(0, std::memory_order_relaxed);
+    csv_open_lazy(st);
+    st->csv_push(flip, duration, false, sub, st->eff_mfg.load(), -1, 0, source, reason, lost);
+    st->csv_sync(tnow);
+}
+
+static int percentile99_index(int n) { return (99 * n - 1) / 100; }
+
 static void process_interval(SwapchainState* st, int64_t tnow, int64_t interval_ns,
-                             int64_t flip_ns) {
+                             int64_t flip_ns, const Submission& sub = {},
+                             const char* source = "unknown") {
+    if (interval_ns <= 0) return;
+    if (interval_ns > FlmConst::MEAS_FRESH_NS) {
+        measurement_gap(st, tnow, interval_ns, flip_ns, sub, source, "long_gap");
+        return;
+    }
+    st->valid.fetch_add(1, std::memory_order_relaxed);
+    const auto dropped = st->dropped.load(std::memory_order_relaxed);
+    if (dropped != st->recovery_drop_snapshot) {
+        st->recovery_drop_snapshot = dropped;
+        st->recovery_samples = 0;
+        st->degraded.store(true, std::memory_order_relaxed);
+        st->reanchor_req.store(true, std::memory_order_release);
+        st->detect_ready.store(false, std::memory_order_relaxed);
+    }
+    if (st->degraded.load(std::memory_order_relaxed) && ++st->recovery_samples >= FlmConst::MFG_DETECT_WINDOW) {
+        st->degraded.store(false, std::memory_order_relaxed);
+        if (st->dropped.load(std::memory_order_relaxed) != dropped)
+            st->degraded.store(true, std::memory_order_relaxed);
+        else FLM_LOG(LogLevel::INFO, "Measurement recovered (%s)", source);
+    }
     // [V31-1] The gate saw a sustained hold and is letting frames through
     // unpaced: drop everything the floor shaped and rebuild T and the slot
     // mean from the natural cadence (warm=false → no clamp against old T).
@@ -1394,6 +1513,10 @@ static void process_interval(SwapchainState* st, int64_t tnow, int64_t interval_
         st->slot_sum = 0;
         std::fill(st->slot_win, st->slot_win + FlmConst::SLOT_WINDOW, 0);
         st->mfg_small_cnt = st->mfg_total_cnt = 0;
+        st->input_idx = st->input_count = 0;
+        st->input_sum = st->input_mean_ns = 0;
+        std::fill(std::begin(st->input_win), std::end(st->input_win), 0);
+        st->mfg_votes = 0;
     }
     const int     m      = st->eff_mfg.load(std::memory_order_relaxed);
     const int64_t T_prev = st->real_median_cache;
@@ -1439,7 +1562,7 @@ static void process_interval(SwapchainState* st, int64_t tnow, int64_t interval_
             fifo_classify(st, interval_ns);
     }
 
-    // Slot mean over ALL intervals (= T/m): the MFG detector's reference.
+    // Slot mean over display intervals (= T/m), separate from input cadence.
     {
         int64_t safe_iv = std::clamp<int64_t>(interval_ns, 100'000LL,
                                               std::max<int64_t>(st->slot_mean_ns * 4, 100'000LL));
@@ -1450,46 +1573,43 @@ static void process_interval(SwapchainState* st, int64_t tnow, int64_t interval_
         st->slot_mean_ns = st->slot_sum / st->slot_count;
     }
 
-    // ── Multiplier ──────────────────────────────────────────────────────────
-    // Generated frames flip much sooner than the slot mean (< 0.7*T/m), real
-    // frames much later; p = share of short ones → m = 1/(1-p). Detection is
-    // frozen while the gate is holding frames (paced intervals are uniform),
-    // so a periodic probe re-opens a half-floor window to re-measure.
-    const bool small = interval_ns * 10 < st->slot_mean_ns * 7;
-    if (g_config.mfg_mult_env > 0) {
-        if (m != g_config.mfg_mult_env)
-            st->eff_mfg.store(g_config.mfg_mult_env, std::memory_order_relaxed);
-        st->detect_ready.store(true, std::memory_order_relaxed);
-        // Forced m: detection off, but the re-anchor window stays (it is the
-        // only time the cadence is measured from intervals the floor did not
-        // shape — the v2.8 ratchet fix depends on it).
-        if (st->probe_left > 0) { if (--st->probe_left == 0) probe_end(st, tnow); }
-        else probe_schedule(st, tnow);
-    } else if (st->probe_left > 0) {
-        if (small) st->mfg_small_cnt++;
-        st->mfg_total_cnt++;
-        if (--st->probe_left == 0) {
-            if (st->mfg_total_cnt >= 16) mfg_publish_estimate(st, m, " (probe)");
-            st->mfg_small_cnt = st->mfg_total_cnt = 0;
-            probe_end(st, tnow);
-        }
-    } else {
-        const bool gate_hot =
-            (tnow - st->last_gate_wait_ns.load(std::memory_order_relaxed)) < 1'000'000'000LL;
-        // [V3-14] Frozen at m=1 too: a floor holding frames at "m=1" settles
-        // into a stable ~0.4T/0.6T split that hides 2x MFG from the detector
-        // for good (simulated). The probe re-measures m from half-floor flips.
-        if (gate_hot) {
-            st->mfg_small_cnt = st->mfg_total_cnt = 0;
-            probe_schedule(st, tnow);
-        } else if (st->slot_count >= FlmConst::SLOT_WINDOW) {
-            // [V3-17] Only against a full slot window: the first samples are
-            // measured against a mean still settling (3x was detected as 4x).
-            if (small) st->mfg_small_cnt++;
+    // Detect strong burst patterns from pre-gate arrivals, not shaped flip intervals.
+    // Even these timings are only circumstantial (a game can alternate render costs).
+    // A profile multiplier is used for control, never treated as an origin marker.
+    const int64_t arrival_interval = sub.sequence ? sub.input_interval_ns : interval_ns;
+    // For serial presenters the previous artificial hold is part of the
+    // next call's entry interval. Discount it only once burst evidence exists;
+    // this is still an approximation, not an independent GPU timestamp.
+    const int64_t raw = arrival_interval > 0 && m > 1 && sub.previous_wait_ns > 0
+        ? std::max<int64_t>(100'000, arrival_interval - sub.previous_wait_ns) : arrival_interval;
+    bool small = false;
+    if (raw > 0 && raw <= FlmConst::MEAS_FRESH_NS) {
+        st->input_sum += raw - st->input_win[st->input_idx];
+        st->input_win[st->input_idx] = raw;
+        st->input_idx = (st->input_idx + 1) % FlmConst::SLOT_WINDOW;
+        if (st->input_count < FlmConst::SLOT_WINDOW) ++st->input_count;
+        st->input_mean_ns = st->input_sum / st->input_count;
+        small = raw * 100 < st->input_mean_ns * 45;
+        if (st->input_count == FlmConst::SLOT_WINDOW && g_config.mfg_mult_env == 0) {
+            st->mfg_small_cnt += small;
             if (++st->mfg_total_cnt >= FlmConst::MFG_DETECT_WINDOW)
-                mfg_publish_estimate(st, m, "");
+                mfg_publish_estimate(st, m, " (arrival estimate)");
         }
     }
+    if (g_config.mfg_mult_env > 0) {
+        if (m != g_config.mfg_mult_env) {
+            st->eff_mfg.store(g_config.mfg_mult_env, std::memory_order_relaxed);
+            st->real_count = st->real_idx = st->cyc_since_hitch = 0;
+            st->real_median_cache = st->slot_mean_ns * g_config.mfg_mult_env;
+        }
+        st->mfg_confidence.store(100, std::memory_order_relaxed); // profile, not verification
+        st->detect_ready.store(true, std::memory_order_relaxed);
+    }
+    // Only probe when a raw estimate is unavailable. Keep the transition short
+    // and gently relax the floor; normal input evidence needs no periodic disruption.
+    if (st->probe_left > 0) {
+        if (--st->probe_left == 0) probe_end(st, tnow);
+    } else if (raw <= 0 && m > 1) probe_schedule(st, tnow);
 
     // ── Publish slot = T/m for the floor gate ───────────────────────────────
     {
@@ -1502,19 +1622,28 @@ static void process_interval(SwapchainState* st, int64_t tnow, int64_t interval_
     // Telemetry is optional. All three summary metrics cover flip intervals,
     // including generated frames, and fake/hitch counts annotate that sample set.
     if (!g_config.telemetry_enabled()) return;
-    const bool is_fake = m > 1 && warm && !is_hitch &&
-        interval_ns < (T_prev * (m + 1)) / (2LL * m);
+    const int confidence = st->mfg_confidence.load(std::memory_order_relaxed);
+    const int multiplier = st->eff_mfg.load(std::memory_order_relaxed);
+    bool estimate_supported = confidence == 70;
+    if (confidence == 100 && multiplier > 1 && st->input_count == FlmConst::SLOT_WINDOW) {
+        int short_count = 0;
+        for (auto iv : st->input_win) short_count += iv * 100 < st->input_mean_ns * 45;
+        const int expected = FlmConst::SLOT_WINDOW * (multiplier - 1) / multiplier;
+        estimate_supported = std::abs(short_count - expected) <= 1;
+    }
+    const int estimated_fake = raw > 0 && st->input_count == FlmConst::SLOT_WINDOW &&
+        estimate_supported && multiplier > 1 && !is_hitch ? (small ? 1 : 0) : -1;
     if (st->csv_fp) {
-        st->csv_push(flip_ns, interval_ns, is_fake, is_hitch,
-                     st->present_seq.load(std::memory_order_relaxed), m, st->slot_mean_ns,
-                     st->eff_ratio.load(std::memory_order_relaxed) > 0);
+        st->csv_push(flip_ns, interval_ns, is_hitch, sub, st->eff_mfg.load(),
+                     estimated_fake, sub.previous_wait_ns > 0 && confidence == 70 ? 40 : confidence, source);
         st->csv_sync(tnow);
     }
     if (!g_config.stats) return;
     st->stat_sum_ns += interval_ns;
     st->stat_max_ns = std::max(st->stat_max_ns, interval_ns);
     st->stat_frames++;
-    st->stat_fake += is_fake;
+    st->stat_fake += estimated_fake == 1;
+    st->stat_unknown += estimated_fake < 0;
     st->stat_hitch += is_hitch;
     if (st->stat_ring_n < FlmConst::STAT_RING)
         st->stat_ring[st->stat_ring_n++] = interval_ns;
@@ -1526,19 +1655,21 @@ static void process_interval(SwapchainState* st, int64_t tnow, int64_t interval_
         if (st->stat_ring && st->stat_ring_n > 0) {
             int64_t* ring = st->stat_ring.get();
             const int n = st->stat_ring_n;
-            const int k = (n * 99) / 100;
+            const int k = percentile99_index(n);
             std::nth_element(ring, ring + k, ring + n);
             p99_ms = (double)ring[k] / 1e6;
         }
         FLM_LOG(LogLevel::INFO,
-            "STATS 5s: n=%d avg=%.2fms p99=%.2fms max=%.2fms fake=%d hitch=%d "
-            "mfg=%d ratio=%d slot=%.2fms%s",
-            st->stat_frames, avg_ms, p99_ms, max_ms, st->stat_fake, st->stat_hitch,
-            st->eff_mfg.load(), st->eff_ratio.load(),
+            "STATS 5s: n=%d avg=%.2fms p99=%.2fms max=%.2fms estimated_fake=%d unestimated=%d hitch=%d "
+            "mfg=%d confidence=%d ratio=%d slot=%.2fms%s source=%s valid=%llu dropped=%llu immediate=%llu gaps=%llu",
+            st->stat_frames, avg_ms, p99_ms, max_ms, st->stat_fake, st->stat_unknown, st->stat_hitch,
+            st->eff_mfg.load(), st->mfg_confidence.load(), st->eff_ratio.load(),
             (double)st->slot_interval_ns.load() / 1e6,
-            !st->is_fifo() ? "" : (st->fifo_vrr.load() ? " fifo=vrr" : " fifo=fixed"));
+            !st->is_fifo() ? "" : (st->fifo_vrr.load() ? " fifo=vrr" : " fifo=fixed"), source,
+            (unsigned long long)st->valid.load(), (unsigned long long)st->dropped.load(),
+            (unsigned long long)st->immediate.load(), (unsigned long long)st->gaps.load());
         st->stat_sum_ns = st->stat_max_ns = 0;
-        st->stat_frames = st->stat_fake = st->stat_hitch = 0;
+        st->stat_frames = st->stat_fake = st->stat_unknown = st->stat_hitch = 0;
         st->stat_ring_n = 0;
         st->stat_last_ns = tnow;
     }
@@ -1548,6 +1679,7 @@ static void reset_measurement_history(SwapchainState* st) {
     st->fifo_n = st->fifo_vrr_votes = 0;
     st->fifo_vrr.store(false, std::memory_order_relaxed);
     st->detect_ready.store(false, std::memory_order_relaxed);
+    st->mfg_confidence.store(0, std::memory_order_relaxed);
     st->hitch_left.store(0, std::memory_order_relaxed);
     st->probe_left = 0;
     probe_end(st, 0);
@@ -1555,133 +1687,139 @@ static void reset_measurement_history(SwapchainState* st) {
 
 static void measure_display_timing(std::stop_token stop, SwapchainState* st) {
     DisplayTiming& timing = *st->display_timing;
-    uint64_t epoch = 0;
-    uint64_t sequence = 0;
+    uint64_t epoch = 0, sequence = 0;
     int64_t last_timestamp = 0;
-    int64_t last_observed = 0;
     for (;;) {
         const uint32_t seq = st->submit_seq.load(std::memory_order_acquire);
-        if (stop.stop_requested() || timing.use_present_wait.load(std::memory_order_acquire)) break;
+        if (timing.use_present_wait.load(std::memory_order_acquire)) break;
         DisplayTiming::Batch batch;
         if (!timing.pop(batch)) {
+            if (stop.stop_requested()) break; // queued timestamps need no further driver calls
             st->submit_seq.wait(seq, std::memory_order_acquire);
             continue;
         }
         if (batch.epoch != st->measurement_epoch.load(std::memory_order_acquire)) continue;
         const int64_t observed = now_ns();
-        if (batch.epoch != epoch ||
-            (last_observed != 0 && observed - last_observed > FlmConst::MEAS_FRESH_NS)) {
+        if (batch.epoch != epoch) {
             epoch = batch.epoch;
             last_timestamp = 0;
-            st->reanchor_req.store(true, std::memory_order_relaxed);
+            st->reanchor_req.store(true, std::memory_order_release);
             reset_measurement_history(st);
+        } else if (batch.sequence != sequence + 1) {
+            measurement_gap(st, observed, 0, 0, {}, "display_timing", "batch_loss", batch.sequence - sequence - 1);
+            last_timestamp = 0;
         }
-        last_observed = observed;
-        if (batch.sequence != sequence + 1) last_timestamp = 0;
         sequence = batch.sequence;
-
-        std::sort(batch.timestamps.begin(), batch.timestamps.begin() + batch.count);
+        // Sort indices, preserving the identity and gate decision of each timestamp.
+        std::array<uint32_t, DisplayTiming::batch_size> order{};
+        for (uint32_t i = 0; i < batch.count; ++i) order[i] = i;
+        std::sort(order.begin(), order.begin() + batch.count, [&batch](auto a, auto b) {
+            return batch.timestamps[a] < batch.timestamps[b];
+        });
         csv_open_lazy(st);
         for (uint32_t i = 0; i < batch.count; ++i) {
-            const int64_t timestamp = batch.timestamps[i];
-            if (timestamp <= last_timestamp) continue;
-            if (last_timestamp != 0 && timestamp - last_timestamp <= FlmConst::MEAS_FRESH_NS)
-                process_interval(st, observed, timestamp - last_timestamp, timestamp);
+            if (epoch != st->measurement_epoch.load(std::memory_order_acquire)) break;
+            const auto index = order[i];
+            const int64_t timestamp = batch.timestamps[index];
+            const auto& sub = batch.submissions[index];
+            if (timestamp <= last_timestamp) {
+                if (timestamp < last_timestamp) {
+                    st->dropped.fetch_add(1, std::memory_order_relaxed);
+                    measurement_gap(st, observed, 0, timestamp, sub, "display_timing", "late_record", 1);
+                    last_timestamp = 0;
+                }
+                continue;
+            }
+            if (last_timestamp != 0)
+                process_interval(st, observed, timestamp - last_timestamp, timestamp, sub, "display_timing");
             last_timestamp = timestamp;
             st->last_flip_ns.store(observed, std::memory_order_relaxed);
         }
     }
 }
 
-static void measure_present_wait(std::stop_token stoken, SwapchainState* st) {
-    uint64_t wait_id = 1;
-    uint64_t last_completed_id = 0;
-    uint64_t epoch = 0;
-    int64_t  last_display_ns = 0;
-    bool     last_valid      = false;
-    int      immediate_run   = 0;
-
+static void measure_present_wait(std::stop_token stop, SwapchainState* st) {
+    Submission pending{};
+    uint64_t epoch = 0, last_sequence = 0;
+    int64_t last_display_ns = 0;
+    bool last_valid = false;
     for (;;) {
-        // [V31-5] seq BEFORE the stop check and the id load: a present or a
-        // stop that lands after this point changes seq, so the futex wait
-        // below returns at once instead of missing the wake-up.
         const uint32_t seq = st->submit_seq.load(std::memory_order_acquire);
-        if (stoken.stop_requested()) break;
+        if (stop.stop_requested()) break;
 #ifdef FLM_PGO_INSTRUMENTED
         flm_gcov_periodic_dump();
 #endif
-        const uint64_t current_epoch = st->measurement_epoch.load(std::memory_order_acquire);
-        const uint64_t latest = st->submitted_present_id.load(std::memory_order_acquire);
+        const auto current_epoch = st->measurement_epoch.load(std::memory_order_acquire);
         if (current_epoch != epoch) {
             epoch = current_epoch;
+            if (pending.epoch != epoch) pending = {};
+            last_sequence = 0;
             last_valid = false;
-            immediate_run = 0;
             reset_measurement_history(st);
         }
-        if (!st->measuring.load(std::memory_order_acquire) || wait_id > latest || latest == 0) {
+        if (!pending.id && !st->wait_queue.pop(pending)) {
             st->submit_seq.wait(seq, std::memory_order_acquire);
             continue;
         }
-        // IDs can be sparse. Only break cadence when an earlier successful
-        // submission, rather than just an unused ID, was skipped.
-        if (wait_id != latest) {
-            const uint64_t previous = st->previous_present_id.load(std::memory_order_relaxed);
-            if (last_completed_id != previous) last_valid = false;
-            wait_id = latest;
+        if (pending.epoch != epoch && pending.epoch == st->measurement_epoch.load(std::memory_order_acquire)) {
+            epoch = pending.epoch;
+            last_sequence = 0;
+            last_valid = false;
+            reset_measurement_history(st);
         }
-
+        if (pending.epoch != epoch || !st->measuring.load(std::memory_order_acquire)) {
+            pending = {};
+            last_valid = false;
+            continue;
+        }
         const int64_t t0 = now_ns();
-        VkResult r = st->disp->WaitForPresentKHR(st->device, st->swapchain,
-                                                 wait_id, FlmConst::WAIT_TIMEOUT_NS);
+        const VkResult r = st->disp->WaitForPresentKHR(st->device, st->swapchain,
+                                                       pending.id, FlmConst::WAIT_TIMEOUT_NS);
         if (r == VK_TIMEOUT) {
-            // Submitted but not shown within 50 ms (minimised, compositor
-            // stall): back off, don't spin.
+            // Retry the same successful ID. The exact intervening display time is unknown.
+            if (last_valid) measurement_gap(st, now_ns(), 0, 0, pending, "present_wait", "timeout");
             last_valid = false;
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
             continue;
         }
         if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_ERROR_SURFACE_LOST_KHR) {
-            // [V31-5] Dead swapchain: sleep until the next present (or the
-            // destroy's stop request) instead of a fixed 50 ms the join had
-            // to sit through. One driver call per present at most.
+            measurement_gap(st, now_ns(), 0, 0, pending, "present_wait", "surface_lost", 1);
+            pending = {};
             last_valid = false;
             st->submit_seq.wait(seq, std::memory_order_acquire);
             continue;
         }
-        // [V31-4] VK_SUBOPTIMAL_KHR is a success code: the present completed.
         if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) {
-            FLM_LOG(LogLevel::DEBUG, "WaitForPresentKHR fatal: %d", (int)r);
+            measurement_gap(st, now_ns(), 0, 0, pending, "present_wait", "driver_error", 1);
             break;
         }
-
+        const Submission sub = pending;
+        pending = {};
         if (st->measurement_epoch.load(std::memory_order_acquire) != epoch) {
             last_valid = false;
-            ++wait_id;
             continue;
         }
-        last_completed_id = wait_id;
         const int64_t tnow = now_ns();
-        // [V3-3] Non-blocking return = this id flipped before we waited, its
-        // real flip time is unknown. One of them: MAILBOX replaced the image
-        // (it completes together with the displayed one — the previous
-        // timestamp already IS that flip). Two in a row: we are behind.
+        if (last_sequence && sub.sequence != last_sequence + 1) {
+            measurement_gap(st, tnow, 0, 0, sub, "present_wait", "submission_loss",
+                            sub.sequence - last_sequence - 1);
+            last_valid = false;
+        }
+        last_sequence = sub.sequence;
         if (tnow - t0 < FlmConst::IMMEDIATE_NS) {
-            if (++immediate_run >= 2) last_valid = false;
-            wait_id++;
+            // No timestamp can be inferred: this ID might have been replaced or
+            // already displayed. Never bridge over even one such completion.
+            st->immediate.fetch_add(1, std::memory_order_relaxed);
+            measurement_gap(st, tnow, 0, 0, sub, "present_wait", "immediate", 1);
+            last_valid = false;
             continue;
         }
-        immediate_run = 0;
-
-        st->last_flip_ns.store(tnow, std::memory_order_relaxed);
-        csv_open_lazy(st);   // [V3-12] after the old swapchain is gone
-
-        if (last_valid) process_interval(st, tnow, tnow - last_display_ns, tnow);
-
+        csv_open_lazy(st);
+        if (last_valid) process_interval(st, tnow, tnow - last_display_ns, tnow, sub, "present_wait");
         last_display_ns = tnow;
-        last_valid      = true;
-        wait_id++;
+        last_valid = true;
+        st->last_flip_ns.store(tnow, std::memory_order_relaxed);
     }
-
 }
 
 // The state outlives the worker. Teardown joins before releasing the swapchain.
@@ -1693,6 +1831,22 @@ static void measurement_thread_fn(std::stop_token stop, SwapchainState* st) {
     if (st->display_timing) measure_display_timing(stop, st);
     if (!stop.stop_requested() && st->disp->has_present_wait) measure_present_wait(stop, st);
 
+    const auto lost = st->dropped.load(std::memory_order_relaxed);
+    if (lost || st->immediate.load() || st->gaps.load() || g_config.telemetry_enabled()) {
+        FLM_LOG(lost || st->immediate.load() ? LogLevel::WARN : LogLevel::INFO,
+                "Measurement ended: submitted=%llu valid=%llu dropped=%llu immediate=%llu gaps=%llu",
+                (unsigned long long)st->present_seq.load(), (unsigned long long)st->valid.load(), (unsigned long long)lost,
+                (unsigned long long)st->immediate.load(), (unsigned long long)st->gaps.load());
+    }
+    if (st->present_seq.load() || lost) {
+        csv_open_lazy(st);
+        const char* source = st->uses_display_timing() ? "display_timing" : "present_wait";
+        if (lost) // includes losses at the end with no successor to expose the gap
+            st->csv_push(0, 0, false, {}, st->eff_mfg.load(), -1, 0, source, "loss_total", lost);
+        Submission summary{};
+        summary.sequence = st->present_seq.load();
+        st->csv_push(0, 0, false, summary, st->eff_mfg.load(), -1, 0, source, "summary");
+    }
     st->csv_close();   // [V3-12] flush + close + registry release on the owner thread
     FLM_LOG(LogLevel::DEBUG, "Measurement thread stopped");
 }
@@ -1913,6 +2067,8 @@ VK_LAYER_EXPORT VkResult VKAPI_CALL FLM_vkCreateDevice(
     if (created_with_display_timing) {
         d.GetPastPresentationTiming = (PFN_vkGetPastPresentationTimingGOOGLE)
             gdpa(*pDevice, "vkGetPastPresentationTimingGOOGLE");
+        d.GetRefreshCycleDuration = (PFN_vkGetRefreshCycleDurationGOOGLE)
+            gdpa(*pDevice, "vkGetRefreshCycleDurationGOOGLE");
     }
     d.CreateSwapchainKHR  = (PFN_vkCreateSwapchainKHR)gdpa(*pDevice, "vkCreateSwapchainKHR");
     d.DestroySwapchainKHR = (PFN_vkDestroySwapchainKHR)gdpa(*pDevice, "vkDestroySwapchainKHR");
@@ -2084,7 +2240,11 @@ static void gate_limiter(SwapchainState* st, int fps, int64_t t) {
 
     const int64_t left     = st->limiter_next_ns - t;
     const int64_t max_wait = std::max<int64_t>(FlmConst::MAX_PACE_WAIT_NS, iv + iv / 2);
-    if (left > 0 && left < max_wait) precise_wait_absolute(st->limiter_next_ns);
+    if (left > 0 && left < max_wait) {
+        const auto begin = now_ns();
+        precise_wait_absolute(st->limiter_next_ns);
+        st->gate_wait_ns = std::max<int64_t>(0, now_ns() - begin);
+    }
 }
 
 // FLOOR PACER: a present may not leave sooner than `floor` after the previous
@@ -2093,7 +2253,8 @@ static void gate_floor(SwapchainState* st, const PacingConfig& config, int64_t t
     const bool latency = config.mode == PaceMode::LATENCY;
     auto reset = [st] { st->last_present_ns = 0; st->held_run = 0; st->hold_streak = 0; };
 
-    if (st->hitch_left.load(std::memory_order_relaxed) > 0) { reset(); return; }
+    if (st->degraded.load(std::memory_order_relaxed) ||
+        st->hitch_left.load(std::memory_order_relaxed) > 0) { reset(); return; }
     // No fresh measurement (id=0 presents, alt-tab, OUT_OF_DATE loop): the
     // slot is stale and would brake the game to an old cadence.
     const int64_t lf = st->last_flip_ns.load(std::memory_order_relaxed);
@@ -2105,9 +2266,13 @@ static void gate_floor(SwapchainState* st, const PacingConfig& config, int64_t t
     const int64_t slot = st->slot_interval_ns.load(std::memory_order_relaxed);
     if (slot <= 0) return;
     const int  m       = st->eff_mfg.load(std::memory_order_relaxed);
+    // Unknown generation status must not cause an aggressive floor. Explicit
+    // user overrides and PRESENT mode retain their intentional pacing behavior.
+    const bool uncertain = st->mfg_confidence.load(std::memory_order_relaxed) == 0 &&
+        config.floor_ratio == 0 && config.mode != PaceMode::PRESENT;
     // [V31-1] Re-anchor window: the measurement thread is rebuilding T from
     // these presents. m=1: unpaced (any floor would be measured back as T).
-    // m>1: the probe's half floor — generated frames stay spaced, real frames
+    // m>1: a gently relaxed floor — generated frames stay spaced, real frames
     // are no longer braked, and the cycle sum yields the new T regardless.
     const bool reanchoring = st->pass_left > 0;
     if (reanchoring) {
@@ -2138,10 +2303,11 @@ static void gate_floor(SwapchainState* st, const PacingConfig& config, int64_t t
 
     int ratio = fixed + (probing ? 0 : st->ratio_auto);
     ratio = std::clamp(ratio, 500, ceil);
-    if (probing) {   // keep generated frames classifiable (< 0.7 slot)
-        ratio = std::min(ratio / 2, FlmConst::PROBE_RATIO_CAP);
+    if (probing) {   // short, gentle relaxation rather than a half-floor burst
+        ratio = std::max(450, ratio - 100);
         st->held_run = 0;
     }
+    if (uncertain) ratio = std::min(ratio, 330); // runt-only, never a soft limiter
     int64_t floor = std::max<int64_t>((slot * ratio) / 1000, FlmConst::MIN_FLOOR_NS);
 
     // RATCHET GUARD (hard invariant): floor + overshoot must stay below the
@@ -2156,6 +2322,7 @@ static void gate_floor(SwapchainState* st, const PacingConfig& config, int64_t t
             if (!probing && st->ratio_auto > 0) st->ratio_auto -= 1;
         }
     }
+    st->gate_enabled = true;
     if (g_config.telemetry_enabled())
         st->eff_ratio.store((int)((floor * 1000) / slot), std::memory_order_relaxed);
 
@@ -2196,7 +2363,7 @@ static void gate_floor(SwapchainState* st, const PacingConfig& config, int64_t t
     // m-th consecutive hold is the real frame being braked → loosen fast.
     // A pass with plenty of headroom means intervals are still uneven →
     // tighten slowly; a pass that barely clears the floor → loosen.
-    if (!probing) {
+    if (!probing && !uncertain) {
         if (hold) {
             if (++st->held_run >= m) {
                 st->ratio_auto -= 4 * std::max(1, m - 1);
@@ -2221,19 +2388,23 @@ static void gate_floor(SwapchainState* st, const PacingConfig& config, int64_t t
         const int64_t target = std::min(st->last_present_ns + floor,
                                         t + FlmConst::MAX_PACE_WAIT_NS);
         if (target > t) {
-            st->last_gate_wait_ns.store(t, std::memory_order_relaxed);
+            const auto begin = now_ns();
             precise_wait_absolute(target);
             t = now_ns();
+            st->gate_wait_ns = std::max<int64_t>(0, t - begin);
         }
     }
     st->last_present_ns = t;
 }
 
 static void apply_gate(SwapchainState* st, const PacingConfig& config, bool has_wait) {
+    st->gate_wait_ns = 0;
+    st->gate_enabled = false;
     if (g_config.telemetry_enabled())
         st->eff_ratio.store(0, std::memory_order_relaxed);
     if (config.mode != PaceMode::OFF && config.fps > 0) {
         st->last_present_ns = 0;
+        st->gate_enabled = true;
         gate_limiter(st, config.fps, now_ns());
         return;
     }
@@ -2286,19 +2457,40 @@ static bool find_queue(VkQueue queue, QueueData& out) {
 
 static void invalidate_measurement(SwapchainState* st) {
     st->measurement_epoch.fetch_add(1, std::memory_order_release);
+    st->previous_arrival_ns = 0;
+    st->previous_wait_ns = 0;
     st->reanchor_req.store(true, std::memory_order_release);
     st->last_flip_ns.store(0, std::memory_order_relaxed);
     st->detect_ready.store(false, std::memory_order_relaxed);
+    st->mfg_confidence.store(0, std::memory_order_relaxed);
     st->fifo_vrr.store(false, std::memory_order_relaxed);
     if (st->uses_display_timing()) {
         st->display_timing->recent_ids = 0;
         st->display_timing->no_records_since_ns = 0;
         st->display_timing->missed_queries = 0;
+        st->display_timing->next_query_ns = 0;
+        st->display_timing->empty_streak = 0;
     }
 }
 
 static bool collect_display_timing(SwapchainState* st, bool can_fallback) {
     DisplayTiming& timing = *st->display_timing;
+    const auto query_time = now_ns();
+    if (st->is_fifo() && st->disp->GetRefreshCycleDuration && query_time >= timing.next_refresh_query_ns) {
+        timing.next_refresh_query_ns = query_time + FlmConst::PROBE_PERIOD_NS;
+        VkRefreshCycleDurationGOOGLE refresh{};
+        if (st->disp->GetRefreshCycleDuration(st->device, st->swapchain, &refresh) == VK_SUCCESS &&
+            refresh.refreshDuration > 0 && refresh.refreshDuration < 1'000'000'000) {
+            const auto old = timing.refresh_duration;
+            timing.refresh_duration = refresh.refreshDuration;
+            if (old && (old > refresh.refreshDuration ? old - refresh.refreshDuration : refresh.refreshDuration - old) > old / 50) {
+                invalidate_measurement(st);
+                FLM_LOG(LogLevel::INFO, "Refresh period changed; re-evaluating FIFO cadence");
+                return false;
+            }
+        }
+    }
+    if (query_time < timing.next_query_ns) return false;
     VkPastPresentationTimingGOOGLE results[DisplayTiming::batch_size];
     uint32_t count = DisplayTiming::batch_size;
     const VkResult result = st->disp->GetPastPresentationTiming(st->device, st->swapchain,
@@ -2310,16 +2502,28 @@ static bool collect_display_timing(SwapchainState* st, bool can_fallback) {
             // Distance is modulo 2^32. The sequence skips the reserved zero.
             const uint32_t distance = timing.next_id - record.presentID -
                 (record.presentID > timing.next_id ? 1u : 0u);
-            if (record.presentID != 0 && distance > 0 && distance <= timing.recent_ids &&
-                record.actualPresentTime > 0 && record.actualPresentTime <= INT64_MAX)
-                batch.timestamps[batch.count++] = (int64_t)record.actualPresentTime;
+            if (record.presentID == 0 || distance == 0 || distance > timing.recent_ids ||
+                record.actualPresentTime == 0 || record.actualPresentTime > INT64_MAX) continue;
+            const auto& sub = timing.history[record.presentID % DisplayTiming::history_limit];
+            if (sub.id != record.presentID || sub.epoch != st->measurement_epoch.load(std::memory_order_relaxed)) continue;
+            batch.submissions[batch.count] = sub;
+            batch.timestamps[batch.count++] = (int64_t)record.actualPresentTime;
         }
     }
     // Require both elapsed time and repeated empty queries. A single empty
     // query after alt-tab or a paused game should not switch backends.
     if (batch.count > 0) {
+        if (timing.empty_streak >= 8) {
+            // Keep real timestamps (a gap may be present in them), but stale
+            // periods must not immediately re-enable an old floor estimate.
+            st->reanchor_req.store(true, std::memory_order_release);
+            st->detect_ready.store(false, std::memory_order_relaxed);
+            FLM_LOG(LogLevel::INFO, "Display timestamps available again");
+        }
         timing.no_records_since_ns = 0;
         timing.missed_queries = 0;
+        timing.empty_streak = 0;
+        timing.next_query_ns = 0;
     } else if (can_fallback) {
         const int64_t t = now_ns();
         if (timing.missed_queries == 0) timing.no_records_since_ns = t;
@@ -2331,9 +2535,23 @@ static bool collect_display_timing(SwapchainState* st, bool can_fallback) {
             FLM_LOG(LogLevel::INFO, "No display timestamps; switching swapchain to VK_KHR_present_wait");
             return true;
         }
+    } else {
+        if (timing.empty_streak < 32) ++timing.empty_streak;
+        if (timing.empty_streak >= 8) {
+            const auto backoff = std::min<int64_t>(1'000'000'000LL,
+                20'000'000LL << std::min(timing.empty_streak - 8, 6u));
+            timing.next_query_ns = query_time + backoff;
+            if (timing.empty_streak == 8)
+                FLM_LOG(LogLevel::WARN, "No display timestamps and no fallback; backing off timing queries (floor suspended while stale)");
+        }
     }
     batch.epoch = st->measurement_epoch.load(std::memory_order_relaxed);
-    return batch.count > 0 && timing.push(batch);
+    if (!batch.count) return false;
+    if (timing.push(batch)) return true;
+    st->dropped.fetch_add(batch.count, std::memory_order_relaxed);
+    if (!st->degraded.exchange(true, std::memory_order_relaxed))
+        FLM_LOG(LogLevel::WARN, "Display timing queue full; records dropped, floor suspended");
+    return false;
 }
 
 extern "C++" {
@@ -2401,6 +2619,7 @@ static VkResult present_swapchains(VkQueue queue, const VkPresentInfoKHR* pPrese
         }
     }
 
+    const int64_t arrival = capture ? now_ns() : 0;
     for (uint32_t i = 0; i < sc_count; ++i) {
         const auto& st = states[i];
         if (!st) continue;
@@ -2415,10 +2634,21 @@ static VkResult present_swapchains(VkQueue queue, const VkPresentInfoKHR* pPrese
             st->measuring.store(measure, std::memory_order_release);
         }
 
+        st->gate_wait_ns = 0;
+        st->gate_enabled = false;
         if (i == primary) {
             const int fc = st->frame_count.load(std::memory_order_relaxed);
-            if (fc >= FlmConst::WARMUP_FRAMES)
+            if (config.fps > 0 || fc >= FlmConst::WARMUP_FRAMES)
                 apply_gate(st.get(), config, can_measure && !st->retired && !mode_changed);
+        }
+        if (measure) {
+            st->pending = {};
+            st->pending.epoch = st->measurement_epoch.load(std::memory_order_relaxed);
+            st->pending.arrival_ns = arrival;
+            st->pending.input_interval_ns = st->previous_arrival_ns ? arrival - st->previous_arrival_ns : 0;
+            st->pending.wait_ns = st->gate_wait_ns;
+            st->pending.previous_wait_ns = st->previous_wait_ns;
+            st->pending.pacing = st->gate_enabled;
         }
 
         if (measure && st->uses_display_timing()) {
@@ -2433,6 +2663,16 @@ static VkResult present_swapchains(VkQueue queue, const VkPresentInfoKHR* pPrese
         }
     }
 
+    // One gate delays the complete vkQueuePresentKHR call, including any
+    // secondary swapchains submitted alongside the primary.
+    if (capture && primary < sc_count) {
+        const auto& main = states[primary];
+        for (uint32_t i = 0; i < sc_count; ++i) {
+            if (i == primary || !states[i] || states[i]->retired) continue;
+            states[i]->pending.wait_ns = main->gate_wait_ns;
+            states[i]->pending.pacing = main->gate_enabled;
+        }
+    }
     VkPresentIdKHR present_id_info{VK_STRUCTURE_TYPE_PRESENT_ID_KHR, pPresentInfo->pNext,
                                   sc_count, ids};
     VkPresentTimesInfoGOOGLE present_times_info{VK_STRUCTURE_TYPE_PRESENT_TIMES_INFO_GOOGLE,
@@ -2455,8 +2695,11 @@ static VkResult present_swapchains(VkQueue queue, const VkPresentInfoKHR* pPrese
         if (per == VK_SUCCESS || per == VK_SUBOPTIMAL_KHR) {
             if (present_modes && present_modes->pPresentModes && i < present_modes->swapchainCount)
                 st->present_mode.store(present_modes->pPresentModes[i], std::memory_order_relaxed);
-            if (!g_config.csv_path.empty())
-                st->present_seq.fetch_add(1, std::memory_order_relaxed);
+            if (capture && !st->retired) {
+                st->pending.sequence = st->present_seq.fetch_add(1, std::memory_order_relaxed) + 1ULL;
+                st->previous_arrival_ns = st->pending.arrival_ns;
+                st->previous_wait_ns = st->pending.wait_ns;
+            }
             if (i == primary) {
                 const int fc = st->frame_count.load(std::memory_order_relaxed);
                 if (fc < FlmConst::WARMUP_FRAMES) st->frame_count.store(fc + 1, std::memory_order_relaxed);
@@ -2465,6 +2708,8 @@ static VkResult present_swapchains(VkQueue queue, const VkPresentInfoKHR* pPrese
             const uint64_t app_id = app_ids && app_ids->pPresentIds && i < app_ids->swapchainCount
                 ? app_ids->pPresentIds[i] : 0;
             if (st->uses_display_timing()) {
+                st->pending.id = times[i].presentID;
+                st->display_timing->history[st->pending.id % DisplayTiming::history_limit] = st->pending;
                 const bool can_fallback = has_wait && (app_id != 0 || !qdata.disp->app_owns_present_ids);
                 if (collect_display_timing(st.get(), can_fallback)) {
                     st->submit_seq.fetch_add(1, std::memory_order_release);
@@ -2474,9 +2719,20 @@ static VkResult present_swapchains(VkQueue queue, const VkPresentInfoKHR* pPrese
             }
             const uint64_t id = ids ? ids[i] : app_id;
             const uint64_t last = st->submitted_present_id.load(std::memory_order_relaxed);
-            if (id <= last) continue;
+            if (id <= last) {
+                st->dropped.fetch_add(1, std::memory_order_relaxed);
+                if (!st->degraded.exchange(true, std::memory_order_relaxed))
+                    FLM_LOG(LogLevel::WARN, "No new valid present ID; floor suspended");
+                continue;
+            }
             st->previous_present_id.store(last, std::memory_order_relaxed);
             st->submitted_present_id.store(id, std::memory_order_release);
+            st->pending.id = id;
+            if (!st->wait_queue.push(st->pending)) {
+                st->dropped.fetch_add(1, std::memory_order_relaxed);
+                if (!st->degraded.exchange(true, std::memory_order_relaxed))
+                    FLM_LOG(LogLevel::WARN, "Present wait queue full; submissions dropped, floor suspended");
+            }
         } else {
             invalidate_measurement(st.get());
             st->limiter_next_ns = 0;

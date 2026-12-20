@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from drstool_core.benchmark import compare_repeats
 
 
-def load(path):
+def load(path, quality_warnings=None, measurement_sources=None):
     with open(path, encoding='utf-8-sig', errors='replace', newline='') as f:
         lines = (x for x in f if x.strip() and not x.startswith('#'))
         for line in lines:
@@ -22,13 +22,42 @@ def load(path):
         ix = columns.index(key)
         unit = 1 if key == 'frametime' else 1_000_000
         values = []
+        event_ix = columns.index('event') if key == 'interval_ns' and 'event' in columns else -1
+        sources, sessions = set(), set()
+        source_ix = columns.index('source') if 'source' in columns else -1
+        session_ix = columns.index('session_id') if 'session_id' in columns else -1
+        slot_ix = columns.index('slot') if 'slot' in columns else -1
+        submitted = 0
+        discontinuous = False
         for row in csv.reader(lines):
+            if event_ix >= 0:
+                if 0 <= source_ix < len(row):
+                    sources.add(row[source_ix])
+                if 0 <= session_ix < len(row):
+                    sessions.add(row[session_ix])
+                if event_ix >= len(row):
+                    continue
+                if row[event_ix] != 'frame':
+                    if row[event_ix] == 'summary' and 0 <= slot_ix < len(row):
+                        try:
+                            submitted += max(0, int(row[slot_ix]))
+                        except ValueError:
+                            discontinuous = True
+                    else:
+                        discontinuous = True
+                    continue
             try:
                 v = float(row[ix]) / unit
             except (ValueError, IndexError):
                 continue
             if 0 < v < 10000:
                 values.append(v)
+        if measurement_sources is not None:
+            measurement_sources.update(sources)
+        if event_ix >= 0 and quality_warnings is not None and (
+                discontinuous or not submitted or len(values) / submitted < 0.90
+                or len(sources) != 1 or len(sessions) != 1):
+            quality_warnings.append(f'{path}: FLM measurement incomplete or discontinuous')
         return values
 
 
@@ -39,8 +68,17 @@ def main():
     p.add_argument('--same-scene', action='store_true', help='confirm identical test scene and conditions')
     args = p.parse_args()
     try:
-        result = compare_repeats([load(x) for x in args.a], [load(x) for x in args.b],
+        quality_warnings = []
+        sources = set()
+        result = compare_repeats([load(x, quality_warnings, sources) for x in args.a],
+                                 [load(x, quality_warnings, sources) for x in args.b],
                                  same_scene_confirmed=args.same_scene)
+        if len(sources) > 1:
+            quality_warnings.append('FLM captures use different timing sources')
+        if quality_warnings:
+            result['warnings'].extend(quality_warnings)
+            result['comparable'] = False
+            result['verdict'] = 'inconclusive'
     except (ValueError, OSError) as ex:
         p.error(str(ex))
     print(json.dumps(result, indent=2, ensure_ascii=False))

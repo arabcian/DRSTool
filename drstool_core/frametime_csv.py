@@ -4,13 +4,16 @@ The analyzer GUI imports the same implementation as recorded CLI sessions.
 """
 
 import csv
+import hashlib
 import io
 import itertools
 import math
 import os
+import stat as stat_module
 from array import array
 from concurrent.futures import CancelledError
 from contextlib import contextmanager
+from dataclasses import replace
 from pathlib import Path
 from typing import Callable, List, Optional, Sequence
 from .frame_statistics import RunTiming, metrics, metrics_from_valid_frames, run_timing
@@ -40,39 +43,76 @@ def load_frametime_metrics(path: str) -> tuple[str, dict]:
     return data["kind"], data["metrics"]
 
 
+def _prefix_digest(fh, size: int) -> bytes:
+    """Fingerprint the actual bytes, not just the length/inode of a mutable log."""
+    fh.seek(0)
+    h = hashlib.blake2b(digest_size=16)
+    remaining = size
+    while remaining:
+        chunk = fh.read(min(remaining, 1024 * 1024))
+        if not chunk:
+            raise ValueError("capture changed while checking its previous content")
+        h.update(chunk)
+        remaining -= len(chunk)
+    return h.digest()
+
+
 def capture_state(path) -> Optional[tuple]:
-    """(device, inode, size, mtime_ns) of a capture file, or None if it is missing."""
+    """File identity, size, mtime and prefix content at session launch."""
     try:
-        st = os.stat(path)
-    except OSError:
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as fh:
+            st = os.fstat(fh.fileno())
+            if not stat_module.S_ISREG(st.st_mode):
+                return None
+            digest = _prefix_digest(fh, st.st_size)
+            return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, digest
+    except (OSError, ValueError):
         return None
-    return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns
+
+
+def _complete_session_metrics(path, fh):
+    fh.seek(0)
+    lines = (ln.decode("utf-8", "replace") for ln in fh if ln.endswith(b"\n"))
+    head = [ln.rstrip("\r\n") for ln in itertools.islice(lines, 12)]
+    data = _parse_frametimes(path, head, lines, include_samples=False)
+    return data["kind"], data["metrics"]
 
 
 def load_session_metrics(path: str, before: Optional[tuple]) -> tuple[str, dict]:
-    """Metrics of what a session wrote to `path`; `before` is capture_state() from launch.
+    """Use only appended rows if the old prefix is byte-for-byte unchanged.
 
-    Unchanged file -> ValueError. Same file grown -> only the complete rows written
-    since launch (with the original header lines). New or rewritten file -> all of it.
+    New FLM captures carry a process-launch ID in each row, so a new launch
+    rewriting the same path is distinguishable even with identical timings.
+    Legacy logs with a byte-identical prefix cannot prove rewrite vs append.
     """
-    after = capture_state(path)
-    if after is None:
-        raise ValueError("capture file does not exist")
-    if after == before:
-        raise ValueError("capture did not change during the recorded session")
-    if before is None or before[:2] != after[:2] or after[2] <= before[2] or before[2] == 0:
-        return load_frametime_metrics(path)
-    with open(path, "rb") as fh:
+    try:
+        stream = open(path, "rb")
+    except FileNotFoundError as exc:
+        raise ValueError("capture file does not exist") from exc
+    with stream as fh:
+        stat = os.fstat(fh.fileno())
+        after = stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns
+        same_file = before is not None and before[:2] == after[:2]
+        same_prefix = (same_file and len(before) >= 5 and 0 < before[2] <= after[2]
+                       and _prefix_digest(fh, before[2]) == before[4])
+        if same_prefix and before[2] == after[2]:
+            raise ValueError("capture did not change during the recorded session")
+        if same_file and not before[2] and not after[2]:
+            raise ValueError("capture did not change during the recorded session")
+        if not same_prefix:
+            return _complete_session_metrics(path, fh)
+        fh.seek(0)
         raw_head = list(itertools.islice(fh, 12))
         head = [ln.decode("utf-8", "replace").rstrip("\r\n") for ln in raw_head]
         idx = _capture_header(head)[0]
         if sum(map(len, raw_head[:idx + 1])) > before[2]:
-            return load_frametime_metrics(path)     # the header itself is new: all rows are
+            return _complete_session_metrics(path, fh)
         fh.seek(before[2] - 1)
         if fh.read(1) != b"\n":
-            fh.readline()                           # rest of a row begun before launch
+            fh.readline()
         new = fh.read(max(0, after[2] - fh.tell()))
-    new = new[:new.rfind(b"\n") + 1]               # complete rows only
+    new = new[:new.rfind(b"\n") + 1]
     data = _parse_frametimes(path, head[:idx + 1], io.StringIO(new.decode("utf-8", "replace")),
                              include_samples=False)
     return data["kind"], data["metrics"]
@@ -102,9 +142,13 @@ def _capture_header(head: List[str]) -> tuple[int, str, list[str]]:
     raise ValueError("not a MangoHud log (no 'frametime' column) or an FLM_CSV file")
 
 
-def _capture_rows(body, column: int, divisor: float):
+def _capture_rows(body, column: int, divisor: float, *, event_index=-1, on_event=None):
     count = 0
     for row in csv.reader(body):
+        if event_index >= 0 and len(row) > event_index and row[event_index] != "frame":
+            if on_event is not None:
+                on_event(row)
+            continue
         try:
             frame = float(row[column]) / divisor
         except (ValueError, IndexError):
@@ -119,22 +163,57 @@ def _capture_rows(body, column: int, divisor: float):
 
 
 def load_run_timing(path: str) -> tuple[str, RunTiming]:
-    """Read only the duration and average FPS needed for repeated comparisons."""
+    """Read duration/FPS and FLM quality without allocating frame samples."""
     with _read_capture(path) as (head, rest):
         hdr, kind, cols = _capture_header(head)
         body = itertools.chain(head[hdr + 1:], rest)
-        rows = (_capture_rows(body, cols.index("interval_ns"), 1e6) if kind == "flm"
+        event_i = cols.index("event") if kind == "flm" and "event" in cols else -1
+        count = submitted = 0
+        discontinuous = False
+        sources, sessions = set(), set()
+        indices = {name: i for i, name in enumerate(cols)}
+
+        def val(row, name, default=""):
+            index = indices.get(name, -1)
+            return row[index].strip() if 0 <= index < len(row) else default
+
+        def identity(row):
+            if source := val(row, "source"):
+                sources.add(source)
+            if session := val(row, "session_id"):
+                sessions.add(session)
+
+        def on_event(row):
+            nonlocal submitted, discontinuous
+            identity(row)
+            if val(row, "event") == "summary":
+                try:
+                    submitted += max(0, int(val(row, "slot")))
+                except ValueError:
+                    discontinuous = True
+            else:
+                discontinuous = True
+
+        rows = (_capture_rows(body, cols.index("interval_ns"), 1e6,
+                              event_index=event_i, on_event=on_event) if kind == "flm"
                 else _capture_rows(body, cols.index("frametime"), 1.0))
-        count = 0
 
         def frames():
             nonlocal count
-            for frame, _ in rows:
+            for frame, row in rows:
                 count += 1
+                if event_i >= 0:
+                    identity(row)
                 yield frame
 
         total = math.fsum(frames())
-        return kind, run_timing(count, total)
+        timing = run_timing(count, total)
+        if event_i >= 0:
+            warning = (discontinuous or not submitted or not 0.90 <= count / submitted <= 1
+                       or len(sources) != 1 or len(sessions) != 1)
+            timing = replace(timing, quality_warning=(f"{Path(path).name}: FLM measurement incomplete or discontinuous"
+                             if warning else ""), measurement_source=",".join(sorted(sources)))
+        return kind, timing
 
 
 def _parse_frametimes(path: str, head: List[str], rest, *,
@@ -170,17 +249,97 @@ def _parse_frametimes(path: str, head: List[str], rest, *,
                     peaks[label] = value
     else:
         ix = cols.index("interval_ns")
-        ih = cols.index("is_hitch") if include_samples and "is_hitch" in cols else -1
+        indices = {name: i for i, name in enumerate(cols)}
+        event_i = indices.get("event", -1)
+        quality = dict(valid_intervals=0, long_gaps=0, gap_ms=0.0, discontinuities=0,
+                       immediate=0, dropped=0, held_frames=0, wait_ms=0.0,
+                       estimated_generated=0, estimated_unknown=0, unknown_origin=0, verified_generated=0,
+                       sources=[], session_ids=[], submitted=0, summary_rows=0)
+        sources, sessions = set(), set()
         hit = 0
-        for v, p in _capture_rows(body, ix, 1e6):
+
+        def val(row, name, default=""):
+            i = indices.get(name, -1)
+            return row[i].strip() if 0 <= i < len(row) else default
+
+        def number(row, name):
+            try:
+                v = float(val(row, name))
+                return max(0.0, v) if math.isfinite(v) else 0.0
+            except ValueError:
+                return 0.0
+
+        def identity(row):
+            if source := val(row, "source"):
+                sources.add(source)
+            if session := val(row, "session_id"):
+                sessions.add(session)
+
+        def on_event(row):
+            identity(row)
+            event = val(row, "event")
+            if event == "summary":
+                quality["submitted"] += int(number(row, "slot"))
+                quality["summary_rows"] += 1
+                return
+            if event == "loss_total":
+                quality["dropped"] += int(number(row, "lost"))
+                return
+            quality["discontinuities"] += 1
+            if event == "long_gap":
+                quality["long_gaps"] += 1
+                quality["gap_ms"] += number(row, "interval_ns") / 1e6
+            elif event == "immediate":
+                quality["immediate"] += 1
+
+        for v, row in _capture_rows(body, ix, 1e6, event_index=event_i, on_event=on_event):
             ft.append(v)
-            if 0 <= ih < len(p) and p[ih].strip() == "1":
-                hit += 1
+            hit += val(row, "is_hitch") == "1"
+            if event_i >= 0:
+                identity(row)
+                quality["valid_intervals"] += 1
+                quality["estimated_generated"] += val(row, "estimated_fake") == "1"
+                quality["estimated_unknown"] += val(row, "estimated_fake") not in ("0", "1")
+                # Individual origin is unknown, even when the multiplier is configured.
+                quality["unknown_origin"] += val(row, "is_fake") not in ("0", "1")
+                quality["verified_generated"] += val(row, "is_fake") == "1"
+                quality["held_frames"] += val(row, "held") == "1"
+                quality["wait_ms"] += number(row, "wait_ns") / 1e6
         extra["FLM hitches"] = hit
+        if event_i >= 0:
+            quality["sources"] = sorted(sources)
+            quality["session_ids"] = sorted(sessions)
+            quality["intervals_per_submission"] = (quality["valid_intervals"] / quality["submitted"]
+                if quality["submitted"] and quality["valid_intervals"] <= quality["submitted"] else None)
+            coverage = quality["intervals_per_submission"]
+            quality["incomplete"] = (quality["discontinuities"] > 0 or quality["dropped"] > 0
+                                     or coverage is None or coverage < 0.90
+                                     or len(sources) != 1 or len(sessions) != 1)
+            extra.update({"FLM measurement source": ", ".join(quality["sources"]) or "unknown",
+                          "FLM valid intervals": quality["valid_intervals"],
+                          "FLM long gaps": quality["long_gaps"],
+                          "FLM gap duration (ms)": round(quality["gap_ms"], 2),
+                          "FLM discontinuities": quality["discontinuities"],
+                          "FLM immediately completed waits": quality["immediate"],
+                          "FLM dropped submissions/records": quality["dropped"],
+                          "FLM held frames": quality["held_frames"],
+                          "FLM estimated generated frames": quality["estimated_generated"],
+                          "FLM frames of unknown origin": quality["unknown_origin"]})
+            if quality["intervals_per_submission"] is not None:
+                extra["FLM intervals / submissions"] = f'{quality["intervals_per_submission"]:.1%}'
+            if len(sessions) > 1:
+                extra["FLM mixed sessions"] = len(sessions)
+            if quality["incomplete"]:
+                extra["FLM measurement quality"] = "incomplete or discontinuous; do not treat as a controlled benchmark"
+        else:
+            extra["FLM measurement semantics"] = "Legacy capture; generated-frame flags are estimates."
     if kind == 'mangohud':
         extra['Capture semantics'] = 'MangoHud samples; frame count, duration and FPS are estimates unless per-frame logging was used.'
     if not include_samples:
-        return {"kind": kind, "metrics": metrics_from_valid_frames(ft)}
+        result = metrics_from_valid_frames(ft)
+        if kind == "flm" and event_i >= 0:
+            result["flm_quality"] = quality
+        return {"kind": kind, "metrics": result}
     if cancelled is not None and cancelled():
         raise CancelledError
     if not for_plot:
@@ -190,6 +349,8 @@ def _parse_frametimes(path: str, head: List[str], rest, *,
     if cancelled is not None and cancelled():
         raise CancelledError
     frame_metrics = metrics_from_valid_frames(ft, srt)
+    if kind == "flm" and event_i >= 0:
+        frame_metrics["flm_quality"] = quality
     data = {"name": Path(path).name, "ft": ft, "kind": kind, "extra": extra,
             "stats": _display_stats(frame_metrics), "sensors": sensors}
     if for_plot:

@@ -178,6 +178,8 @@ void check_present_timing() {
     DisplayTiming::Batch batch;
     assert(timing.pop(batch));
     assert(batch.count == 1 && batch.timestamps[0] == 17'000'000);
+    assert(batch.submissions[0].id == UINT32_MAX && batch.submissions[0].sequence == 1);
+    assert(batch.submissions[0].wait_ns == 0);
 
     VkPresentModeKHR mode = VK_PRESENT_MODE_MAILBOX_KHR;
     const VkSwapchainPresentModeInfoEXT modes{
@@ -250,6 +252,9 @@ void check_display_worker() {
     batch.timestamps[1] = 10'000'000;
     batch.timestamps[2] = 20'000'000;
     batch.count = 3;
+    batch.submissions[0].id = 30;
+    batch.submissions[1].id = 10;
+    batch.submissions[2].id = 20;
     assert(timing.push(batch));
     state.measure_thread = std::jthread(measure_display_timing, &state);
     const int64_t deadline = now_ns() + 2'000'000'000;
@@ -287,7 +292,7 @@ void check_csv_open() {
     char dir_template[] = "/tmp/flm-csv-XXXXXX";
     const std::string dir = mkdtemp(dir_template);
     const std::string path = dir + "/run.csv";
-    const std::string header = "flip_ns,interval_ns,is_fake,is_hitch,slot,mfg,slot_mean_ns,pacing\n";
+    const std::string header = "flip_ns,interval_ns,is_fake,is_hitch,slot,mfg,slot_mean_ns,pacing,present_id,arrival_ns,input_interval_ns,held,wait_ns,previous_wait_ns,estimated_fake,mfg_confidence,source,event,lost,session_id\n";
     // Another process is writing this path: it holds the flock (a separate open
     // file description conflicts just like another process would).
     int other = open(path.c_str(), O_WRONLY | O_CREAT, 0644);
@@ -315,6 +320,142 @@ void check_csv_open() {
     csv_release_registered(key);
 }
 
+
+SwapchainState* queued_state = nullptr;
+std::stop_source queued_stop;
+uint64_t queued_next = 1;
+int queued_calls = 0, queued_stride = 1;
+VkResult queued_wait(VkDevice, VkSwapchainKHR, uint64_t id, uint64_t) {
+    // Every successfully submitted ID must be waited in order, even if two
+    // newer ones are already submitted before the current call returns.
+    assert(id == uint64_t(queued_calls + 1) * 5);
+    std::this_thread::sleep_for(std::chrono::microseconds(100));
+    for (int i = 0; i < queued_stride; ++i) {
+        ++queued_next;
+        Submission sub{};
+        sub.id = queued_next * 5; // sparse application IDs are not missing frames
+        sub.sequence = queued_next;
+        assert(queued_state->wait_queue.push(sub));
+    }
+    if (++queued_calls == 160) queued_stop.request_stop();
+    return VK_SUCCESS;
+}
+
+void check_wait_queue() {
+    WaitQueue queue;
+    for (uint32_t i = 0; i < WaitQueue::capacity; ++i) {
+        Submission sub{}; sub.id = i + 1; assert(queue.push(sub));
+    }
+    assert(!queue.push({}));
+    for (uint32_t i = 0; i < WaitQueue::capacity; ++i) {
+        Submission sub{}; assert(queue.pop(sub) && sub.id == i + 1);
+    }
+    Submission sub{}; assert(!queue.pop(sub));
+    for (int stride : {1, 2}) {
+        DeviceDispatch dispatch{}; dispatch.WaitForPresentKHR = queued_wait;
+        SwapchainState state(nullptr, nullptr, &dispatch);
+        state.present_mode = VK_PRESENT_MODE_MAILBOX_KHR;
+        queued_state = &state; queued_next = 1; queued_calls = 0; queued_stride = stride;
+        queued_stop = std::stop_source{};
+        state.measuring = true;
+        Submission first{}; first.id = 5; first.sequence = 1;
+        assert(state.wait_queue.push(first));
+        measure_present_wait(queued_stop.get_token(), &state);
+        assert(queued_calls == 160 && state.valid.load() == 159);
+        assert(state.immediate.load() == 0 && state.gaps.load() == 0);
+    }
+}
+
+void check_measurement_quality() {
+    char dir_template[] = "/tmp/flm-quality-XXXXXX";
+    const std::string dir = mkdtemp(dir_template);
+    g_config.csv_path = dir + "/capture.csv";
+    SwapchainState state(nullptr, nullptr, nullptr);
+    state.present_mode = VK_PRESENT_MODE_MAILBOX_KHR;
+    csv_open_lazy(&state);
+    Submission sub{}; sub.id = 777; sub.sequence = 15; sub.wait_ns = 12345;
+    sub.pacing = true; sub.arrival_ns = 100; sub.input_interval_ns = 8000000;
+    process_interval(&state, 10'000'000, 8'000'000, 10'000'000, sub, "display_timing");
+    sub.id++; sub.sequence++; sub.wait_ns = 0;
+    process_interval(&state, 310'000'000, 300'000'000, 310'000'000, sub, "display_timing");
+    assert(state.valid.load() == 1 && state.gaps.load() == 1 && state.degraded.load());
+    assert(state.slot_count == 1); // never feed the gap to the controller
+    assert(state.csv_buf[0].present_id == 777 && state.csv_buf[0].wait_ns == 12345);
+    assert(state.csv_buf[1].interval_ns == 300'000'000 && !strcmp(state.csv_buf[1].event, "long_gap"));
+    for (int i = 0; i < 32; ++i) {
+        ++sub.id; ++sub.sequence;
+        process_interval(&state, 318'000'000 + i*8'000'000LL, 8'000'000,
+                         318'000'000 + i*8'000'000LL, sub, "display_timing");
+    }
+    assert(!state.degraded.load());
+    state.csv_close();
+    const auto content = read_file(g_config.csv_path);
+    assert(content.find("long_gap") != std::string::npos && content.find("777,100,8000000,1,12345") != std::string::npos);
+    g_config.csv_path.clear();
+    assert(percentile99_index(99) == 98 && percentile99_index(100) == 98 &&
+           percentile99_index(101) == 99 && percentile99_index(200) == 197);
+}
+
+void check_arrival_estimate() {
+    for (int m : {1, 2, 3, 4}) {
+        SwapchainState state(nullptr, nullptr, nullptr);
+        state.present_mode = VK_PRESENT_MODE_MAILBOX_KHR;
+        int64_t t = 1'000'000'000;
+        for (int i = 0; i < 480; ++i) {
+            const auto iv = m == 1 ? (i % 2 ? 4'000'000LL : 12'000'000LL)
+                                    : (i % m ? 1'000'000LL : (7*m+1)*1'000'000LL);
+            t += iv;
+            process_interval(&state, t, iv, t);
+        }
+        assert(state.eff_mfg.load() == m);
+        assert(state.mfg_confidence.load() == (m == 1 ? 0 : 70));
+        // Strong -> steady 1x (also exercises dropping a stale estimate).
+        for (int i = 0; i < 128; ++i) { t += 8'000'000; process_interval(&state, t, 8'000'000, t); }
+        assert(state.eff_mfg.load() == 1 && state.mfg_confidence.load() == 0);
+    }
+}
+
+int empty_queries = 0;
+VkResult empty_timing(VkDevice, VkSwapchainKHR, uint32_t* count, VkPastPresentationTimingGOOGLE*) {
+    ++empty_queries; *count = 0; return VK_SUCCESS;
+}
+uint64_t refresh_ns = 8'333'333;
+VkResult mock_refresh(VkDevice, VkSwapchainKHR, VkRefreshCycleDurationGOOGLE* refresh) {
+    refresh->refreshDuration = refresh_ns; return VK_SUCCESS;
+}
+void check_query_backoff_and_refresh() {
+    DeviceDispatch dispatch{}; dispatch.GetPastPresentationTiming = empty_timing;
+    dispatch.GetRefreshCycleDuration = mock_refresh;
+    SwapchainState state(nullptr, nullptr, &dispatch);
+    state.display_timing = std::make_unique<DisplayTiming>();
+    for (int i = 0; i < 100; ++i) collect_display_timing(&state, false);
+    assert(empty_queries >= 8 && empty_queries < 20);
+    state.fifo_vrr.store(true);
+    refresh_ns = 16'666'666;
+    state.display_timing->next_refresh_query_ns = 0;
+    assert(!collect_display_timing(&state, false) && !state.fifo_vrr.load());
+}
+
+void check_immediate_cap() {
+    DynCfg cfg{}; cfg.target_fps = 10; cfg.mode = int(PaceMode::CAP);
+    publish_config(cfg);
+    DeviceDispatch dispatch{}; dispatch.QueuePresentKHR = fake_present;
+    const auto device = reinterpret_cast<VkDevice>(0x800);
+    const auto sc = reinterpret_cast<VkSwapchainKHR>(0x900);
+    auto state = std::make_shared<SwapchainState>(device, sc, &dispatch);
+    state->width = 1920; state->height = 1080;
+    g_sc_map[sc] = state; g_sc_gen.fetch_add(1);
+    VkPresentInfoKHR info{}; info.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
+    info.swapchainCount = 1; info.pSwapchains = &sc;
+    std::shared_ptr<SwapchainState> ref;
+    const QueueData qd{device, &dispatch};
+    assert(present_swapchains<true>(nullptr, &info, qd, &ref) == VK_SUCCESS);
+    assert(state->limiter_next_ns > 0 && state->frame_count.load() == 1);
+    assert(present_swapchains<true>(nullptr, &info, qd, &ref) == VK_SUCCESS);
+    assert(state->gate_wait_ns > 0 && state->frame_count.load() == 2);
+    g_sc_map.erase(sc); g_sc_gen.fetch_add(1); publish_config(DynCfg{});
+}
+
 } // namespace
 
 int main() {
@@ -323,4 +464,9 @@ int main() {
     check_display_worker();
     check_cpu_list();
     check_csv_open();
+    check_wait_queue();
+    check_measurement_quality();
+    check_arrival_estimate();
+    check_query_backoff_and_refresh();
+    check_immediate_cap();
 }

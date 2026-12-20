@@ -1305,7 +1305,7 @@
    "cat": "vk_flip_meter",
    "vtype": "enum",
    "default": "0",
-   "desc": "Frame-generation multiplier. 0 = auto-detect (default; re-checked periodically, follows in-game changes). 1-4 = force. Load-time only. Syntax: FLM_MFG_MULTIPLIER=4 %command%",
+   "desc": "Frame-generation multiplier. 0 = conservative burst-pattern estimate; 1-4 = configured multiplier. Neither verifies individual frame origin. Load-time only. Syntax: FLM_MFG_MULTIPLIER=4 %command%",
    "options": [
     "0",
     "1",
@@ -1356,7 +1356,7 @@
    "cat": "vk_flip_meter",
    "vtype": "enum",
    "default": "0",
-   "desc": "1 = summary line every 5 s at INFO: avg, p99, max interval, fake/hitch counts, detected multiplier, effective floor ratio and the FIFO verdict. Defaults to INFO when stats are enabled. Load-time only. Syntax: FLM_STATS=1 %command%",
+   "desc": "1 = summary every 5 s at INFO: frame times, estimated generation, confidence, hitches, timing source, valid/lost samples and FIFO verdict. Load-time only. Syntax: FLM_STATS=1 %command%",
    "options": [
     "0",
     "1"
@@ -1367,7 +1367,7 @@
    "cat": "vk_flip_meter",
    "vtype": "string",
    "default": "",
-   "desc": "Per-flip measurement dump for A/B analysis (columns flip_ns, interval_ns, is_fake, is_hitch, slot, mfg, slot_mean_ns, pacing). Survives swapchain recreation (appends), flushed every 5 s. Load-time only. Syntax: FLM_MODE=off FLM_CSV=/tmp/off.csv %command%",
+   "desc": "Per-flip CSV for A/B analysis: submission ID, pre-gate arrival, actual wait, estimated origin, source, gaps and launch ID. Appends across swapchain recreation; flushed every 5 s. Load-time only. Syntax: FLM_MODE=off FLM_CSV=/tmp/off.csv %command%",
    "placeholder": "e.g. /tmp/flm.csv"
   },
   {

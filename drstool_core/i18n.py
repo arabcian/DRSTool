@@ -976,6 +976,13 @@ TR.update({
 })
 
 
+TR.update({
+    'Frame-generation multiplier. 0 = conservative burst-pattern estimate; 1-4 = configured multiplier. Neither verifies individual frame origin. Load-time only. Syntax: FLM_MFG_MULTIPLIER=4 %command%': 'Kare üretimi çarpanı. 0 = temkinli kümelenme tahmini; 1-4 = yapılandırılmış çarpan. Hiçbiri tek tek karelerin kökenini doğrulamaz. Yalnızca başlangıçta. Sözdizimi: FLM_MFG_MULTIPLIER=4 %command%',
+    '1 = summary every 5 s at INFO: frame times, estimated generation, confidence, hitches, timing source, valid/lost samples and FIFO verdict. Load-time only. Syntax: FLM_STATS=1 %command%': '1 = INFO düzeyinde her 5 saniyede özet: kare süreleri, tahmini kare üretimi, güven düzeyi, takılmalar, ölçüm kaynağı, geçerli/kayıp örnekler ve FIFO kararı. Yalnızca başlangıçta. Sözdizimi: FLM_STATS=1 %command%',
+    'Per-flip CSV for A/B analysis: submission ID, pre-gate arrival, actual wait, estimated origin, source, gaps and launch ID. Appends across swapchain recreation; flushed every 5 s. Load-time only. Syntax: FLM_MODE=off FLM_CSV=/tmp/off.csv %command%': 'A/B analizi için flip başına CSV: sunum kimliği, bekleme öncesi geliş, gerçek bekleme, tahmini köken, kaynak, boşluklar ve başlatma kimliği. Zincir yeniden oluşturulduğunda ekler; her 5 saniyede yazılır. Yalnızca başlangıçta. Sözdizimi: FLM_MODE=off FLM_CSV=/tmp/off.csv %command%',
+})
+
+
 @cache
 def _turkish_catalog() -> dict[str, str]:
     path = Path(__file__).with_name("data") / "translations_tr.json"

@@ -82,7 +82,12 @@ def compare_repeat_summaries(a: Sequence[RunTiming | CaptureSummary], b: Sequenc
     if len(a) < 3 or len(b) < 3:
         raise ValueError('At least three captures per configuration are required')
     am, bm = median(s.average_fps for s in a), median(s.average_fps for s in b)
-    warnings = []
+    warnings = [s.quality_warning for s in (*a, *b)
+                if isinstance(s, RunTiming) and s.quality_warning]
+    sources = {s.measurement_source for s in (*a, *b)
+               if isinstance(s, RunTiming) and s.measurement_source}
+    if len(sources) > 1:
+        warnings.append('FLM captures use different timing sources')
     if kinds_a or kinds_b:
         if len(kinds_a) != len(a) or len(kinds_b) != len(b) or len(set([*kinds_a, *kinds_b])) != 1:
             warnings.append('Capture formats may represent different frame streams')

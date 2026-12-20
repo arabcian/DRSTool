@@ -246,6 +246,8 @@ def _record_cli(argv) -> int:
                     'driver': session['runtime'].get('nvidia_driver', ''),
                     'proton': session['runtime'].get('proton', '') or session['runtime'].get('steam_compat_tool', ''),
                     'dxvk': session['runtime'].get('dxvk', ''), 'vkd3d': session['runtime'].get('vkd3d', '')}
+            if 'flm_quality' in metrics:
+                perf['flm_quality'] = metrics['flm_quality']
             session['performance'] = perf
             store.write(session)
             if session['game_key']:

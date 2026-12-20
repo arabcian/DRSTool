@@ -10,6 +10,8 @@ from typing import Sequence
 class RunTiming:
     duration_s: float
     average_fps: float
+    quality_warning: str = ""
+    measurement_source: str = ""
 
 
 def run_timing(count: int, total_ms: float) -> RunTiming:
@@ -37,11 +39,9 @@ def metrics_from_valid_frames(frames: Sequence[float], ordered: Sequence[float] 
         k = max(1, math.ceil(n * fraction))
         return 1000 * k / math.fsum(s[-k:])
 
-    def percentile(fraction):
-        return s[min(n - 1, max(0, math.ceil(n * fraction) - 1))]
-
+    # Nearest-rank percentiles using exact integer arithmetic (same as FLM).
     return dict(frames=n, duration_s=timing.duration_s, average_fps=timing.average_fps,
                 one_percent_low_fps=low(.01), point_one_percent_low_fps=low(.001),
-                median_ms=med, p99_ms=percentile(.99), p999_ms=percentile(.999),
+                median_ms=med, p99_ms=s[(99 * n - 1) // 100], p999_ms=s[(999 * n - 1) // 1000],
                 max_ms=s[-1], sigma_ms=math.sqrt(math.fsum((x - mean) ** 2 for x in frames) / n),
                 stutters=n - bisect.bisect_right(s, 2 * med), hitches=n - bisect.bisect_right(s, 50))

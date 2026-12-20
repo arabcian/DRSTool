@@ -61,9 +61,9 @@ Başlangıç ayarları oyunu yeniden başlattığınızda devreye girer.
 | `FLM_TARGET_FPS` | Canlı. `0` doğal kadansı kullanır. `1`–`1000` FPS sınırı koyar. |
 | `FLM_FLOOR_RATIO` | Canlı. İsteğe bağlı taban oranı, 500–1000. Denetleyici bu değer etrafında ayarlamaya devam eder. |
 | `FLM_LOG_LEVEL` | Canlı. `DEBUG`, `INFO`, `WARN` veya `ERROR`. Varsayılan `WARN`, istatistik açıkken `INFO`. |
-| `FLM_STATS` | Başlangıç. `1`, ölçülen flip aralıklarının ortalamasını, p99’unu, en yükseğini ve üretilmiş kare/takılma sayılarını beş saniyede bir yazar. |
-| `FLM_CSV` / `FLM_LOG_FILE` | Başlangıç. Flip başına CSV ve tanılama günlüğü yolları. Günlük varsayılan olarak stderr'e gider. Her başlatma `FLM_CSV` dosyasını baştan yazar; yoldaki `%p` süreç kimliğine dönüşür (her başlatmaya ayrı dosya). Çalışan başka bir sürecin yazdığı yol için `<yol>.2` vb. kullanılır ve günlük gerçekten yazılan dosyayı bildirir. |
-| `FLM_MFG_MULTIPLIER` | Başlangıç. `0` kare üretimini otomatik algılar. `1`–`4` çarpanı sabitler. |
+| `FLM_STATS` | Başlangıç. `1`, ölçülen flip aralıklarının ortalamasını, p99’unu, en yükseğini ve tahmini kare üretimi, güven düzeyi, takılma, ölçüm kaynağı ile örnek kaybını beş saniyede bir yazar. |
+| `FLM_CSV` / `FLM_LOG_FILE` | Başlangıç. Flip başına CSV ve tanılama günlüğü yolları. Günlük varsayılan olarak stderr'e gider. Her başlatma `FLM_CSV` dosyasını baştan yazar ve her satırda benzersiz oturum kimliği kullanır; yoldaki `%p` süreç kimliğine dönüşür (her başlatmaya ayrı dosya). Çalışan başka bir sürecin yazdığı yol için `<yol>.2` vb. kullanılır ve günlük gerçekten yazılan dosyayı bildirir. |
+| `FLM_MFG_MULTIPLIER` | Başlangıç. `0` zamanlama örüntüsünden temkinli tahmin yapar. `1`–`4` profil çarpanını sabitler; tek tek karelerin kökenini doğrulamaz. |
 | `FLM_RT_PRIORITY` / `FLM_MEASURE_CPU` | Başlangıç. Ölçüm iş parçacığı için SCHED_FIFO önceliği ve CPU listesi (ör. `0-3,8`). Varsayılan olarak uygulamanın zamanlama ve CPU affinity ayarları devralınır. |
 
 `FLM_PROFILE=vrr|mfg|latency|cap|off` ve `FLM_MODE=limiter` takma adları geçerlidir.
@@ -85,6 +85,39 @@ dosyasına `FLM_MODE=off` yazın ve iki koşuda da aynı sahneyi ölçün. Shade
 derlemesi tamamlandıktan sonraki `interval_ns` değerlerinin p99’unu ve standart
 sapmasını karşılaştırın. CSV seçildiyse kapalı modda ve FPS sınırlayıcıyla da
 kayıt alınır.
+
+Yeni CSV şemasında yalnızca `event=frame` satırları normal kare aralığıdır.
+250 ms üzerindeki `long_gap` satırları ham boşluk süresini saklar; kaynak
+uygulama duraklaması veya gerçek takılma olabilir, kesinlik yoktur. `immediate`,
+`timeout`, `batch_loss` ve diğer süreksizlik olayları güvenilir olmayan aralıkları
+belirtir. `loss_total` kayıp kayıtları, `summary` başarılı gönderim sayısını
+raporlar. Geçerli aralık/gönderim oranı düşükse karşılaştırmayı güvenilir saymayın;
+MAILBOX doğal olarak bazı gönderimleri değiştirebilir. Ani süreç sonlandırması
+son özeti engelleyebilir. `source` sürücü zaman damgası (`display_timing`) ile
+beklemeden tahmin edilen zamanları (`present_wait`) ayırır.
+
+`slot` gerçek başarılı gönderim sırası, `present_id` Vulkan kimliğidir.
+`arrival_ns` ve `input_interval_ns` bekleme öncesi geliş zamanı ve aralığıdır.
+`pacing=1` taban veya FPS sınırı mekanizmasının etkin olduğunu gösterir; fiilî
+bekleme için `held` ve `wait_ns` kullanılır. Bu bekleme uçtan uca giriş
+gecikmesi değildir. Seri sunumlarda önceki yapay beklemeyi tahminden ayırmak
+üzere `previous_wait_ns` de kaydedilir. Vulkan kare kökeni sağlamadığı için
+`is_fake=-1` (bilinmiyor); `estimated_fake` ayrı tahmindir (-1 bilinmiyor,
+0 muhtemelen doğal, 1 muhtemelen üretilmiş). `mfg_confidence`: 0 belirsiz,
+40 önceki beklemeyle düzeltilen tahmin, 70 güçlü kümelenme tahmini,
+100 kullanıcı/profil çarpanı (köken doğrulaması değildir).
+
+`session_id` zincir yeniden oluşturulsa da süreç başlatmasını tanımlar.
+Analizci eski ve yeni şemayı okur; dosya baştan yazıldıysa tamamını, gerçekten
+ekleme yapıldıysa yalnızca yeni satırları sayar. Eski şemada tamamen aynı byte
+önekine sahip yeniden yazmayı eklemeden ayırmak mümkün değildir.
+
+AUTO/LATENCY belirsiz örüntüde yalnızca çok kısa kare aralıklarına temkinli
+müdahale eder. Güçlü kümelenme için iki pencere gerekir. Bekleme öncesi veri
+varsa periyodik sert yarım-taban ölçümü yapılmaz; veri yoksa kısa ve kademeli
+gevşetme kullanılır. FIFO kararı zincir/sunum modu veya sürücünün bildirdiği
+yenileme periyodu değişince yeniden değerlendirilir; FLM'nin kendi düzenlediği
+çıktı sabit yenilemenin kanıtı sayılmaz.
 
 ## v2.x'ten geçiş
 

@@ -368,4 +368,7 @@ class FrametimeWidget(QWidget):
                              'run the same repeatable scene for a fair comparison')
             if ds[0]['kind'] != ds[1]['kind']:
                 extra.append('⚠ Different log types; verify both capture the same frame stream')
+            sources = {source for d in ds for source in d['metrics'].get('flm_quality', {}).get('sources', [])}
+            if len(sources) > 1:
+                extra.append('⚠ FLM captures use different timing sources')
         self._status.setText("  ".join(extra))
