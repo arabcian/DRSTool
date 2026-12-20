@@ -84,7 +84,7 @@ class CoreUtilitiesTests(unittest.TestCase):
             game = SimpleNamespace(launcher="Lutris", key="lutris:example")
             with patch.object(winetricks.shutil, "which",
                               side_effect=lambda name: "/usr/bin/umu-run" if name == "umu-run" else None):
-                name, runner, choices = winetricks.lutris_runners(game, home)
+                name, runner, choices, _ = winetricks.lutris_runners(game, home)
             self.assertEqual(name, "GE-Proton9-20")
             self.assertEqual(runner.proton, str(build))
             self.assertIn("GE-Proton9-20", dict(choices))
