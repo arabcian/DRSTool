@@ -19,7 +19,7 @@ from .base import find_bundled_dir, pkexec_auth_failed
 from .i18n import tr
 from .theme import SCROLLABLE_CONTROL_QSS
 from .tool_ui import _tool_btn, _TOOL_GROUP_SS, FLM_FIELD_SS
-from .widgets import _NO_SCROLL_FILTER, ElidedLabel
+from .widgets import _NO_SCROLL_FILTER, ElidedLabel, FlowLayout
 
 
 # ============================================================================
@@ -791,9 +791,9 @@ QSpinBox::up-button, QSpinBox::down-button{ width:16px; }
         if isinstance(_epp_ctrl, QCheckBox):
             _epp_present = Path("/sys/module/amd_pstate/parameters/epp_boost").exists()
             if _epp_present:
-                kernel_note("SET_EPP_BOOST", "supported")
+                kernel_note("SET_EPP_BOOST", tr("supported"))
             else:
-                kernel_note("SET_EPP_BOOST", "not present")
+                kernel_note("SET_EPP_BOOST", tr("not present"))
                 _epp_ctrl.setToolTip(
                     _epp_ctrl.toolTip()
                     + tr("\n\nThis kernel does not expose "
@@ -812,9 +812,9 @@ QSpinBox::up-button, QSpinBox::down-button{ width:16px; }
             _x3d_matches = list(Path("/sys/bus/platform/drivers/amd_x3d_vcache").glob("*/amd_x3d_mode")) \
                 if Path("/sys/bus/platform/drivers/amd_x3d_vcache").is_dir() else []
             if _x3d_matches:
-                kernel_note("SET_X3D_VCACHE_MODE", "supported")
+                kernel_note("SET_X3D_VCACHE_MODE", tr("supported"))
             else:
-                kernel_note("SET_X3D_VCACHE_MODE", "not present")
+                kernel_note("SET_X3D_VCACHE_MODE", tr("not present"))
                 _x3d_ctrl.setToolTip(
                     _x3d_ctrl.toolTip()
                     + tr("\n\nNo amd_x3d_vcache driver instance was found under "
@@ -825,8 +825,7 @@ QSpinBox::up-button, QSpinBox::down-button{ width:16px; }
                 )
 
         # Save / status / log button row
-        action_row = QHBoxLayout()
-        action_row.setSpacing(6)
+        action_row = FlowLayout()           # wraps on narrow windows instead of widening the page
         self._save_btn = _tool_btn(
             tr("💾  Save to /etc/ (pkexec)"), "#76b900", "#76b900", "#0c0e12", bold=True
         )
@@ -844,7 +843,6 @@ QSpinBox::up-button, QSpinBox::down-button{ width:16px; }
         recover_btn = _tool_btn(tr("Safe recovery"))
         recover_btn.clicked.connect(lambda: self._on_safe_recover())
         action_row.addWidget(recover_btn)
-        action_row.addStretch()
         settings_layout.addLayout(action_row)
 
         save_note = QLabel(tr(
@@ -1137,16 +1135,16 @@ QPlainTextEdit{
             try:
                 current = LGTUNE_CONF.read_bytes().decode("utf-8")
             except (OSError, UnicodeError) as exc:
-                self._log(f"Unable to read current config: {exc}")
+                self._log(tr("Unable to read current config: {value_1}").format(value_1=exc))
                 return
             if current != getattr(self, "_loaded_conf_text", None):
-                self._log("Configuration changed on disk; reload before saving.")
+                self._log(tr("Configuration changed on disk; reload before saving."))
                 return
             generated = self._conf_values(conf_text)
             changes = {key: value for key, value in generated.items()
                        if value != self._loaded_widget_values.get(key)}
             if not changes:
-                self._log("No settings changed.")
+                self._log(tr("No settings changed."))
                 return
             conf_text = merge_lgtune_config(current, changes)
             expected = hashlib.sha256(current.encode()).hexdigest()

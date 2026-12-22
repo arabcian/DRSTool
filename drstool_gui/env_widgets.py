@@ -17,7 +17,7 @@ from .i18n import current_language, tr
 from .catalog_data import (
     ALL_ENV_VARS, DXVK_CONFIG_KEY_NAMES, DXVK_CONFIG_KEYS, DXVK_KEY_GROUPS, ENV_CATEGORY_ORDER,
     grouped_names, LOG_ENV_OFF, LOG_ENV_ON, LOG_ENV_UNSET_OFF, LOG_VKD3D_CONFIG_FLAGS,
-    VKD3D_CONFIG_DESCS, VKD3D_FLAG_GROUPS, vkd3d_config_tokens,
+    NEW_ENV_VARS, VKD3D_CONFIG_DESCS, VKD3D_FLAG_GROUPS, vkd3d_config_tokens,
 )
 from .favorites import FAVS
 from .perf_trace import GuiPerfTimer
@@ -121,6 +121,7 @@ class EnvVarsWidget(QListWidget):
         self._displayed_values: Dict[str, str] = {}
         self.only_set = False
         self.only_fav = False
+        self.only_new = False
 
         self.setSelectionMode(QListWidget.SingleSelection)
         self.itemClicked.connect(self._on_item_clicked)
@@ -194,6 +195,9 @@ class EnvVarsWidget(QListWidget):
                             if (not self.only_set or ev.name in self._values)
                             and (not self.only_fav or FAVS.is_fav("env", ev.name))]
                 show_gs = show_gs and not self.only_fav and (not self.only_set or self._gamescope_on)
+            if self.only_new:
+                matching = [ev for ev in matching if ev.name in NEW_ENV_VARS]
+                show_gs = False
             if not matching and not show_gs:
                 continue
 

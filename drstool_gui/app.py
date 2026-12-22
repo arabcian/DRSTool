@@ -4,7 +4,6 @@ import logging
 import os
 import sys
 import time
-from typing import Optional
 
 from PySide6.QtCore import QLibraryInfo, QTranslator
 from PySide6.QtGui import QIcon
@@ -13,17 +12,15 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 from drstool_core import applog
 
 from .i18n import current_language, tr
-from .app_dialogs import UXFilter
 from .base import APP_ID, APP_TITLE, apply_wayland_app_id, ICON_PATH
 from .cli import _cli_parse, _cli_wants, cli_exec, cli_run
-from .main_window import MainWindow
 from .theme import APPEARANCE, apply_theme
 from .user_catalog import apply_user_catalog, load_user_catalog
 
 _log = logging.getLogger(__name__)
 
 
-_UX_FILTER: Optional[UXFilter] = None
+_UX_FILTER = None
 
 
 def main():
@@ -40,6 +37,9 @@ def main():
     if _cli_wants(cli_args):
         cli_run(cli_args)                     # headless; exits
     sys.argv = sys.argv[:1] + cli_rest        # whatever is left belongs to Qt
+    # Imported here: a game start through --run must not load the whole GUI first
+    from .app_dialogs import UXFilter
+    from .main_window import MainWindow
 
     # PySide6 prints an unhandled exception raised inside a slot to stderr and
     # then carries on, which can leave the UI half-rebuilt and silently broken

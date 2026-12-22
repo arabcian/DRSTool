@@ -1,5 +1,5 @@
 {
- "source": "Winetricks/winetricks files/verbs/dlls.txt @ f3890f6 (LGPL-2.1)",
+ "source": "Winetricks/winetricks files/verbs/dlls.txt @ cee3f9a (LGPL-2.1)",
  "categories": [
   {
    "id": "vcpp",
@@ -1722,6 +1722,11 @@
   {
    "verb": "webio",
    "desc": "MS Windows Web I/O (Microsoft, 2011)",
+   "cat": "web"
+  },
+  {
+   "verb": "webview2",
+   "desc": "MS Edge WebView2 Evergreen Runtime (Microsoft, 2020)",
    "cat": "web"
   },
   {

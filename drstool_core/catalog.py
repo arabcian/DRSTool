@@ -9,6 +9,7 @@ only has to spell out what is special about it.
     gamescope_flags.json    list of GamescopeFlagDef
     dxvk_config_keys.json   [[key, kind, options-or-default, description], ...]
     vkd3d_config_descs.json {VKD3D_CONFIG flag: description}
+    whats_new.json          what each catalog update added or changed
 """
 
 from __future__ import annotations
@@ -50,6 +51,11 @@ def env_var_groups() -> Dict[str, List[EnvVarDef]]:
 
 def gamescope_flags() -> List[GamescopeFlagDef]:
     return [GamescopeFlagDef(**d) for d in _read("gamescope_flags.json")]
+
+
+def whats_new() -> List[dict]:
+    """Catalog updates, newest first: {date, env, dxvk_config, drs, …, changed}."""
+    return _read("whats_new.json")["releases"]
 
 
 def dxvk_config_keys() -> List[Tuple]:

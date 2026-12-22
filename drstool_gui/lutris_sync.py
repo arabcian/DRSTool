@@ -8,6 +8,7 @@ from drstool_core.file_transactions import atomic_write_json
 from drstool_core.yaml_merge import merge_lutris_yaml
 from drstool_core.lutris_config_scan import scan_game_configs
 import os
+import re
 import shlex
 import shutil
 import tempfile
@@ -37,6 +38,10 @@ from .toasts import offer_undo
 from .tasks import TASKS, _NAV
 
 _log = logging.getLogger(__name__)
+
+
+class ForeignPrefixError(ValueError):
+    """The game has its own command prefix, which Game Tune must not replace."""
 
 
 # ============================================================================
@@ -448,6 +453,13 @@ class LutrisSyncWidget(QWidget):
         worker.scanned.connect(self._on_scan_complete)
         worker.finished.connect(self._scan_finished)
         worker.start()
+
+    def scan_now(self):
+        """Scan and wait for the result: the headless CLI has no event loop for the thread."""
+        self._scan_timer.stop()
+        self._scan_worker = _LutrisScanThread(self._games_dir, self._scan_cache)
+        self._scan_worker.scanned.connect(self._on_scan_complete)
+        self._scan_worker.run()
 
     def _scan_finished(self):
         if self._scan_again:
@@ -894,6 +906,10 @@ class LutrisSyncWidget(QWidget):
                 self._current_yaml_text, system_keys, env_vars,
                 self._owned(self._games[index].path)
             )
+        except ForeignPrefixError as e:
+            self._preview.setPlainText(f"⚠ {e}")
+            self._apply_btn.setEnabled(False)
+            return
         except Exception as e:
             self._preview.setPlainText(tr("(Could not parse this game's YAML: {value_1})").format(value_1=e))
             self._apply_btn.setEnabled(False)
@@ -974,7 +990,7 @@ class LutrisSyncWidget(QWidget):
                 known_legacy = re.fullmatch(re.escape(cls._LGTUNE_WRAPPER_PATH) +
                                             r" RUN(?: -[0-9]+)?(?: --)?", str(existing))
                 if not (known_session or known_legacy or existing == GamescopeFlagsWidget.MANGOHUD_PREFIX):
-                    raise ValueError("Custom command prefix preserved; remove or integrate it explicitly before enabling Game Tune.")
+                    raise ForeignPrefixError(tr("Custom command prefix preserved; remove or integrate it explicitly before enabling Game Tune."))
         return merge_lutris_yaml(original_text, system_keys, env_vars, owned)
 
     @staticmethod

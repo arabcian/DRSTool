@@ -261,7 +261,7 @@ def _tm_variants(tool: TMTool):
         ok = lambda n: "staging" not in n
         return [(lambda t: f"{t} (amd64)", lambda n: ok(n) and "amd64" in n and "wow64" not in n),
                 (lambda t: f"{t} (wow64)", lambda n: ok(n) and "amd64-wow64" in n)]
-    if tool.id == "proton-cachyos":
+    if tool.id in ("proton-cachyos", "proton-wineland"):
         lvl = _tm_cpu_level()
 
         def fits(n):
@@ -272,9 +272,11 @@ def _tm_variants(tool: TMTool):
 
 
 def _tm_prio(tool: TMTool, name: str) -> int:
-    if tool.id == "proton-cachyos":
+    if tool.id in ("proton-cachyos", "proton-wineland"):
         m = _TM_HWCAP.search(name)
         return int(m.group(1) or 1) if m else 0
+    if tool.id == "ge-proton":          # 11-18+ ship GE-Proton11-19.tar.gz and GE-Proton11-19-x86_64.tar.gz
+        return 0 if "x86_64" in name else 1
     return 0
 
 

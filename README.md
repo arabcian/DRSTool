@@ -45,7 +45,7 @@ assumed to match an FPS cap. See `GELISTIRMELER_F02_F04_F09_TR.md` for details.
 - Preview of the resulting command/environment before applying
 
 ### Environment Variables
-The Environment tab covers 317 variables in these groups:
+The Environment tab covers 352 variables in these groups:
 
 - **DXVK** (incl. `DXVK_HUD` flag grid and the `DXVK_CONFIG` key picker)
 - **DXVK forks**: d7vk, dxvk-low-latency, dxvk-gplasync-lowlatency, DXVK-Sarek (each labelled with the Proton fork it belongs to)
@@ -69,7 +69,7 @@ Builds `gamescope` command lines from a flag catalog (upscaling, frame pacing, i
 - **Session restore**: the last profile, the *Only set* / *Favorites* chips, the selected DRS setting / variable and the open tool or sync tab come back on start (switch off in Appearance)
 - **Appearance** (⚙ › Appearance, Ctrl+,): dark or light theme, accent colour (green, blue, cyan, violet, orange, red, pink), list density (compact / default / spacious) and UI scale 70–200 %. They are read at start-up; *Save & restart* relaunches after offering to save unsaved changes. The accent also colours "ok" states, which are green by default
 - **Keyboard and screen readers**: Tab / Shift+Tab reach the top bar as well, a focus ring shows the focused control, and controls get accessible names (from their text, placeholder, label or tooltip) the first time they are shown
-- "Only set" and "Favorites" chips narrow the lists to what is configured or starred
+- "Only set" and "Favorites" chips narrow the lists to what is configured or starred; "New" shows the variables the latest catalog update added
 - The **Lint** button checks the whole configuration for combinations that contradict each other (see Linter below). It also knows DRS: Multi-Frame Generation on a pre-RTX 50 card, Frame Generation before RTX 40, DLSS on a GTX, a GPU-arch spoof that is newer than / identical to the real card, DLSS-SR Scaling without Custom mode, DLSSG Dynamic-only settings, Smooth Motion stacked on Frame Generation
 - **Undo / redo** (Ctrl+Z, Ctrl+Shift+Z / Ctrl+Y, ↶ ↷ in the top bar): every change to DRS settings, arch, env vars and gamescope is one step — profile loads, imports, recipes, lint fixes and *Reset* included. Typing in one field collapses into a single step. The arrow next to Undo lists the last 30 steps; click one to jump there
 - **Unsaved-changes marker is exact**: it compares the editor with the saved profile, so undoing back to the saved state clears it. Click the profile name in the top bar to see the diff and *Revert to saved*
@@ -122,9 +122,9 @@ The sync tabs write the current configuration to wherever the game is started fr
 **Build and tune**
 - **vk_flip_meter**: export FLM settings to `flm.conf` with automatic live reload
 - **lutris-game-tune**: edit the tuner config and the per-game Lutris settings
-- **DLL Manager** (replaces the former DLSS Updater and Prefix Doctor): finds the games on this system — Steam, Lutris, Heroic (Epic / GOG / Amazon / side-loaded), Bottles and folders you add — and shows, per game, the DLSS SR / RR / FG and Streamline versions it ships and the DXVK / vkd3d-proton / dxvk-nvapi versions in its Wine prefix. *Check for updates* lists every build on NVIDIA's NGX servers (staged drops included, SHA-256 checked) and the newest GitHub releases; pick a target version per component, tick games (or *select games with updates*) and *Update selected*. Only files a game already has are replaced (a Streamline install is updated as a set), symlinks are never written through, each file is swapped atomically and backed up under `~/.local/share/drstool/dll-backups/`; *Restore…* puts the originals back unless the game has replaced them since. Proton prefixes are left to Proton; games with anti-cheat are never selected automatically. *Download only…* saves the chosen DLSS / Streamline versions into a folder The **⊞ Windows libraries…** button on the top row installs **all 326 libraries of winetricks' *dlls* category** into the selected game's Wine prefix (winetricks, or protontricks for Steam/Proton games): Visual C++, DirectX / D3DX, .NET, codecs …; searchable and grouped, with the ones already in the prefix marked (from `winetricks.log`), the ★ ones games ask for most on top, and the command shown before it runs. The same window opens from the Games card (*Windows libraries…*); when the game's log says `MSVCP140.dll not found` or similar, the card offers *Fix: install vcrun2022…* with the right library already ticked. *Restore…* also removes DLLs that “install missing” added to a prefix.
+- **DLL Manager** (replaces the former DLSS Updater and Prefix Doctor): finds the games on this system — Steam, Lutris, Heroic (Epic / GOG / Amazon / side-loaded), Bottles and folders you add — and shows, per game, the DLSS SR / RR / FG and Streamline versions it ships and the DXVK / vkd3d-proton / dxvk-nvapi versions in its Wine prefix. *Check for updates* lists every build on NVIDIA's NGX servers (staged drops included, SHA-256 checked) and the newest GitHub releases; pick a target version per component, tick games (or *select games with updates*) and *Update selected*. Only files a game already has are replaced (a Streamline install is updated as a set), symlinks are never written through, each file is swapped atomically and backed up under `~/.local/share/drstool/dll-backups/`; *Restore…* puts the originals back unless the game has replaced them since. Proton prefixes are left to Proton; games with anti-cheat are never selected automatically. *Download only…* saves the chosen DLSS / Streamline versions into a folder The **⊞ Windows libraries…** button on the top row installs **all 327 libraries of winetricks' *dlls* category** into the selected game's Wine prefix (winetricks, or protontricks for Steam/Proton games): Visual C++, DirectX / D3DX, .NET, codecs …; searchable and grouped, with the ones already in the prefix marked (from `winetricks.log`), the ★ ones games ask for most on top, and the command shown before it runs. The same window opens from the Games card (*Windows libraries…*); when the game's log says `MSVCP140.dll not found` or similar, the card offers *Fix: install vcrun2022…* with the right library already ticked. *Restore…* also removes DLLs that “install missing” added to a prefix.
 - **MangoHud** and **vkBasalt**: option builders for the overlay / post-processing config
-- **Tool Manager** (Extra Tools › Build & install): downloads Proton forks (GE-Proton, Proton-CachyOS, Proton-EM, dwproton, Proton-Tkg, Luxtorpeda, Boxtron, Roberta, Steam-Play-None, SteamTinkerLaunch), Wine builds (Lutris-Wine, Kron4ek, Wine-Tkg), DXVK (release / Async / nightly) and vkd3d (proton / lutris) into Steam's `compatibilitytools.d`, Lutris, Heroic, Bottles, the umu folder or any folder you pick — the same catalogue and folder layout as [protondl](https://davidotek.github.io/protondl/), so tools installed by either program are recognised by both. Archives are SHA-512-verified where the project publishes a checksum, unpacked into a staging folder first (a failed or cancelled install leaves nothing behind) and can be updated (optionally removing the old version), removed, or set as Steam's global default Proton. Proton-CachyOS picks the best x86-64 level your CPU supports. Set `GITHUB_TOKEN` before starting DRSTool to lift GitHub's 60 requests/hour API limit
+- **Tool Manager** (Extra Tools › Build & install): downloads Proton forks (GE-Proton, Proton-CachyOS, Proton-Wineland, Proton-EM, dwproton, Proton-Tkg, Luxtorpeda, Boxtron, Roberta, Steam-Play-None, SteamTinkerLaunch), Wine builds (Lutris-Wine, Kron4ek, Wine-Tkg), DXVK (release / Async / nightly) and vkd3d (proton / lutris) into Steam's `compatibilitytools.d`, Lutris, Heroic, Bottles, the umu folder or any folder you pick — the same catalogue and folder layout as [protondl](https://davidotek.github.io/protondl/), so tools installed by either program are recognised by both. Archives are SHA-512-verified where the project publishes a checksum, unpacked into a staging folder first (a failed or cancelled install leaves nothing behind) and can be updated (optionally removing the old version), removed, or set as Steam's global default Proton. Proton-CachyOS picks the best x86-64 level your CPU supports. Set `GITHUB_TOKEN` before starting DRSTool to lift GitHub's 60 requests/hour API limit
 
 **Check and diagnose**
 - **Linter**: finds combinations that contradict each other or cannot work on this system (e.g. `PROTON_NVIDIA_LIBS` with WoW64, FSR4 on NVIDIA, double latency stacks); many findings have a one-click fix
@@ -166,12 +166,16 @@ Each `--env NAME=VALUE` before `--` overrides the profile for that launch.
 Repeat the option for multiple variables. The last value for a name wins, and
 `NAME=` passes an empty value. Run the command without `--env` to use the saved profile values.
 
+`drstool --run "My Game" --with "HDR" -- COMMAND` puts a second saved profile on top of the
+first for that launch: whatever it sets replaces the value of the first, everything else stays.
+Repeat `--with` for more layers. `DXVK_CONFIG` and `VKD3D_CONFIG` are replaced as a whole.
+
 Exit status: 0 ok, 1 lint errors / failed write, 2 bad arguments or not found.
 
 #### Maintenance and safety reports
 
 These print JSON. Only `--restore-preview --apply`, `--archive-health --remove`,
-`--trial-end` and `--trial-run` change files.
+`--trial-end`, `--trial-run` and `--modernize --apply` change files.
 
 | Command | What it does |
 |---|---|
@@ -183,6 +187,9 @@ These print JSON. Only `--restore-preview --apply`, `--archive-health --remove`,
 | `drstool --archive-health [--verify] [--remove DIR…]` | checks every saved offline archive on its own (metadata types, size, SHA-512 with `--verify`, publisher verification, last install date); deletes only the folders you name |
 | `drstool --explain-setting NAME [--profile P] [--env NAME=VALUE]` | what a variable needs (layer, switch, version note), what overrides it, and the expected effect with those values: `active`, `inactive`, `overridden`, `unknown` or `not-set` |
 | `drstool --storage-budget [--game-key KEY]` | space used per game by DLL / prefix backups, session folders, captures and Proton logs, plus saved archives, and how much could be cleaned. The oldest and newest sound backups and unfinished transactions are never counted as reclaimable |
+| `drstool --driver-check [PROFILE] [--driver-version X]` | what the installed NVIDIA driver version means for the profiles: variables it does not read yet, and known problems a later version fixes, with that version (from NVIDIA's release notes). The linter shows the same notes for the settings in use |
+| `drstool --modernize [PROFILE] [--apply]` | settings that current DXVK, vkd3d-proton and Proton releases no longer read, with their replacement (e.g. `DXVK_FRAME_RATE` → `dxvk.maxFrameRate`). Settings a fork chosen in the profile still reads are left alone. Without `--apply` nothing is written; the linter offers the same steps as one-click fixes |
+| `drstool --whats-new` | what the last catalog update added and changed. The *New* chip in the Environment tab lists the new variables |
 
 ### Lutris notes
 Lutris writes to its own config as well; if you edit a game in both places, use the external-change banner (above) and *Load from selected game* to bring DRSTool back in sync.

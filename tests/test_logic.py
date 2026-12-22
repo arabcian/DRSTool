@@ -8,6 +8,7 @@ GPU generation detection, and the shared core helpers.
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -29,13 +30,13 @@ def setUpModule():
     # drstool_gui is imported here, not at discovery time: test_gui needs to import it
     # only after it has set up its fake home.
     global frame_stats, parse_launch_text, lint_config, _log_analyse, detect_real_arch
-    global LutrisSyncWidget, parse_nip, UndoTimeline, SysInfo
+    global ForeignPrefixError, GamescopeFlagsWidget, LutrisSyncWidget, parse_nip, UndoTimeline, SysInfo
     from drstool_gui.frametime import frame_stats
     from drstool_gui.launch_import import parse_launch_text
     from drstool_gui.lint import lint_config
     from drstool_gui.logs import _log_analyse
     from drstool_gui.lookup import detect_real_arch
-    from drstool_gui.lutris_sync import LutrisSyncWidget
+    from drstool_gui.lutris_sync import ForeignPrefixError, GamescopeFlagsWidget, LutrisSyncWidget
     from drstool_gui.nip_import import parse_nip
     from drstool_gui.state import UndoTimeline
     from drstool_gui.sysinfo import SysInfo
@@ -229,6 +230,35 @@ class LutrisMergeTests(unittest.TestCase):
         self.assertEqual(d["wine"]["version"], "ge")
         self.assertEqual(d["system"]["env"]["DXVK_HUD"], "fps")
         self.assertEqual(d["system"]["env"].get("MY_OWN"), "keep")
+
+    def test_game_tune_replaces_only_its_own_command_prefix(self):
+        session = LutrisSyncWidget._LGTUNE_SESSION_PATH
+        new = {"prefix_command": f"{session} --nice -10 --"}
+        for old in (f"{session} --polkit --nice -5 --profile fps --", GamescopeFlagsWidget.MANGOHUD_PREFIX,
+                    f"{LutrisSyncWidget._LGTUNE_WRAPPER_PATH} RUN -10 --", new["prefix_command"]):
+            text, *_ = LutrisSyncWidget._merge_yaml(f"system:\n  prefix_command: {old}\n", new, {})
+            self.assertIn(new["prefix_command"], text)
+        for old in ("taskset -c 0-7", f"{session} --nice -10 -- gamemoderun"):
+            with self.assertRaises(ForeignPrefixError):
+                LutrisSyncWidget._merge_yaml(f"system:\n  prefix_command: {old}\n", new, {})
+
+
+class LutrisCliTests(unittest.TestCase):
+    def test_apply_waits_for_the_game_scan(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            games = home / "data/lutris/games"
+            games.mkdir(parents=True)
+            game = games / "demo-1.yml"
+            game.write_text("game:\n  exe: /g/x.exe\n")
+            (home / "config/drstool").mkdir(parents=True)
+            (home / "config/drstool/profiles.json").write_text('{"P": {"env_vars": {"DXVK_HUD": "fps"}, "settings": {}}}')
+            env = {**os.environ, "HOME": tmp, "XDG_CONFIG_HOME": f"{tmp}/config", "XDG_DATA_HOME": f"{tmp}/data",
+                   "XDG_STATE_HOME": f"{tmp}/state", "XDG_CACHE_HOME": f"{tmp}/cache", "QT_QPA_PLATFORM": "offscreen"}
+            run = subprocess.run([sys.executable, str(ROOT / "DRSTool.py"), "--apply", "P", "--lutris", "demo", "--yes"],
+                                 env=env, capture_output=True, text=True, timeout=60)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertIn("DXVK_HUD: fps", game.read_text())
 
 
 class CoreHelperTests(unittest.TestCase):

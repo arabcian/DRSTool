@@ -1,0 +1,94 @@
+{
+  "schema": 1,
+  "source": "NVIDIA Linux driver release notes and README files up to 620.85.02; vkd3d-proton 3.2 change log. Checked 2026-12-22.",
+  "notes": [
+    {
+      "id": "explicit-sync-var",
+      "sev": "info",
+      "below": "575.51.02",
+      "any": ["env:__NV_DISABLE_EXPLICIT_SYNC"],
+      "msg": "__NV_DISABLE_EXPLICIT_SYNC only affects EGL on this driver; GLX and Vulkan read it since 575.51.02."
+    },
+    {
+      "id": "device-groups-var",
+      "sev": "warn",
+      "below": "610.43.02",
+      "any": ["env:__VK_ENABLE_DEVICE_GROUPS"],
+      "msg": "__VK_ENABLE_DEVICE_GROUPS is not read by this driver; it was added in 610.43.02."
+    },
+    {
+      "id": "heap-hang",
+      "sev": "warn",
+      "from": "595",
+      "below": "610.57.04",
+      "any": ["vkd3d:descriptor_heap"],
+      "msg": "The descriptor heap of vkd3d-proton can hang S.T.A.L.K.E.R. 2 (Xid 31) and Forza Horizon 6 on this driver; fixed in 610.57.04."
+    },
+    {
+      "id": "heap-crash",
+      "sev": "info",
+      "from": "610.57.04",
+      "below": "620.70.06",
+      "any": ["vkd3d:descriptor_heap"],
+      "msg": "Final Fantasy VII Rebirth can crash with the descriptor heap of vkd3d-proton on this driver; fixed in 620.70.06."
+    },
+    {
+      "id": "smooth-motion-hang",
+      "sev": "info",
+      "below": "615.71.09",
+      "any": ["env:NVPRESENT_ENABLE_SMOOTH_MOTION"],
+      "msg": "Smooth Motion can hang at game start or after Alt+Tab on this driver; fixed in 615.71.09."
+    },
+    {
+      "id": "wayland-reflex",
+      "sev": "info",
+      "below": "615.71.09",
+      "all": ["env:PROTON_ENABLE_WAYLAND"],
+      "any": ["env:DXVK_NVAPI_VKREFLEX", "env:LOW_LATENCY_LAYER"],
+      "msg": "Reflex (VK_NV_low_latency2) does not work on Wayland swapchains with this driver; fixed in 615.71.09."
+    },
+    {
+      "id": "nr-override",
+      "sev": "info",
+      "below": "620",
+      "any": ["drs:0x10E41E04", "drs:0x10E41DF8"],
+      "msg": "The DLSS-NR override settings have no effect on this driver; its NGX library reads them since the 620 branch."
+    },
+    {
+      "id": "osd-wayland",
+      "sev": "info",
+      "below": "620.70.06",
+      "all": ["env:PROTON_ENABLE_WAYLAND", "env:__GL_SHOW_GRAPHICS_OSD"],
+      "msg": "__GL_SHOW_GRAPHICS_OSD does not show on native Wayland with this driver; it does since 620.70.06."
+    },
+    {
+      "id": "vkd3d-recommended",
+      "sev": "info",
+      "below": "595",
+      "general": true,
+      "msg": "vkd3d-proton 3.2 recommends driver 595 or newer. If Direct3D 12 games misbehave, try VKD3D_CONFIG=no_descriptor_heap."
+    },
+    {
+      "id": "ac-shadows",
+      "sev": "info",
+      "from": "595",
+      "below": "620.70.06",
+      "general": true,
+      "msg": "Assassin's Creed Shadows can lose the GPU device on this driver (a regression of the 595 branch); fixed in 620.70.06."
+    },
+    {
+      "id": "pragmata",
+      "sev": "info",
+      "below": "615.71.09",
+      "general": true,
+      "msg": "PRAGMATA can stop with Xid 109 on this driver; fixed in 615.71.09."
+    },
+    {
+      "id": "tlou2",
+      "sev": "info",
+      "below": "615.78.08",
+      "general": true,
+      "msg": "The Last of Us Part II can show corruption on this driver; fixed in 615.78.08."
+    }
+  ]
+}

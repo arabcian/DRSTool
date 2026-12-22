@@ -5,6 +5,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional
 
+from drstool_core import driver_advisor, modernize
+
 from .catalog_data import ALL_SETTINGS, vkd3d_config_tokens
 from .lookup import (
     _parse_int_any, arch_by_code, arch_rank, canonical_drs_key, detect_real_arch, drs_lookup,
@@ -84,7 +86,8 @@ def lint_config(env: Dict[str, str], drs: Dict[str, str], arch_code: str,
             "PROTON_NVIDIA_LIBS_NO_32BIT only restricts PROTON_NVIDIA_LIBS — which is not enabled.",
             ["PROTON_NVIDIA_LIBS_NO_32BIT"], unset("PROTON_NVIDIA_LIBS_NO_32BIT"))
     # 3. FSR4 on NVIDIA
-    fsr4 = [n for n in ("PROTON_FSR4_UPGRADE", "PROTON_FSR4_INDICATOR", "PROTON_FFX4_UPGRADE")
+    fsr4 = [n for n in ("PROTON_FSR4_UPGRADE", "PROTON_FSR4_INDICATOR", "PROTON_FFX4_UPGRADE",
+                        "PROTON_FSR4_MODEL")
             if _on(env, n)]
     if fsr4 and nv_render:
         add("warn", "fsr4-nvidia",
@@ -228,6 +231,13 @@ def lint_config(env: Dict[str, str], drs: Dict[str, str], arch_code: str,
             "settings only matter if this configuration is for another PC.", [])
     # 19. DRS settings vs. the real GPU generation / mode dependencies
     out += lint_drs_rules(env, drs, arch_code, si, tr=tr)
+    # 20. Settings that current DXVK / vkd3d-proton / Proton releases no longer read
+    for s in modernize.steps(env):
+        add("info", s["code"], s["reason"], [s["name"]],
+            [("env_unset", k) if v is None else ("env_set", k, v) for k, v in s["set"].items()], "Modernize")
+    # 21. What the installed driver version means for these settings
+    for n in driver_advisor.evaluate(si.nv_driver, env, drs):
+        add(n["sev"], "driver-" + n["id"], n["msg"], n["involved"])
     order = {"error": 0, "warn": 1, "info": 2}
     out.sort(key=lambda i: order.get(i.sev, 3))
     return out

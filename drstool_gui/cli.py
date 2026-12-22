@@ -11,17 +11,18 @@ from pathlib import Path
 from PySide6.QtCore import QEventLoop, QTimer
 from PySide6.QtWidgets import QApplication, QMessageBox
 
+from drstool_core import catalog, driver_advisor, modernize
+
 from .i18n import tr
 from . import base as _base
 from .base import _CORE_ERR, APP_TITLE, share_code
 from .launch_line import build_launch_line
 from .lint import lint_config
 from .lookup import _ENV_NAME_RX, canonical_drs_key, canonical_drs_value, drs_lookup
-from .main_window import MainWindow
 from .nip_import import decode_nip_bytes, NipImportWidget, parse_nip
 from .profile_io import lint_profile, profile_share_code
 from .settings_manager import SettingsManager
-from .state import _flat_profile, state_from_profile, state_payload
+from .state import _flat_profile, overlay_profile, state_from_profile, state_payload
 from .sysinfo import SYSHUB
 
 
@@ -111,6 +112,9 @@ def _cli_parse(argv):
     g.add_argument("--archive-health", action="store_true", help=tr("check the saved offline tool archives (JSON)"))
     g.add_argument("--explain-setting", metavar="NAME", help=tr("show what a setting needs and what overrides it (JSON)"))
     g.add_argument("--storage-budget", action="store_true", help=tr("disk space used by DRSTool data per game (JSON)"))
+    g.add_argument("--driver-check", metavar="PROFILE", nargs="?", help=tr("what the installed NVIDIA driver version means for the profiles (JSON)"))
+    g.add_argument("--modernize", metavar="PROFILE", nargs="?", help=tr("list settings that current releases no longer read, with their replacement; --apply writes it (JSON)"))
+    g.add_argument("--whats-new", action="store_true", help=tr("what the last catalog updates added and changed (JSON)"))
     g.add_argument("--trial", action="store_true", help=tr("--apply: write for the next launch only (see --trial-run)"))
     g.add_argument("--run", metavar="PROFILE", help=tr("run a command with a saved profile applied: "
                                                     "drstool --run PROFILE [--env NAME=VALUE]… -- COMMAND [ARG…] "
@@ -122,7 +126,7 @@ def _cli_parse(argv):
     return a, rest
 
 
-_RUN_USAGE = ("usage: drstool --run PROFILE [--env NAME=VALUE]… -- COMMAND [ARG…]\n"
+_RUN_USAGE = ("usage: drstool --run PROFILE [--with PROFILE]… [--env NAME=VALUE]… -- COMMAND [ARG…]\n"
               "       drstool --record PROFILE [--game-key steam:ID] [--scene NAME] "
               "[--capture CSV] -- COMMAND [ARG…]")
 
@@ -390,7 +394,8 @@ def _incident_cli(argv) -> int:
 
 _FEATURE_COMMANDS = ('--restore-preview', '--prefix-map', '--session-files', '--trials',
                      '--trial-end', '--trial-run', '--tool-usage', '--archive-health',
-                     '--explain-setting', '--storage-budget')
+                     '--explain-setting', '--storage-budget', '--driver-check',
+                     '--modernize', '--whats-new')
 
 
 def _scan_games():
@@ -407,8 +412,9 @@ def _print_json(obj) -> None:
 
 def _features_cli(argv) -> int:
     """Restore preview, prefix map, session folders, trials, tool usage, archive
-    health, setting dependencies and storage budget. Only --restore-preview --apply,
-    --archive-health --remove, --trial-end and --trial-run write anything."""
+    health, setting dependencies, storage budget, driver notes, outdated settings and
+    catalog news. Only --restore-preview --apply, --archive-health --remove, --trial-end,
+    --trial-run and --modernize --apply write anything."""
     mode = argv[0]
     parser = _ArgumentParser(prog=f'drstool {mode}', allow_abbrev=False)
     command = []
@@ -450,6 +456,12 @@ def _features_cli(argv) -> int:
         parser.add_argument('--env', action='append', default=[], metavar='NAME=VALUE')
     elif mode == '--storage-budget':
         parser.add_argument('--game-key', default='')
+    elif mode == '--driver-check':
+        parser.add_argument('profile', nargs='?', default='', help=tr('profile to check (default: every saved profile)'))
+        parser.add_argument('--driver-version', default='', help=tr('check this driver version instead of the installed one'))
+    elif mode == '--modernize':
+        parser.add_argument('profile', nargs='?', default='', help=tr('profile to check (default: every saved profile)'))
+        parser.add_argument('--apply', action='store_true', help=tr('write the changes (default: only show them)'))
     opts = parser.parse_args(argv[1:])
     try:
         if mode == '--restore-preview':
@@ -551,10 +563,60 @@ def _features_cli(argv) -> int:
             _print_json(budget(_scan_games(), links=LinkStore().all(), log_dirs=dirs,
                                game_key=opts.game_key))
             return 0
+        if mode == '--whats-new':
+            _print_json([{**r, 'changed': [tr(t) for t in r['changed']]} for r in catalog.whats_new()])
+            return 0
+        if mode in ('--driver-check', '--modernize'):
+            return _profile_check(opts, mode)
     except (OSError, ValueError, TypeError, KeyError, RuntimeError) as ex:
         print(tr('drstool: {value_1}: {value_2}').format(value_1=mode, value_2=ex), file=sys.stderr)
         return 2
     return 2
+
+
+def _profile_check(opts, mode) -> int:
+    """--driver-check and --modernize for one profile, or for all of them."""
+    def err(msg):
+        print(f"drstool: {msg}", file=sys.stderr)
+
+    apply = mode == '--modernize' and opts.apply
+    sm = SettingsManager(read_only=not apply)
+    profiles = sm.get_profiles()
+    names = sorted(profiles)
+    if opts.profile:
+        name = _resolve_profile(profiles, opts.profile, err)
+        if not name:
+            return 2
+        names = [name]
+    if mode == '--driver-check':
+        driver = opts.driver_version or driver_advisor.installed_driver()
+        if not driver_advisor.parse_version(driver):
+            err(tr('no NVIDIA driver found; pass --driver-version, e.g. 615.71.09'))
+            return 2
+
+        def notes(items):
+            return [{**n, 'msg': tr(n['msg'])} for n in items]
+        found = {}
+        for name in names:
+            st = state_from_profile(profiles[name])
+            hits = driver_advisor.evaluate(driver, st['env'], st['settings'])
+            if hits:
+                found[name] = notes(hits)
+        _print_json({'driver': driver, 'profiles': found, 'general': notes(
+            n for n in driver_advisor.evaluate(driver, general=True) if not n['involved'])})
+        return 0
+    report, ok = {}, True
+    if apply:                              # bases first, so that a layer stores no more than it has to
+        names.sort(key=lambda n: -len(sm.children_of(n)))
+    for name in names:
+        env = state_from_profile(profiles[name])['env']
+        todo = modernize.steps(env)
+        if todo:
+            report[name] = [{**s, 'reason': tr(s['reason'])} for s in todo]
+            if apply:
+                ok &= sm.set_env(name, modernize.apply(env, todo))
+    _print_json({'applied': apply and ok, 'profiles': report})
+    return 0 if ok else 1
 
 
 def cli_exec(argv) -> None:
@@ -586,18 +648,24 @@ def cli_exec(argv) -> None:
     if cut == len(argv) - 1 or len(options) % 2:
         err(tr(_RUN_USAGE))
         sys.exit(2)
-    overrides = {}
+    overrides, layers = {}, [argv[1]]
     for flag, assignment in zip(options[::2], options[1::2]):
+        if flag == '--with':
+            layers.append(assignment)
+            continue
         key, separator, value = assignment.partition('=')
         if flag != '--env' or not separator or not _ENV_NAME_RX.fullmatch(key) or '\0' in value:
             err(tr('expected --env NAME=VALUE before --'))
             sys.exit(2)
         overrides[key] = value
     profiles = SettingsManager().get_profiles()
-    name = _resolve_profile(profiles, argv[1], err)
-    if not name:
-        sys.exit(2)
-    env, cmd = run_argv(profiles[name], argv[cut + 1:])
+    prof = None
+    for layer in layers:
+        name = _resolve_profile(profiles, layer, err)
+        if not name:
+            sys.exit(2)
+        prof = profiles[name] if prof is None else overlay_profile(prof, profiles[name])
+    env, cmd = run_argv(prof, argv[cut + 1:])
     if not cmd:
         err(tr('empty launch command'))
         sys.exit(2)
@@ -635,6 +703,7 @@ def _cli_dispatch(a) -> int:
 
     def window(name):
         if not win_box:
+            from .main_window import MainWindow      # only --apply needs it; --run starts a game
             win_box.append(MainWindow())
         w = win_box[0]
         w.settings_manager.load_profile(name)
@@ -727,7 +796,7 @@ def _cli_dispatch(a) -> int:
         ls = w._lutris_sync_widget
         if a.lutris_dir:
             ls._games_dir = Path(a.lutris_dir).expanduser()
-            ls._scan_games()
+        ls.scan_now()
         if not ls._games:
             err(tr('no Lutris game configs found in {value_1}').format(value_1=ls._games_dir))
             return 2
@@ -745,7 +814,11 @@ def _cli_dispatch(a) -> int:
         entry = ls._games[hit[0]]
         system_keys, env_vars, warnings = ls._split_gamescope(ls._collect_all_env())
         original = entry.path.read_text(encoding="utf-8")
-        new_text = ls._merge_yaml(original, system_keys, env_vars, ls._owned(entry.path))[0]
+        try:
+            new_text = ls._merge_yaml(original, system_keys, env_vars, ls._owned(entry.path))[0]
+        except Exception as ex:                    # unreadable YAML, or a command prefix of the user's own
+            err(tr('Could not merge: {value_1}').format(value_1=ex))
+            return 2
         for wmsg in warnings:
             err(tr('warning: {value_1}').format(value_1=wmsg))
         if new_text == original:

@@ -21,6 +21,18 @@
   "csum": ".sha512sum"
  },
  {
+  "id": "proton-wineland",
+  "name": "Proton-Wineland",
+  "kind": "proton",
+  "desc": "Proton-CachyOS fork focused on running games through Wine's native Wayland driver; the best CPU level is picked automatically.",
+  "url": "https://github.com/nanomatters/proton-cachyos",
+  "src": "github",
+  "api": "https://api.github.com/repos/nanomatters/proton-cachyos/releases",
+  "fmt": ".tar.xz",
+  "csum": ".sha512sum",
+  "advanced": true
+ },
+ {
   "id": "proton-tkg",
   "name": "Proton-Tkg",
   "kind": "proton",
@@ -175,9 +187,9 @@
   "name": "RTSP Proton",
   "kind": "proton",
   "desc": "Proton-GE fork by SpookySkeletons.",
-  "url": "https://github.com/SpookySkeletons/proton-ge-rtsp",
+  "url": "https://github.com/SpookySkeletons/proton-rtsp",
   "src": "github",
-  "api": "https://api.github.com/repos/SpookySkeletons/proton-ge-rtsp/releases",
+  "api": "https://api.github.com/repos/SpookySkeletons/proton-rtsp/releases",
   "csum": ".sha512sum",
   "advanced": true
  },

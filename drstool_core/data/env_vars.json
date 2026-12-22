@@ -635,7 +635,7 @@
    "cat": "VKD3D-Proton",
    "vtype": "string",
    "default": "",
-   "desc": "[vkd3d-proton master] Path to an application database file (first line '{vkd3d-proton-app-db v1}') used for game-engine detection, as in vkd3d-proton-app-db-example.txt. Debugging / development."
+   "desc": "[vkd3d-proton ≥3.2] Path to an application database file (first line '{vkd3d-proton-app-db v1}') used for game-engine detection, as in vkd3d-proton-app-db-example.txt. Debugging / development."
   }
  ],
  "NV_ENV_VARS": [
@@ -883,7 +883,7 @@
    "cat": "NVIDIA __GL",
    "vtype": "enum",
    "default": "",
-   "desc": "Shows an on-screen display (OSD) indicator for the graphics API currently in use. Can also be set via nvidia-settings or an application profile.",
+   "desc": "Shows an on-screen display (OSD) indicator for the graphics API currently in use. Can also be set via nvidia-settings or an application profile. Since driver 620.70.06 it also works for Vulkan applications on native Wayland.",
    "options": [
     "0",
     "1"
@@ -1205,6 +1205,66 @@
    "vtype": "enum",
    "default": "",
    "desc": "If set to 1, the swapchain image count will be unchanged. (lsfg-vk.dev/docs/configuration/environment-variables)",
+   "options": [
+    "1"
+   ]
+  },
+  {
+   "name": "__NV_DISABLE_EXPLICIT_SYNC",
+   "cat": "NVIDIA __GL",
+   "vtype": "enum",
+   "default": "",
+   "desc": "1 turns off explicit sync in the NVIDIA driver: EGL, and since 575.51.02 also GLX and Vulkan. Workaround for freezes or flicker with a compositor or XWayland whose explicit-sync support is faulty.",
+   "options": [
+    "1"
+   ]
+  },
+  {
+   "name": "__NGX_CONF_FILE",
+   "cat": "NVIDIA __GL",
+   "vtype": "string",
+   "default": "",
+   "desc": "Path of the NGX configuration file read instead of the default nvidia-ngx-conf.json. The file can set allow_ngx_updater and ngx_models_path (driver README, NGX chapter).",
+   "placeholder": "/path/to/nvidia-ngx-conf.json"
+  },
+  {
+   "name": "__NGX_DISABLE_UPDATER",
+   "cat": "NVIDIA __GL",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[undocumented; read by the driver's NGX library] 1 keeps NGX from starting its updater. Applies to native NGX; for games in Proton see PROTON_ENABLE_NGX_UPDATER.",
+   "options": [
+    "1"
+   ]
+  },
+  {
+   "name": "__NGX_LOG_LEVEL",
+   "cat": "NVIDIA __GL",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[undocumented; read by the driver's NGX library] Log level of native NGX: 0 = off, 1 = on, 2 = verbose.",
+   "options": [
+    "0",
+    "1",
+    "2"
+   ]
+  },
+  {
+   "name": "__VK_ENABLE_DEVICE_GROUPS",
+   "cat": "NVIDIA __GL",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[driver ≥610.43.02] 1 exposes several NVIDIA GPUs as one Vulkan device group. Only useful for applications written for multi-GPU rendering.",
+   "options": [
+    "1"
+   ]
+  },
+  {
+   "name": "__GL_APPLICATION_PROFILE_LOG",
+   "cat": "NVIDIA __GL",
+   "vtype": "enum",
+   "default": "",
+   "desc": "1 prints which application profile files and rules the driver applied to this program. Use it to check a profile made in nvidia-settings.",
    "options": [
     "1"
    ]
@@ -1553,7 +1613,7 @@
    "cat": "Proton",
    "vtype": "enum",
    "default": "",
-   "desc": "Enables NVIDIA's NGX Updater inside the Wine prefix, letting NGX Core download newer DLSS/DLSS-G DLLs at runtime instead of using the ones shipped with the game. This is the one-launch-option way to force a newer DLSS preset via DXVK_NVAPI_DRS_NGX_* (see DXVK-NVAPI category). Known to cause 2nd-run crashes in a few Unreal Engine titles — disable it again if that happens.",
+   "desc": "Enables NVIDIA's NGX Updater inside the Wine prefix, letting NGX Core download newer DLSS/DLSS-G DLLs at runtime instead of using the ones shipped with the game. This is the one-launch-option way to force a newer DLSS preset via DXVK_NVAPI_DRS_NGX_* (see DXVK-NVAPI category). Known to cause 2nd-run crashes in a few Unreal Engine titles — disable it again if that happens. Proton-CachyOS ≥11.0-20261203 also applies the DRS overrides and upgrades Streamline with it.",
    "options": [
     "0",
     "1"
@@ -1681,7 +1741,7 @@
    "cat": "Proton",
    "vtype": "string",
    "default": "",
-   "desc": "[Proton-CachyOS — removed] Enabled the alternative DXVK with both its low-latency and gplasync parts. Removed together with PROTON_DXVK_GPLASYNC when gplasync was dropped from that DXVK; PROTON_DXVK_LOWLATENCY is the remaining option.",
+   "desc": "[Proton-CachyOS — removed] Enabled the alternative DXVK with both its low-latency and gplasync parts. Removed there when gplasync was dropped from that DXVK; PROTON_DXVK_LOWLATENCY is the remaining option. dwproton still ships gplasync: PROTON_DXVK_GPLASYNC.",
    "placeholder": "likely meant PROTON_DXVK_LOWLATENCY"
   },
   {
@@ -1689,7 +1749,7 @@
    "cat": "Proton",
    "vtype": "enum",
    "default": "",
-   "desc": "[Proton-CachyOS — retired] Enabled vkd3d-proton's descriptor-heap path in older builds. Use VKD3D_CONFIG=descriptor_heap on vkd3d-proton ≤3.1; vkd3d-proton master uses the heap by default.",
+   "desc": "[Proton-CachyOS — retired] Enabled vkd3d-proton's descriptor-heap path in older builds. vkd3d-proton 3.2 uses the heap by default (no_descriptor_heap turns it off); on ≤3.1 use VKD3D_CONFIG=descriptor_heap.",
    "options": [
     "0",
     "1"
@@ -1838,7 +1898,7 @@
    "cat": "Proton",
    "vtype": "enum",
    "default": "",
-   "desc": "Use DXVK's d3d8 implementation instead of wined3d for Direct3D 8 games.",
+   "desc": "Use DXVK's d3d8 implementation instead of wined3d for Direct3D 8 games. Not needed on current Proton-GE, where this is the default (PROTON_NO_D8VK turns it off).",
    "options": [
     "0",
     "1"
@@ -1931,8 +1991,8 @@
    "cat": "Proton",
    "vtype": "string",
    "default": "",
-   "desc": "[Proton-GE / Proton-CachyOS] Download amdxcffx64.dll and upgrade games that ship FSR 3.1 to FSR 4. 1 = default version from the upscaler manifest, or pin a version (e.g. 4.1.1). Opt-in. Needs a GPU/driver with FSR4 support — AMD RDNA3/4 only; it has no effect on an NVIDIA GPU (use PROTON_DLSS_UPGRADE there). Replaces the obsolete PROTON_FSR4_RDNA3_UPGRADE.",
-   "placeholder": "1 or e.g. 4.1.1"
+   "desc": "[Proton-GE / Proton-CachyOS] Download amdxcffx64.dll and upgrade games that ship FSR 3.1 to FSR 4. 1 = default version from the upscaler manifest, or pin a version (e.g. 4.1.1). Opt-in. Needs a GPU/driver with FSR4 support — AMD RDNA3/4 only; it has no effect on an NVIDIA GPU (use PROTON_DLSS_UPGRADE there). Replaces the obsolete PROTON_FSR4_RDNA3_UPGRADE. Also accepts the absolute path of a DLL.",
+   "placeholder": "1, e.g. 4.1.1, or /path/to/dll"
   },
   {
    "name": "PROTON_FSR4_INDICATOR",
@@ -2046,7 +2106,7 @@
    "cat": "Proton",
    "vtype": "enum",
    "default": "",
-   "desc": "[Proton-GE] Use D7VK's ddraw implementation for DirectX 7-and-older games (GE spelling of PROTON_D7VK_DDRAW).",
+   "desc": "[Proton-GE — older builds] Use D7VK's ddraw implementation for DirectX 7-and-older games. Current Proton-GE uses D7VK by default; PROTON_NO_D7VK turns it off there.",
    "options": [
     "0",
     "1"
@@ -2428,6 +2488,257 @@
     "1"
    ],
    "desc": "[Proton-CachyOS] Enable rpc-bridge so games running in Proton can set Discord Rich Presence."
+  },
+  {
+   "name": "HOST_LC_ALL",
+   "cat": "Proton",
+   "vtype": "string",
+   "default": "",
+   "desc": "[Valve Proton and forks] Locale for the game. Steam and Proton reset LC_ALL inside the container; Proton copies this value into LC_ALL, so use it for games that need a specific region (e.g. ja_JP.UTF-8). The locale must be generated on the system.",
+   "placeholder": "e.g. ja_JP.UTF-8"
+  },
+  {
+   "name": "PROTON_NO_D7VK",
+   "cat": "Proton",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-GE] Use Wine's own ddraw instead of D7VK for DirectX 7-and-older games. D7VK is the default there, so this is the switch to try when such a game renders incorrectly.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "PROTON_NO_D8VK",
+   "cat": "Proton",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-GE] Use wined3d instead of DXVK for Direct3D 8 games (DXVK's d3d8 is the default there).",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "PROTON_USE_CNC_DDRAW",
+   "cat": "Proton",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-GE] Use cnc-ddraw, a DirectDraw replacement for old 32-bit 2D games. Already switched on for some classic Warcraft / Diablo titles started through umu.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "PROTON_USE_VISTA_FILE_DIALOG",
+   "cat": "Proton",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-GE ≥11-18] Use Wine's Vista-style file dialog. For launchers and mod tools whose open / save window does not work.",
+   "options": [
+    "1"
+   ]
+  },
+  {
+   "name": "PROTON_KEEP_UBISOFT_LAUNCHER",
+   "cat": "Proton",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-GE] Keep Ubisoft Connect running after the game exits. By default Proton-GE closes it once none of its windows is showing, so Steam stops showing the game as running.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "PROTON_DUALSENSE_BT_AS_USB",
+   "cat": "Proton",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-GE] Present a Bluetooth DualSense to the game as a wired one, so games that only know the USB protocol get adaptive triggers, lightbar, rumble, motion and touchpad. On by default when Steam Input is disabled for the game; 0 turns it off.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "PROTON_DUALSENSE_BT_HAPTICS",
+   "cat": "Proton",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-GE] HD haptics of a DualSense over Bluetooth, through the pad's four-channel audio endpoint. On by default together with PROTON_DUALSENSE_BT_AS_USB; 0 turns it off.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "PROTON_DUALSHOCK4_BT_AS_USB",
+   "cat": "Proton",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-GE] Present a Bluetooth DualShock 4 to the game as a wired one, for games that only handle the USB report layout. On by default when Steam Input is disabled for the game; 0 turns it off.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "PROTON_DUALSHOCK4_BT_AUDIO",
+   "cat": "Proton",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-GE] Speaker and headset microphone of a DualShock 4 over Bluetooth. On by default together with PROTON_DUALSHOCK4_BT_AS_USB; 0 turns it off.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "PROTON_SONY_BT_STEADY_REPORTS",
+   "cat": "Proton",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-GE] When a Bluetooth Sony pad is presented as a wired DualShock 4, repeat its last state whenever a report is late. Stops games such as God of War from releasing held buttons. On by default; 0 turns it off.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "PROTON_SONY_HIDRAW_XINPUT",
+   "cat": "Proton",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-GE] Translate a DualShock 4 / DualSense to XInput, rumble included. For games whose own Sony button mapping is missing or wrong; the button icons in the game may not change.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "PROTON_ENABLE_KEYBOARD_GAMEPADS",
+   "cat": "Proton",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-GE] Keep the joystick that some analog keyboards (e.g. Keychron HE) expose. It is hidden by default, because it takes the first XInput slot from the real controller.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "PROTON_STEAMINPUT_LAYOUT_DS4",
+   "cat": "Proton",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-GE] Use the DualShock 4 profile for the replacement controller of PROTON_STEAMINPUT_FALLBACK instead of detecting the layout. No effect without that fallback.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "PROTON_STEAMINPUT_LAYOUT_DS5",
+   "cat": "Proton",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-GE] Use the DualSense profile for the replacement controller of PROTON_STEAMINPUT_FALLBACK instead of detecting the layout. No effect without that fallback.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "PROTON_STEAMINPUT_LAYOUT_XBOX",
+   "cat": "Proton",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-GE] Use the Xbox One profile for the replacement controller of PROTON_STEAMINPUT_FALLBACK instead of detecting the layout. No effect without that fallback.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "PROTON_XINPUT_ASYNC_POLL",
+   "cat": "Proton",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-GE] For games that stutter when a controller is disconnected or reconnected: XInput reads answer from the cached state instead of searching for devices. The game may briefly see no controller.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "PROTON_XINPUT_PERSISTENT_PLAYER1",
+   "cat": "Proton",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-GE] Report a neutral first controller while none is connected, for games that only accept a pad that was present at start. Use it together with PROTON_XINPUT_ASYNC_POLL=1.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "PROTON_WAYLAND_GL_OVERLAY_WINDOW",
+   "cat": "Proton",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-GE ≥11-19] Under winewayland.drv, show the Steam overlay of OpenGL games in its own window above the game, as older builds did. Steam screenshots do not capture that window. No effect on umu launches, which always use it.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "PROTON_FSR4_MODEL",
+   "cat": "Proton",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-GE | Proton-CachyOS] Force the FSR 4 model instead of following the GPU. fp8 and int8 need FSR 4 ≥4.1.1, int8_lite and int8_rdna2 need ≥4.1.2. The value is not checked against the GPU. AMD only; no effect on an NVIDIA GPU. Alias of FSR4_MODEL.",
+   "options": [
+    "fp8",
+    "int8",
+    "int8_lite",
+    "int8_rdna2"
+   ]
+  },
+  {
+   "name": "PROTON_SPATIAL_SOUND",
+   "cat": "Proton",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-CachyOS ≥11.0-20261203 | dwproton] Spatial audio for games that support Windows Sonic: 3D sound on headphones through Steam Audio.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "PROTON_DXVK_GPLASYNC",
+   "cat": "Proton",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[dwproton] Switch to the dxvk-gplasync build that dwproton ships. Compiles pipelines asynchronously; do not use it in games with anti-cheat.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "PROTON_ENABLE_MEDIACONV",
+   "cat": "Proton",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-GE | dwproton] Enable the media converter for winegstreamer (in-game videos). Not needed when winedmo plays the video.",
+   "options": [
+    "0",
+    "1"
+   ]
   }
  ],
  "WINE_ENV_VARS": [
@@ -2569,10 +2880,11 @@
    "cat": "Wine",
    "vtype": "enum",
    "default": "",
-   "desc": "[Proton-GE] Enable AMD FSR upscaling inside Wine's fullscreen hack, so a game running at a lower fake resolution is upscaled to the monitor. Works in Vulkan games only (DXVK and VKD3D-Proton included) and needs the fullscreen hack, i.e. not under Wine-Wayland. Vendor-neutral, so it also runs on NVIDIA GPUs.",
+   "desc": "[Proton-GE] Enable AMD FSR upscaling inside Wine's fullscreen hack, so a game running at a lower fake resolution is upscaled to the monitor. Works in Vulkan games only (DXVK and VKD3D-Proton included) and needs the fullscreen hack, i.e. not under Wine-Wayland. Vendor-neutral, so it also runs on NVIDIA GPUs. Proton-CachyOS ≥11.0-20261203 also accepts lite, a cheaper variant.",
    "options": [
     "0",
-    "1"
+    "1",
+    "lite"
    ]
   },
   {
@@ -2686,6 +2998,69 @@
    "default": "",
    "desc": "[GE-Proton | Proton-CachyOS] Choose Wine audio drivers in priority order. Use pulse for PulseAudio alone, or pipewire,pulse,alsa to try native PipeWire first, then PulseAudio and ALSA. Available drivers depend on the build.",
    "placeholder": "pipewire,pulse,alsa"
+  },
+  {
+   "name": "WAYLANDDRV_COMPOSITE_OWNED_WINDOWS",
+   "cat": "Wine",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-GE, after 11-19] winewayland.drv draws a caption-less popup that belongs to another process's window inside that window. On by default; 0 gives such popups their own surface again.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "WAYLANDDRV_IME",
+   "cat": "Wine",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-EM | Proton-GE] Input-method (IME) support under winewayland.drv. Off by default because many games handle it badly; enable it only for games that support an IME.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "WAYLANDDRV_SHORTCUT_INHIBIT",
+   "cat": "Wine",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-EM | Proton-GE] Under winewayland.drv, keep the desktop's own shortcuts (e.g. Alt+Space) from firing while a fullscreen game runs.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "WINE_DISABLE_EXE_ASLR",
+   "cat": "Wine",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-GE] Turn off address randomisation for the .exe only; DLLs are still relocated. For programs that need their preferred base address, such as some old 32-bit ones.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "WINE_CURSOR_SCALE",
+   "cat": "Wine",
+   "vtype": "string",
+   "default": "",
+   "desc": "[Proton-GE] Scale factor of the X11 mouse cursor, 0.25 to 8.",
+   "placeholder": "e.g. 1.5"
+  },
+  {
+   "name": "WINE_USE_TAKE_FOCUS",
+   "cat": "Wine",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[dwproton | Proton-GE] 1 uses the WM_TAKE_FOCUS protocol on X11, a fix for games that stop accepting input after Alt+Tab. 0 keeps Proton-GE from using it.",
+   "options": [
+    "0",
+    "1"
+   ]
   }
  ],
  "DXVK_NVAPI_ENV_VARS": [

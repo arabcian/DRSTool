@@ -159,6 +159,16 @@ class SettingsManager(QObject):
         self._profiles[name] = self._layered(name, resolve_layers(self._profiles, name), base)
         return self._commit_profiles(snapshot)
 
+    def set_env(self, name: str, env_vars: Dict[str, str]) -> bool:
+        """Replace the environment variables a profile results in; a layer keeps storing only
+        what differs from its base."""
+        if not isinstance(self._profiles.get(name), dict):
+            return False
+        snapshot = self._checkpoint_profiles()
+        full = dict(resolve_layers(self._profiles, name), env_vars=dict(env_vars))
+        self._profiles[name] = self._layered(name, full, self.get_base(name))
+        return self._commit_profiles(snapshot)
+
     def set_meta(self, name: str, notes: str, tags: List[str]) -> bool:
         """Free-text notes ("why these settings") and tags of a profile."""
         if not isinstance(self._profiles.get(name), dict):

@@ -1,0 +1,69 @@
+{
+ "schema": 1,
+ "releases": [
+  {
+   "date": "2026-12-22",
+   "env": [
+    "__NV_DISABLE_EXPLICIT_SYNC",
+    "__NGX_CONF_FILE",
+    "__NGX_DISABLE_UPDATER",
+    "__NGX_LOG_LEVEL",
+    "__VK_ENABLE_DEVICE_GROUPS",
+    "__GL_APPLICATION_PROFILE_LOG",
+    "HOST_LC_ALL",
+    "PROTON_NO_D7VK",
+    "PROTON_NO_D8VK",
+    "PROTON_USE_CNC_DDRAW",
+    "PROTON_USE_VISTA_FILE_DIALOG",
+    "PROTON_KEEP_UBISOFT_LAUNCHER",
+    "PROTON_DUALSENSE_BT_AS_USB",
+    "PROTON_DUALSENSE_BT_HAPTICS",
+    "PROTON_DUALSHOCK4_BT_AS_USB",
+    "PROTON_DUALSHOCK4_BT_AUDIO",
+    "PROTON_SONY_BT_STEADY_REPORTS",
+    "PROTON_SONY_HIDRAW_XINPUT",
+    "PROTON_ENABLE_KEYBOARD_GAMEPADS",
+    "PROTON_STEAMINPUT_LAYOUT_DS4",
+    "PROTON_STEAMINPUT_LAYOUT_DS5",
+    "PROTON_STEAMINPUT_LAYOUT_XBOX",
+    "PROTON_XINPUT_ASYNC_POLL",
+    "PROTON_XINPUT_PERSISTENT_PLAYER1",
+    "PROTON_WAYLAND_GL_OVERLAY_WINDOW",
+    "PROTON_FSR4_MODEL",
+    "PROTON_SPATIAL_SOUND",
+    "PROTON_DXVK_GPLASYNC",
+    "PROTON_ENABLE_MEDIACONV",
+    "WAYLANDDRV_COMPOSITE_OWNED_WINDOWS",
+    "WAYLANDDRV_IME",
+    "WAYLANDDRV_SHORTCUT_INHIBIT",
+    "WINE_DISABLE_EXE_ASLR",
+    "WINE_CURSOR_SCALE",
+    "WINE_USE_TAKE_FOCUS"
+   ],
+   "dxvk_config": [
+    "dxvk.zeroShaderScratchMemory",
+    "dxvk.enableCustomReflex",
+    "dxvk.ignorePresentMarkers"
+   ],
+   "drs": [
+    "0x10E41DF6",
+    "0x104596A1"
+   ],
+   "mangohud": [
+    "cpu_max_core_load",
+    "cgroup_mem"
+   ],
+   "tools": [
+    "proton-wineland"
+   ],
+   "winetricks": [
+    "webview2"
+   ],
+   "changed": [
+    "DXVK 3.2 removed dxvk.latencySleep, dxvk.latencyTolerance and dxvk.disableNvLowLatency2; DXVK 3.2.1 removed d3d8.batching.",
+    "vkd3d-proton 3.2 uses the descriptor heap by default and removed the flags descriptor_heap, no_clear_uav_sync and legacy_structurizer.",
+    "Current Proton-GE uses D7VK for DirectX 7 and older games and DXVK for Direct3D 8 by default."
+   ]
+  }
+ ]
+}

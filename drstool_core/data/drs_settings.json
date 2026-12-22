@@ -1702,7 +1702,7 @@
   "type": "enum",
   "default": "0x0",
   "desc": "DLSS-NR override",
-  "detailed_desc": "Master override switch for DLSS Noise Reduction (DLSS-NR), an AI-based denoiser primarily aimed at ray-traced effects in titles that expose the NGX NR interface. When 'On', preset and mode settings for NR take effect. This is a newer NGX feature; availability depends on game and driver version.",
+  "detailed_desc": "Master override switch for DLSS Noise Reduction (DLSS-NR), an AI-based denoiser primarily aimed at ray-traced effects in titles that expose the NGX NR interface. When 'On', preset and mode settings for NR take effect. This is a newer NGX feature; availability depends on game and driver version. The driver's NGX library reads this override since the 620 branch.",
   "values": [
    {
     "name": "Off",
@@ -3327,6 +3327,48 @@
    {
     "name": "Disallow Dynamic Display Mux Switch MDM",
     "val": 268435456
+   }
+  ]
+ },
+ {
+  "id": "0x10E41DF6",
+  "name": "DLSS-FG Scene Change Detection",
+  "cat": "DLSS / NGX",
+  "type": "enum",
+  "default": "0x0",
+  "desc": "Scene change detection of DLSS Frame Generation",
+  "detailed_desc": "Controls whether DLSS Frame Generation detects hard cuts. Without detection, a generated frame between two unrelated scenes can show a mix of both for one frame. Not part of NVIDIA's public NVAPI header: the ID is present in the DLSS-G library shipped with the 610 and 620 drivers, the name comes from NVIDIA Profile Inspector.",
+  "values": [
+   {
+    "name": "Default",
+    "val": "0x0"
+   },
+   {
+    "name": "Disable",
+    "val": "0x1"
+   },
+   {
+    "name": "Detection method",
+    "val": "0x2"
+   }
+  ]
+ },
+ {
+  "id": "0x104596A1",
+  "name": "DLSS-FG Full-Screen Menu Detection",
+  "cat": "DLSS / NGX",
+  "type": "enum",
+  "default": "0x0",
+  "desc": "Full-screen menu detection of DLSS Frame Generation",
+  "detailed_desc": "Lets DLSS Frame Generation recognise full-screen menus and pause there, which avoids artifacts around menu text. Not part of NVIDIA's public NVAPI header: the ID is present in the DLSS-G library shipped with the 610 and 620 drivers, the name comes from NVIDIA Profile Inspector.",
+  "values": [
+   {
+    "name": "Default",
+    "val": "0x0"
+   },
+   {
+    "name": "Allow",
+    "val": "0x1"
    }
   ]
  }

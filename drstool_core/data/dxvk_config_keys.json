@@ -7,13 +7,13 @@
    "True",
    "False"
   ],
-  "[DXVK ≤3.1.1 | dxvk-low-latency (default False) | dxvk-gplasync-lowlatency (default True)] Latency sleep / Reflex. Auto: Reflex only in D3D11 games that use it, with VK_NV_low_latency2 + dxvk-nvapi. True: DXVK's built-in latency reduction for every game (no effect with in-game/external limiters). False: disable both. Removed on DXVK master (after 3.1.1); use dxvk.enableNvLowLatency2 there."
+  "[DXVK ≤3.1.1 | dxvk-low-latency (default False) | dxvk-gplasync-lowlatency (default True)] Latency sleep / Reflex. Auto: Reflex only in D3D11 games that use it, with VK_NV_low_latency2 + dxvk-nvapi. True: DXVK's built-in latency reduction for every game (no effect with in-game/external limiters). False: disable both. Removed in DXVK 3.2; use dxvk.enableNvLowLatency2 there."
  ],
  [
   "dxvk.latencyTolerance",
   "num",
   "1000",
-  "[DXVK ≤3.1.1 | dxvk-low-latency | dxvk-gplasync-lowlatency] Latency-sleep heuristic tolerance in µs. Higher = more latency, maybe smoother pacing. No effect when VK_NV_low_latency2 is used. Removed on DXVK master (after 3.1.1)."
+  "[DXVK ≤3.1.1 | dxvk-low-latency | dxvk-gplasync-lowlatency] Latency-sleep heuristic tolerance in µs. Higher = more latency, maybe smoother pacing. No effect when VK_NV_low_latency2 is used. Removed in DXVK 3.2."
  ],
  [
   "dxvk.disableNvLowLatency2",
@@ -23,7 +23,7 @@
    "True",
    "False"
   ],
-  "[DXVK ≤3.1.1 | dxvk-low-latency | dxvk-gplasync-lowlatency] Don't use VK_NV_low_latency2 (Reflex unavailable; latencySleep=True then uses the custom algorithm). Auto disables it for 32-bit games only. Removed on DXVK master (after 3.1.1); replaced by dxvk.enableNvLowLatency2."
+  "[DXVK ≤3.1.1 | dxvk-low-latency | dxvk-gplasync-lowlatency] Don't use VK_NV_low_latency2 (Reflex unavailable; latencySleep=True then uses the custom algorithm). Auto disables it for 32-bit games only. Removed in DXVK 3.2; replaced by dxvk.enableNvLowLatency2."
  ],
  [
   "dxvk.maxFrameRate",
@@ -66,7 +66,7 @@
    "True",
    "False"
   ],
-  "[DXVK master, after 3.1.1 | dxvk-low-latency | d7vk] Present-timing features (non-native refresh emulation, frame limiter). Default True; disable only for debugging."
+  "[DXVK ≥3.2 | dxvk-low-latency | d7vk] Present-timing features (non-native refresh emulation, frame limiter). Default True; disable only for debugging."
  ],
  [
   "dxgi.forceRefreshRate",
@@ -585,7 +585,7 @@
    "True",
    "False"
   ],
-  "[DXVK master, after 3.1.1 | d7vk] Use VK_NV_low_latency2 for the Reflex implementation. Auto = on, except in 32-bit games (frame pacing problems). Replaces dxvk.disableNvLowLatency2."
+  "[DXVK ≥3.2 | d7vk] Use VK_NV_low_latency2 for the Reflex implementation. Auto = on, except in 32-bit games (frame pacing problems). Replaces dxvk.disableNvLowLatency2."
  ],
  [
   "dxvk.allowFse",
@@ -645,7 +645,7 @@
    "True",
    "False"
   ],
-  "[DXVK master, after 3.1.1 | d7vk] Report displays on the same Vulkan device as one D3D9 adapter group and allow D3DCREATE_ADAPTERGROUP_DEVICE multi-head devices. Default True; no effect if d3d9.enumerateByDisplays is off."
+  "[DXVK ≥3.2 | d7vk] Report displays on the same Vulkan device as one D3D9 adapter group and allow D3DCREATE_ADAPTERGROUP_DEVICE multi-head devices. Default True; no effect if d3d9.enumerateByDisplays is off."
  ],
  [
   "d3d9.countLosableResources",
@@ -864,7 +864,7 @@
    "True",
    "False"
   ],
-  "Draw call batcher for D3D8 games that issue many tiny, similar draws. May hurt performance or cause artifacts elsewhere."
+  "[DXVK ≤3.2] Draw call batcher for D3D8 games that issue many tiny, similar draws. May hurt performance or cause artifacts elsewhere. Removed in DXVK 3.2.1."
  ],
  [
   "d3d8.forceLegacyBuffers",
@@ -985,5 +985,32 @@
    "False"
   ],
   "[DXVK-Sarek] Set True to report legacy Direct3D device names for games that match the exact name. Default: False."
+ ],
+ [
+  "dxvk.zeroShaderScratchMemory",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[DXVK ≥3.2] Zero-initialise the scratch memory of shaders. Workaround for games that read uninitialised shader variables (flicker, random artifacts). Default False."
+ ],
+ [
+  "dxvk.enableCustomReflex",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[dxvk-low-latency ≥3.2-beta5] Use the fork's own frame pacer behind the game's Reflex switch, on any GPU. Some games have a preset; this overrides it."
+ ],
+ [
+  "dxvk.ignorePresentMarkers",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[dxvk-low-latency ≥3.2-beta5] For the fork's Reflex: pace on the render-end markers and ignore present markers, which some Unity games do not send. Default False."
  ]
 ]

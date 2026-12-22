@@ -79,6 +79,17 @@ def state_from_profile(p) -> dict:
             "gs_flags": normalize_gs_flags(p.get("gamescope_flags"))[0]}
 
 
+def overlay_profile(base: dict, top: dict) -> dict:
+    """`base` with everything `top` sets on top of it, setting by setting. Gamescope: the flags of
+    both count when `top` uses gamescope, otherwise `base` keeps its own."""
+    a, b = state_from_profile(base), state_from_profile(top)
+    return {"settings": {**a["settings"], **b["settings"]},
+            "env_vars": {**a["env"], **{k: v for k, v in b["env"].items() if v != ""}},
+            "arch": b["arch"] or a["arch"],
+            "gamescope_enabled": a["gs_on"] or b["gs_on"],
+            "gamescope_flags": {**(a["gs_flags"] if a["gs_on"] else {}), **(b["gs_flags"] if b["gs_on"] else {})}}
+
+
 def canon_flat(p) -> Dict[tuple, str]:
     """_flat_profile with DRS ids folded to one spelling — for equality tests."""
     out = {}

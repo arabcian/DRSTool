@@ -44,6 +44,7 @@ MANGOHUD_OPTS: List[tuple] = [
     ("cpu_power", "bool", "", "CPU", "CPU power draw"),
     ("cpu_mhz", "bool", "", "CPU", "CPU clock"),
     ("core_load", "bool", "", "CPU", "Per-core load"),
+    ("cpu_max_core_load", "bool", "", "CPU", "Load of the busiest core next to the CPU load (MangoHud 0.8.5+)"),
     ("core_bars", "bool", "", "CPU", "Per-core load as bars"),
     ("cpu_load_change", "bool", "", "CPU", "Colour CPU load by thresholds"),
     ("cpu_text", "str", "CPU", "CPU", "Label text"),
@@ -69,6 +70,7 @@ MANGOHUD_OPTS: List[tuple] = [
     ("procmem", "bool", "", "Memory / IO", "Process memory (resident)"),
     ("procmem_shared", "bool", "", "Memory / IO", "Process shared memory"),
     ("procmem_virt", "bool", "", "Memory / IO", "Process virtual memory"),
+    ("cgroup_mem", "bool", "", "Memory / IO", "Memory of the game's systemd app group (MangoHud 0.8.5+)"),
     ("io_read", "bool", "", "Memory / IO", "Disk read rate"),
     ("io_write", "bool", "", "Memory / IO", "Disk write rate"),
     ("ram_color", "color", "c26693", "Memory / IO", "RAM colour (RRGGBB)"),
@@ -135,7 +137,7 @@ MANGOHUD_OPTS: List[tuple] = [
 # Options with their own position in MangoHud's HudElements::sort_elements.
 # Other switches, such as gpu_temp and frametime, configure an existing indicator.
 MANGOHUD_INDICATORS = frozenset({
-    "arch", "battery", "core_load", "debug", "device_battery", "cpu_stats", "display_server", "engine_version",
+    "arch", "battery", "cgroup_mem", "core_load", "debug", "device_battery", "cpu_stats", "display_server", "engine_version",
     "exec_name", "fps", "fps_only", "frame_timing", "fsr", "gamemode", "gpu_name",
     "gpu_stats", "hdr", "io_read", "io_write", "present_mode", "procmem", "ram",
     "refresh_rate", "resolution", "show_fps_limit", "throttling_status", "time",

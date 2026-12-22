@@ -161,6 +161,9 @@ ALL_ENV_VARS = (DXVK_ENV_VARS + VKD3D_ENV_VARS + NV_ENV_VARS + NVIDIA_PRIME_ENV_
                  SYS_ENV_VARS + FLM_ENV_VARS + GAMESCOPE_ENV_VARS +
                  FORK_ENV_VARS + OVERLAY_ENV_VARS)
 
+# Variables added by the latest catalog update (the "New" chip of the Environment tab)
+NEW_ENV_VARS = frozenset(catalog.whats_new()[0]["env"])
+
 # ── Master logging toggle ────────────────────────────────────────────────────
 # ON  = verbose debugging: every picker at its most detailed level short of
 #       per-call/per-frame tracing (trace / FLM DEBUG / WINEDEBUG +all would
@@ -235,8 +238,8 @@ VKD3D_FLAG_GROUPS = [
         "pipeline_library_no_serialize_spirv", "pipeline_library_ignore_spirv",
         "pipeline_library_sanitize_spirv", "pipeline_library_log", "global_pipeline_cache",
         "shader_cache_sync"]),
-    ("🧩 Descriptors & binding", ["descriptor_heap", "descriptor_heap_robustness", "mutable_single_set",
-        "force_raw_va_cbv", "preallocate_srv_mip_clamps"]),
+    ("🧩 Descriptors & binding", ["descriptor_heap", "no_descriptor_heap", "descriptor_heap_robustness", "no_default_heap_robustness", "mutable_single_set",
+        "force_raw_va_cbv", "preallocate_srv_mip_clamps", "clear_table_offsets_on_rebind"]),
     ("🛠 Troubleshooting: rendering & corruption", ["no_invariant_position", "disable_uav_compression",
         "disable_simultaneous_uav_compression", "disable_color_compression", "disable_depth_compression",
         "skip_null_sparse_tiles", "force_dynamic_msaa", "reject_padded_small_resource_alignment",
@@ -257,7 +260,7 @@ DXVK_KEY_GROUPS = [
         "d3d11.cachedDynamicResources", "d3d9.cachedWriteOnlyBuffers", "d3d9.deviceLocalConstantBuffers",
         "d3d9.useFP16"]),
     ("⏱ Frame pacing & latency", ["dxvk.latencySleep", "dxvk.latencyTolerance", "dxvk.disableNvLowLatency2",
-        "dxvk.enableNvLowLatency2", "dxvk.framePace", "dxvk.lowLatencyOffset", "dxvk.lowLatencyAllowCpuFramesOverlap",
+        "dxvk.enableNvLowLatency2", "dxvk.enableCustomReflex", "dxvk.ignorePresentMarkers", "dxvk.framePace", "dxvk.lowLatencyOffset", "dxvk.lowLatencyAllowCpuFramesOverlap",
         "dxvk.minSwapchainLatency", "dxvk.maxFrameRate", "dxgi.maxFrameRate", "d3d9.maxFrameRate", "dxgi.maxFrameLatency",
         "d3d9.maxFrameLatency", "dxgi.syncInterval", "d3d9.presentInterval", "dxvk.tearFree",
         "dxvk.enablePresentTiming"]),
@@ -267,7 +270,7 @@ DXVK_KEY_GROUPS = [
     ("🎞 Texture filtering", ["d3d11.samplerAnisotropy", "d3d9.samplerAnisotropy", "d3d11.samplerLodBias",
         "d3d9.samplerLodBias", "d3d11.clampNegativeLodBias", "d3d9.clampNegativeLodBias"]),
     ("🧠 Memory & VRAM", ["dxgi.maxDeviceMemory", "dxgi.maxSharedMemory", "dxvk.maxMemoryBudget",
-        "d3d9.maxAvailableMemory", "d3d9.textureMemory", "d3d9.memoryTrackTest", "dxvk.zeroMappedMemory",
+        "d3d9.maxAvailableMemory", "d3d9.textureMemory", "d3d9.memoryTrackTest", "dxvk.zeroMappedMemory", "dxvk.zeroShaderScratchMemory",
         "dxvk.enableMemoryDefrag"]),
     ("🎭 GPU identification & spoofing", ["dxgi.hideNvidiaGpu", "dxgi.hideAmdGpu", "dxgi.hideIntelGpu",
         "dxgi.hideNvkGpu", "dxvk.hideIntegratedGraphics", "dxvk.enableNvCudaInterop", "dxgi.customVendorId",

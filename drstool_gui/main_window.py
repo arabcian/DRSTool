@@ -317,7 +317,10 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         self._chip_fav = QToolButton()
         self._chip_fav.setText(tr("\u2605 Favorites"))
         self._chip_fav.setToolTip(tr("Show only favorites  (right-click an entry or Ctrl+D to star it)"))
-        for _c in (self._chip_set, self._chip_fav):
+        self._chip_new = QToolButton()
+        self._chip_new.setText(tr("New"))
+        self._chip_new.setToolTip(tr("Show only the variables the latest catalog update added"))
+        for _c in (self._chip_set, self._chip_fav, self._chip_new):
             _c.setCheckable(True)
             _c.setCursor(Qt.PointingHandCursor)
             _c.setStyleSheet(_chip_ss)
@@ -571,6 +574,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         self._restore_ui_state()
         self._restore_session()
         self._chips.setVisible(self._sidebar_stack.currentIndex() in (self.TAB_DRS, self.TAB_ARCH, self.TAB_ENV))
+        self._chip_new.setVisible(self._sidebar_stack.currentIndex() == self.TAB_ENV)
         QTimer.singleShot(300, SYSHUB.refresh)
         self._schedule_lint()
         self._timeline = UndoTimeline(self.capture_state())
@@ -753,6 +757,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         so, sf = self._chip_set.isChecked(), self._chip_fav.isChecked()
         for lw in (self._settings_list, self._env_widget):
             lw.only_set, lw.only_fav = so, sf
+        self._env_widget.only_new = self._chip_new.isChecked()
         tab = self._sidebar_stack.currentIndex()
         self._populate_settings(self._search.text() if tab == self.TAB_DRS else "", quiet=True)
         self._env_widget.populate(self._search.text() if tab == self.TAB_ENV else "")
@@ -844,12 +849,13 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
     def navigate_to(self, it: dict):
         kind, key = it["kind"], it["key"]
         if kind in ("drs", "env", "arch"):
-            for c in (self._chip_set, self._chip_fav):          # never hide the target
+            for c in (self._chip_set, self._chip_fav, self._chip_new):          # never hide the target
                 c.blockSignals(True)
                 c.setChecked(False)
                 c.blockSignals(False)
             for lw in (self._settings_list, self._env_widget):
                 lw.only_set = lw.only_fav = False
+            self._env_widget.only_new = False
             self._search.blockSignals(True)
             self._search.clear()
             self._search.blockSignals(False)
@@ -1130,7 +1136,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
             lw.setAccessibleName(nm)
         chain = [*self._nav_tabs, self._undo_btn, self._redo_btn, self._recipes_btn, self._log_btn,
                  self._lint_btn, self._tasks_btn, self._profile_chip, self._menu_btn, self._search,
-                 self._chip_set, self._chip_fav]
+                 self._chip_set, self._chip_fav, self._chip_new]
         for a, b in zip(chain, chain[1:]):
             QWidget.setTabOrder(a, b)
 
@@ -1326,6 +1332,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         self._search.setVisible(filterable)
         self._placeholder.set_action_visible("filter", filterable)
         self._chips.setVisible(idx in (self.TAB_DRS, self.TAB_ARCH, self.TAB_ENV))
+        self._chip_new.setVisible(idx == self.TAB_ENV)
 
         # Re-apply whatever is typed in the search box to the list we just
         # switched to, so filtering never looks stale across tabs.
