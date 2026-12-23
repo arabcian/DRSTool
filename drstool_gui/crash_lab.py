@@ -197,9 +197,14 @@ class CrashTriageWidget(QWidget):
     def _save(self):
         path, _ = QFileDialog.getSaveFileName(self, tr("Export crash report"), str(Path.home() / "crash-report.md"),
                                               "Markdown (*.md)")
-        if path:
+        if not path:
+            return
+        try:
             Path(path).write_text(format_report(self._result, clean=self._clean_result, markdown=True, tr=tr) + "\n",
                                   encoding="utf-8")
+        except OSError as ex:
+            QMessageBox.warning(self, tr("Export crash report"),
+                                tr('Could not write {value_1}:\n{value_2}').format(value_1=path, value_2=ex))
 
     def _send_suspects(self):
         self.send_to_search.emit(self.suspects(), self.crash_seconds(),

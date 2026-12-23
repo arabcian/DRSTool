@@ -39,10 +39,16 @@ def _strip_dxvk_block(text: str) -> str:
 
 
 def merge_dxvk_conf(existing: str, pairs: List[tuple]) -> str:
-    """Hand-written lines stay; keys DRSTool sets are moved into one managed block."""
+    """Hand-written lines stay; keys DRSTool sets are moved into one managed block.
+
+    `[game.exe]` starts a section that applies to that program only and lasts until the next header, so
+    the block goes before the first one and the sections themselves are left as they are."""
     keys = {k for k, _ in pairs}
+    lines = _strip_dxvk_block(existing).splitlines()
+    first = next((i for i, ln in enumerate(lines) if re.match(r"\s*\[.*\]\s*$", ln)), len(lines))
+    sections = lines[first:]
     out = []
-    for ln in _strip_dxvk_block(existing).splitlines():
+    for ln in lines[:first]:
         m = re.match(r"\s*([A-Za-z0-9_.]+)\s*=", ln)
         if m and m.group(1) in keys:
             continue
@@ -54,7 +60,8 @@ def merge_dxvk_conf(existing: str, pairs: List[tuple]) -> str:
     block = ([_DXVK_MARK_B]
              + [f"{k} = {re.sub(r'[\r\n]+', ' ', str(v))}" for k, v in pairs if re.fullmatch(r"[A-Za-z0-9_.]+", k)]
              + [_DXVK_MARK_E])
-    return ("\n".join(out) + "\n\n" if out else "") + "\n".join(block) + "\n"
+    return (("\n".join(out) + "\n\n" if out else "") + "\n".join(block) + "\n"
+            + ("\n" + "\n".join(sections) + "\n" if sections else ""))
 
 
 class DxvkConfWidget(QWidget):
@@ -202,7 +209,11 @@ class DxvkConfWidget(QWidget):
         if path is None or not path.exists():
             self._status.setText(tr("No file at the destination."))
             return
-        old = path.read_text(errors="replace")
+        try:
+            old = path.read_text(errors="replace")
+        except OSError as ex:
+            self._status.setText(f"⚠ {ex}")
+            return
         new = _strip_dxvk_block(old)
         if new == old:
             self._status.setText(tr("No DRSTool block in that file."))

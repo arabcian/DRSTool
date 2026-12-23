@@ -278,17 +278,21 @@ class LogViewerWidget(QWidget):
             try:
                 for p in d.glob("*.log"):                 # steam-*.log included
                     if p.is_file():
-                        found[p] = p.stat().st_mtime
+                        st = p.stat()
+                        found[p] = (st.st_mtime, st.st_size)
             except OSError:
                 continue
         cur = self._combo.currentData()
         self._combo.blockSignals(True)
         self._combo.clear()
         self._combo.addItem(tr("Select a log…"), None)
-        for p, mt in sorted(found.items(), key=lambda kv: -kv[1])[:60]:
+        for p, (mt, size) in sorted(found.items(), key=lambda kv: -kv[1][0])[:60]:
             self._combo.addItem(f"{p.name}   {datetime.fromtimestamp(mt):%m-%d %H:%M}   "
-                                f"{p.stat().st_size / 1048576:.1f} MB   {p.parent}", p)
-        i = self._combo.findData(cur) if cur else -1
+                                f"{size / 1048576:.1f} MB   {p.parent}", p)
+        i = next((n for n in range(1, self._combo.count()) if self._combo.itemData(n) == cur), -1) if cur else -1
+        if cur and i < 0:                       # opened from elsewhere: keep it selected, it is still shown
+            self._combo.addItem(cur.name, cur)
+            i = self._combo.count() - 1
         self._combo.setCurrentIndex(max(i, 0))
         self._combo.blockSignals(False)
 

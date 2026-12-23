@@ -27,10 +27,23 @@ from .widgets import _desc_label, _title_label
 # Live process check: did the configured environment / DLLs reach the game?
 # ----------------------------------------------------------------------------
 
-_WINE_HINTS = (".exe", "wine", "proton", "gamescope", "umu-run", "reaper")
+_WINE_PROGRAMS = re.compile(r"wine(64)?(-staging|-preloader|64-preloader)?|proton|umu-run|gamescope(-wl)?")
+_INTERPRETERS = re.compile(r"(python[\d.]*|bash|sh|env)")
 _WINE_NOISE = ("services.exe", "winedevice.exe", "plugplay.exe", "explorer.exe", "rpcss.exe",
                "svchost.exe", "conhost.exe", "start.exe", "tabtip.exe", "wineserver", "crashhandler",
                "steamwebhelper", "steam.exe", "pressure-vessel", "reaper", "lsteamclient", "winedbg")
+
+
+def _is_game_process(argv: List[str], exe: str) -> bool:
+    """Judged by the program that runs, not by the text of its arguments: an editor or a
+    file manager with "wine" or ".exe" in its command line is not a game."""
+    programs = [re.split(r"[/\\]", argv[0])[-1].lower()]
+    if _INTERPRETERS.fullmatch(programs[0]):         # python3 …/proton run game.exe
+        programs += [re.split(r"[/\\]", a)[-1].lower() for a in argv[1:] if not a.startswith("-")][:1]
+    if any(noise in p for p in programs for noise in _WINE_NOISE):
+        return False
+    return (os.path.basename(exe).startswith("wine")  # Windows programs run in wine(64)-preloader
+            or any(p.endswith(".exe") or _WINE_PROGRAMS.fullmatch(p) for p in programs))
 
 _MOD_RULES = [
     ("DXVK (d3d8/9/10/11/dxgi)", r"/(d3d8|d3d9|d3d10core|d3d11|dxgi)\.dll$"),
@@ -77,13 +90,17 @@ def list_game_procs(only_wine: bool = True) -> List[tuple]:
             if os.stat(f"/proc/{n}").st_uid != uid:
                 continue
             with open(f"/proc/{n}/cmdline", "rb") as f:
-                cmd = f.read().replace(b"\0", b" ").decode("utf-8", "replace").strip()
+                argv = f.read().rstrip(b"\0").decode("utf-8", "replace").split("\0")
+            cmd = " ".join(argv).strip()
             if not cmd:
                 continue
-            low = cmd.lower()
-            if only_wine and (not any(h in low for h in _WINE_HINTS)
-                              or any(x in low for x in _WINE_NOISE)):
-                continue
+            if only_wine:
+                try:
+                    exe = os.readlink(f"/proc/{n}/exe")
+                except OSError:
+                    exe = ""
+                if not _is_game_process(argv, exe):
+                    continue
             with open(f"/proc/{n}/statm") as f:
                 rss = int(f.read().split()[1]) * page / 1048576
             with open(f"/proc/{n}/comm") as f:
@@ -336,7 +353,7 @@ class LiveProcessWidget(QWidget):
             r = t.rowCount()
             t.insertRow(r)
             origin = ' → '.join(row['source'])
-            for c, txt in enumerate((row['key'], origin, row['expected'], row['actual'], row['status'])):
+            for c, txt in enumerate((row['key'], origin, row['expected'], row['actual'], tr(row['status']))):
                 cell = QTableWidgetItem(txt)
                 cell.setToolTip(origin if c == 1 else txt)
                 if c == 4:
@@ -362,21 +379,21 @@ class LiveProcessWidget(QWidget):
                     break
         notes = []
         if "DXVK_NVAPI_DRS_SETTINGS" in exp and "dxvk-nvapi" not in found:
-            notes.append("⚠ DRS settings are configured but no nvapi DLL is mapped — they cannot take effect "
-                         "(PROTON_ENABLE_NVAPI / DXVK_ENABLE_NVAPI missing, or the game has not loaded NVAPI yet).")
+            notes.append(tr("⚠ DRS settings are configured but no nvapi DLL is mapped — they cannot take effect "
+                            "(PROTON_ENABLE_NVAPI / DXVK_ENABLE_NVAPI missing, or the game has not loaded NVAPI yet)."))
         drs = env.get("DXVK_NVAPI_DRS_SETTINGS", "")
         if drs:
             logs = nvapi_log_files(env)
             if not logs:
-                notes.append("DRS read-back: no dxvk-nvapi log found (set DXVK_NVAPI_LOG_LEVEL=info and "
-                             "DXVK_NVAPI_LOG_PATH, or PROTON_LOG=1).")
+                notes.append(tr("DRS read-back: no dxvk-nvapi log found (set DXVK_NVAPI_LOG_LEVEL=info and "
+                                "DXVK_NVAPI_LOG_PATH, or PROTON_LOG=1)."))
             else:
                 seen, missing = drs_ids_in_logs(drs, logs)
-                notes.append(f"DRS read-back: {len(seen)}/{len(seen) + len(missing)} setting id(s) appear in "
-                             f"{', '.join(p.name for p in logs)}"
-                             + (f" — not mentioned: {', '.join(missing[:6])}" if missing else "") + ".")
+                notes.append(tr("DRS read-back: {seen}/{total} setting id(s) appear in {logs}").format(
+                    seen=len(seen), total=len(seen) + len(missing), logs=", ".join(p.name for p in logs))
+                    + (tr(" — not mentioned: {value_1}").format(value_1=", ".join(missing[:6])) if missing else "") + ".")
         if _on(exp, "MANGOHUD") and "MangoHud" not in found:
-            notes.append("⚠ MANGOHUD is set but libMangoHud is not loaded.")
+            notes.append(tr("⚠ MANGOHUD is set but libMangoHud is not loaded."))
         self._sum.setText(tr('pid {value_1}: {value_2} variable(s) match, {value_3} absent/overridden. {value_4} component group(s) loaded. Profile → launcher → process is inferred from configured values and /proc; the exact stage that changed a variable cannot be proven. ').format(value_1=pid,
                              value_2=ok,
                              value_3=bad,

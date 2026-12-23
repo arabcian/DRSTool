@@ -67,8 +67,8 @@ def _ago(ts: float) -> str:
     d = max(0, time.time() - ts)
     for unit, sec in (("d", 86400), ("h", 3600), ("min", 60)):
         if d >= sec:
-            return f"{int(d // sec)} {unit} ago"
-    return "just now"
+            return tr("{value_1} %s ago" % unit).format(value_1=int(d // sec))
+    return tr("just now")
 
 
 def _when(ts: float) -> str:
@@ -94,7 +94,8 @@ def default_target(game) -> Optional[dict]:
                 return {"kind": kind, "key": key, "path": str(yml), "title": game.name}
         return None
     if game.launcher == "Heroic":
-        for root in game_scan.heroic_roots():
+        roots = game_scan.heroic_roots()             # native and Flatpak: the one that knows the game
+        for root in sorted(roots, key=lambda r: not (r / "GamesConfig" / f"{key}.json").is_file()):
             return {"kind": kind, "key": key, "path": str(root / "GamesConfig" / f"{key}.json"),
                     "title": f"{game.name}  [{key}]"}
         return None
@@ -108,11 +109,11 @@ def link_status(link: dict, profiles: dict, fingerprints: Optional[dict] = None)
     """-> (code, text) with code ok | behind | never | noprofile | missing | none."""
     prof = link.get("profile")
     if not prof:
-        return ("noprofile", "written without a profile") if link.get("applied_at") else ("none", "")
+        return ("noprofile", tr("written without a profile")) if link.get("applied_at") else ("none", "")
     if prof not in profiles:
-        return "missing", f"profile “{prof}” no longer exists"
+        return "missing", tr("profile “{value_1}” no longer exists").format(value_1=prof)
     if not link.get("fp") or not link.get("applied_at"):
-        return "never", "linked — not written to the game yet"
+        return "never", tr("linked — not written to the game yet")
     if fingerprints is None:
         current_fp = profile_fp(profiles[prof])
     else:
@@ -120,8 +121,8 @@ def link_status(link: dict, profiles: dict, fingerprints: Optional[dict] = None)
             fingerprints[prof] = profile_fp(profiles[prof])
         current_fp = fingerprints[prof]
     if link["fp"] != current_fp:
-        return "behind", "the profile changed since the last write"
-    return "ok", "game is up to date with the profile"
+        return "behind", tr("the profile changed since the last write")
+    return "ok", tr("game is up to date with the profile")
 
 
 # ============================================================================
@@ -215,7 +216,7 @@ class _CardWorker(QThread):
     def _dlls(self, _info):
         g = self._g
         found = game_scan.find_dlls(g)
-        out = {"ngx": {k: sorted({d.version_str for d in found.of(k)}) for k in _KIND_TITLES},
+        out = {"ngx": {k: sorted({d.version_str for d in found.of(k)}, key=_ver) for k in _KIND_TITLES},
                "anti_cheat": list(found.anti_cheat), "truncated": found.truncated, "prefix": {},
                "optiscaler": list(found.optiscaler)}
         if g.prefix is not None:
@@ -393,7 +394,7 @@ class GameListWidget(QWidget):
                 tr("No games found"), tr("Rescan, or add game folders in Extra Tools › DLL Manager"))
         self.refresh()
         self.scanned.emit()
-        tail = f"  ·  {len(res.errors)} launcher error(s)" if res.errors else ""
+        tail = "  ·  " + tr("{value_1} launcher error(s)").format(value_1=len(res.errors)) if res.errors else ""
         self._count.setText(tr('{value_1} game(s){value_2}').format(value_1=len(self.games),
                                value_2=tail))
         self._count.setToolTip("\n".join(res.errors))
@@ -711,6 +712,7 @@ class GameCardWidget(QWidget):
             tr("Install Visual C++, DirectX / D3DX, .NET and every other winetricks library into this "
             "game's prefix") if game.prefix is not None else tr("This game has no Wine prefix"))
         self._fix_btn.hide()
+        self._appid.setText("" if game_info.steam_appid(game) else str(self.link().get("appid") or ""))
         for t in self._tiles[1:]:
             t.set("…", tr("reading …"), T["muted"])
         self._render_profile()
@@ -902,12 +904,12 @@ class GameCardWidget(QWidget):
             lines.append(f'<span style="color:{color}">{glyph} {_esc(why)}</span>')
         if ln.get("applied_at"):
             tgt = ln.get("target") or {}
-            lines.append(f"Last written {_esc(_when(ln['applied_at']))}"
+            lines.append(tr("Last written {value_1}").format(value_1=_esc(_when(ln["applied_at"])))
                          + (f"<br><span style='color:{T['muted']}'>{_esc(Path(tgt.get('path', '')).name)}"
                             f" ({_esc(tgt.get('kind', ''))})</span>" if tgt else ""))
         n_same = len(LINKS.games_for(prof)) - 1 if prof else 0
         if n_same > 0:
-            lines.append(f"{n_same} other game(s) use this profile")
+            lines.append(tr("{value_1} other game(s) use this profile").format(value_1=n_same))
         self.t_profile.set(prof or tr("No profile"), "<br>".join(lines), T["text"] if prof else T["muted"])
 
         self._prof_combo.blockSignals(True)
@@ -963,9 +965,9 @@ class GameCardWidget(QWidget):
                 for k, v in ngx.items()]
         for name, (state, ver) in (d.get("prefix") or {}).items():
             if self.game.prefix_manager == "Proton" and state in ("none", ""):
-                txt, col = "from Proton", T["muted"]
+                txt, col = tr("from Proton"), T["muted"]
             else:
-                txt = {"none": "—", "unknown": "?", "mixed": f"mixed ({ver})"}.get(state, ver or "?")
+                txt = {"none": "—", "unknown": "?", "mixed": tr("mixed ({value_1})").format(value_1=ver)}.get(state, ver or "?")
                 col = T["warn"] if state in ("mixed", "unknown") else ("" if state == "ok" else T["faint"])
             rows.append((name, txt, col))
         dlss = ngx.get("dlss") or []
@@ -978,12 +980,13 @@ class GameCardWidget(QWidget):
         value = head + (f"  ·  DXVK {dx}" if dx else "")
         extra = ""
         for _dir, ver in d.get("optiscaler") or []:
-            rows.append(("OptiScaler", ver or "installed (version unknown)", ""))
+            rows.append(("OptiScaler", ver or tr("installed (version unknown)"), ""))
         if d.get("anti_cheat"):
-            extra += (f'<br><span style="color:{T["warn"]}">⚠ anti-cheat: '
-                      f'{_esc(", ".join(d["anti_cheat"][:3]))} — swap DLLs with care</span>')
+            extra += (f'<br><span style="color:{T["warn"]}">⚠ '
+                      + tr("anti-cheat: {value_1} — swap DLLs with care").format(
+                          value_1=_esc(", ".join(d["anti_cheat"][:3]))) + "</span>")
         if d.get("truncated"):
-            extra += f'<br><span style="color:{T["muted"]}">folder too large, scan stopped early</span>'
+            extra += f'<br><span style="color:{T["muted"]}">{tr("folder too large, scan stopped early")}</span>'
         self.t_dlls.set(value, _rows_html(rows) + extra)
 
     def _render_ft(self, ft: dict):
@@ -997,12 +1000,12 @@ class GameCardWidget(QWidget):
                           T["muted"])
             return
         fmt = lambda v, f="{:.1f}": "—" if v is None else f.format(v)   # noqa: E731
-        rows = [("1% low", fmt(ft.get("low1")) + " FPS", ""), ("0.1% low", fmt(ft.get("low01")) + " FPS", ""),
-                ("p99 frametime", fmt(ft.get("p99"), "{:.2f}") + " ms", ""),
-                ("stutters", fmt(ft.get("stutters"), "{:.0f}"), T["warn"] if (ft.get("stutters") or 0) else ""),
-                ("duration", fmt(ft.get("dur")) + " s", "")]
+        rows = [(tr("1% low"), fmt(ft.get("low1")) + " FPS", ""), (tr("0.1% low"), fmt(ft.get("low01")) + " FPS", ""),
+                (tr("p99 frametime"), fmt(ft.get("p99"), "{:.2f}") + " ms", ""),
+                (tr("stutters"), fmt(ft.get("stutters"), "{:.0f}"), T["warn"] if (ft.get("stutters") or 0) else ""),
+                (tr("duration"), fmt(ft.get("dur")) + " s", "")]
         src = (f'<br><span style="color:{T["muted"]}">{_esc(Path(ft["path"]).name)}'
-               f'{" (picked)" if ft.get("pinned") else ""} · {_esc(_when(ft.get("mtime", 0)))}</span>')
+               f'{" (" + tr("picked") + ")" if ft.get("pinned") else ""} · {_esc(_when(ft.get("mtime", 0)))}</span>')
         if self.game is not None and ft.get("avg") is not None:
             record = {k: ft.get(k) for k in ("path", "mtime", "avg", "low1", "low01",
                                                    "p99", "stutters", "dur", "kind", "scene")}
@@ -1026,12 +1029,14 @@ class GameCardWidget(QWidget):
         cur_fp = LINKS.get(self.game.key).get("fp", "")
         rows = []
         for (prof, fp), runs in sorted(groups.items(), key=lambda kv: kv[1][-1].get("mtime") or 0)[-5:]:
-            avg = sum(r["avg"] for r in runs) / len(runs)
+            avgs = [r["avg"] for r in runs if r.get("avg") is not None]
             lows = [r["low1"] for r in runs if r.get("low1") is not None]
-            label = f"{prof} · {fp[:6] or 'older'}" + (" (now)" if fp and fp == cur_fp else "")
-            rows.append((label, f"{avg:.1f} avg / {(sum(lows) / len(lows)) if lows else 0:.1f} 1% "
-                                f"· {len(runs)} run(s) · {_when(runs[-1].get('mtime') or 0)}", ""))
-        return f'<br><b>By profile version</b>{_rows_html(rows)}'
+            label = f"{prof} · {fp[:6] or tr('older')}" + (" (" + tr("now") + ")" if fp and fp == cur_fp else "")
+            rows.append((label, tr("{value_1} avg / {value_2} 1% · {value_3} run(s) · {value_4}").format(
+                value_1=f"{sum(avgs) / len(avgs):.1f}" if avgs else "—",
+                value_2=f"{sum(lows) / len(lows):.1f}" if lows else "—",
+                value_3=len(runs), value_4=_when(runs[-1].get("mtime") or 0)), ""))
+        return f'<br><b>{tr("By profile version")}</b>{_rows_html(rows)}'
 
 
     def _render_sessions(self, sessions: list):
@@ -1045,8 +1050,8 @@ class GameCardWidget(QWidget):
             return
         most = sessions[0]
         rows = [(tr('Last session'), _when(most.get('started_at') or 0), ''),
-                (tr('Exit'), most.get('status', '?') +
-                 (f" (code {most['exit_code']})" if most.get('exit_code') is not None else ''),
+                (tr('Exit'), tr(most.get('status', '?')) +
+                 (" (" + tr('code {value_1}').format(value_1=most['exit_code']) + ")" if most.get('exit_code') is not None else ''),
                  T['danger'] if most.get('status') in ('launch_failed', 'nonzero_exit', 'signaled', 'interrupted') else '')]
         if most.get('scene'):
             rows.append((tr('Scene'), most['scene'], ''))
@@ -1062,10 +1067,10 @@ class GameCardWidget(QWidget):
         lines = []
         for e in ss[:12]:
             code = e.get('exit_code')
-            lines.append(f"{_when(e.get('started_at') or 0)}  {e.get('status', '?')}"
-                         + (f' · exit {code}' if code is not None else '')
+            lines.append(f"{_when(e.get('started_at') or 0)}  {tr(e.get('status', '?'))}"
+                         + (' · ' + tr('code {value_1}').format(value_1=code) if code is not None else '')
                          + (f" · {e.get('scene')}" if e.get('scene') else '')
-                         + f"\n  profile: {e.get('profile')} [{str(e.get('profile_fp') or '')[:8]}]"
+                         + "\n  " + tr("profile: {value_1}").format(value_1=e.get('profile')) + f" [{str(e.get('profile_fp') or '')[:8]}]"
                          + f"\n  id: {e.get('id')}")
         QMessageBox.information(self, tr('Game sessions'), '\n\n'.join(lines))
 
@@ -1112,11 +1117,12 @@ class GameCardWidget(QWidget):
         if latest is None or (latest.get('started_at') or 0) <= started:
             QMessageBox.information(self, title, tr('No newer recording for this game.'))
             return
-        lines = [f"Reference: {_when(started)}",
-                 f"Latest: {_when(latest['started_at'])} · {latest.get('status', '?')}", '']
+        lines = [tr("Reference: {value_1}").format(value_1=_when(started)),
+                 tr("Latest: {value_1}").format(
+                     value_1=f"{_when(latest['started_at'])} · {tr(latest.get('status', '?'))}"), '']
         for label, old, new in session_comparison(reference, latest):
-            status = 'unknown' if not old or not new else 'same' if old == new else 'changed'
-            lines.append(f"{label}: {old or 'unknown'} → {new or 'unknown'} ({status})")
+            status = tr('unknown') if not old or not new else tr('same') if old == new else tr('changed')
+            lines.append(f"{tr(label)}: {old or tr('unknown')} → {new or tr('unknown')} ({status})")
         dialog = QMessageBox(self)
         dialog.setWindowTitle(title)
         dialog.setTextFormat(Qt.TextFormat.PlainText)
@@ -1301,13 +1307,13 @@ class GameCardWidget(QWidget):
             self.t_pdb.set(tr("not fetched"), tr('appid {value_1}').format(value_1=appid), T["muted"])
         else:
             tier = str(pd.get("tier"))
-            rows = [("trending", str(pd.get("trendingTier") or "—"), _TIER_COLOR.get(str(pd.get("trendingTier")), "")),
-                    ("best reported", str(pd.get("bestReportedTier") or "—"),
+            rows = [(tr("trending"), str(pd.get("trendingTier") or "—"), _TIER_COLOR.get(str(pd.get("trendingTier")), "")),
+                    (tr("best reported"), str(pd.get("bestReportedTier") or "—"),
                      _TIER_COLOR.get(str(pd.get("bestReportedTier")), "")),
-                    ("reports", str(pd.get("total") or "—"), ""), ("confidence", str(pd.get("confidence") or "—"), "")]
+                    (tr("reports"), str(pd.get("total") or "—"), ""), (tr("confidence"), str(pd.get("confidence") or "—"), "")]
             ac = p.get("awacy")
             if ac:
-                rows.append(("anti-cheat", f"{ac.get('status') or '?'} ({', '.join(ac.get('anticheats') or [])})",
+                rows.append((tr("anti-cheat"), f"{ac.get('status') or '?'} ({', '.join(ac.get('anticheats') or [])})",
                              {"Supported": T["accent"], "Running": T["accent"], "Broken": T["danger"],
                               "Denied": T["danger"]}.get(ac.get("status"), T["warn"])))
             self.t_pdb.set(tier.capitalize(), _rows_html(rows) +
@@ -1371,7 +1377,9 @@ class GameCardWidget(QWidget):
         m.addAction(tr("Reset prefix…")).triggered.connect(self._prefix_reset)
         m.exec(QCursor.pos())
 
-    def _prefix_run(self, action: str):
+    def _prefix_run(self, action: str, then=None):
+        """Start a prefix tool; `then` is called once it has ended (not when the user cancels or
+        the tool cannot be started; the latter is reported)."""
         from PySide6.QtCore import QProcess, QProcessEnvironment
         from .winetricks_dialog import choose_prefix_runner
         accepted, runner = choose_prefix_runner(self.game, self)
@@ -1387,21 +1395,48 @@ class GameCardWidget(QWidget):
         for k, v in plan.env.items():
             env.insert(k, v)
         proc.setProcessEnvironment(env)
+        name = self.game.name
+
+        def failed(err):
+            if err == QProcess.FailedToStart:       # finished() never comes in this case
+                toast(tr("Could not start {value_1}").format(value_1=plan.argv[0]), "error")
+                proc.deleteLater()
+        proc.errorOccurred.connect(failed)
         proc.finished.connect(proc.deleteLater)
+        if then is not None:
+            proc.finished.connect(lambda *_: then())
+        proc.started.connect(lambda: toast(tr('{value_1}: {value_2} started').format(
+            value_1=name, value_2=' '.join(plan.argv[1:]) or action), "info"))
         proc.start(plan.argv[0], plan.argv[1:])
-        toast(tr('{value_1}: {value_2} started').format(value_1=self.game.name,
-                 value_2=' '.join(plan.argv[1:]) or action), "info")
 
     def _prefix_backup(self):
         from PySide6.QtCore import QProcess
         pfx = self.game.prefix
         dest = Path.home() / ".local/share/drstool/prefix-backups"
-        dest.mkdir(parents=True, exist_ok=True)
+        try:
+            dest.mkdir(parents=True, exist_ok=True)
+        except OSError as ex:
+            toast(tr('Prefix backup failed: {value_1}').format(value_1=ex), "error", 8000)
+            return
         out = dest / f"{re.sub(r'[^A-Za-z0-9._-]+', '_', self.game.name)}-{time.strftime('%Y%m%d-%H%M%S')}.tar.gz"
         proc = QProcess(self)
-        proc.finished.connect(lambda code, _s: toast(
-            tr('Prefix backed up to {value_1}').format(value_1=out) if code == 0 else tr('Prefix backup failed (tar exit {value_1})').format(value_1=code),
-            "ok" if code == 0 else "error", 8000))
+
+        def ended(code, status):
+            if code == 0 and status == QProcess.NormalExit:
+                toast(tr('Prefix backed up to {value_1}').format(value_1=out), "ok", 8000)
+            elif code == 1 and status == QProcess.NormalExit:     # tar: a file changed while read
+                toast(tr('Prefix backed up to {value_1}, but some files changed meanwhile. Close the game and '
+                         'repeat it to be sure.').format(value_1=out), "warn", 9000)
+            else:
+                out.unlink(missing_ok=True)         # a cut-off archive must not pass for a backup
+                toast(tr('Prefix backup failed (tar exit {value_1})').format(value_1=code), "error", 8000)
+
+        def failed(err):
+            if err == QProcess.FailedToStart:
+                toast(tr("Could not start {value_1}").format(value_1="tar"), "error")
+                proc.deleteLater()
+        proc.errorOccurred.connect(failed)
+        proc.finished.connect(ended)
         proc.finished.connect(proc.deleteLater)
         proc.start("tar", ["-czf", str(out), "-C", str(pfx.parent), pfx.name])
         toast(tr('Backing up {value_1} …').format(value_1=pfx), "info")
@@ -1415,14 +1450,17 @@ class GameCardWidget(QWidget):
                 tr('Move the prefix aside so the launcher creates a fresh one on the next start?\n\n{value_1}\n→ {value_2}\n\nSaves inside the prefix stay in the moved folder; rename it back to undo.').format(value_1=pfx,
                    value_2=aside.name), QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
             return
-        self._prefix_run("kill")
-        try:
-            pfx.rename(aside)
-        except OSError as ex:
-            toast(tr('Reset failed: {value_1}').format(value_1=ex), "error")
-            return
-        toast(tr('Prefix moved to {value_1}').format(value_1=aside), "ok", 8000)
-        self.reload()
+
+        def move():
+            try:
+                pfx.rename(aside)
+            except OSError as ex:
+                toast(tr('Reset failed: {value_1}').format(value_1=ex), "error")
+                return
+            toast(tr('Prefix moved to {value_1}').format(value_1=aside), "ok", 8000)
+            self.reload()
+        # Only once wineserver is gone: moving a prefix that is still in use splits it in two.
+        self._prefix_run("kill", then=move)
 
     def _open_folder(self):
         if self.game and self.game.folders:
@@ -1646,7 +1684,7 @@ class LinkedGamesDialog(QDialog):
             code, why = link_status(ln, profiles, {profile: fp})
             tgt = ln.get("target")
             it = QTreeWidgetItem([str(ln.get("name") or k), str(ln.get("launcher") or ""),
-                                  _when(ln.get("applied_at", 0)) or "never", why])
+                                  _when(ln.get("applied_at", 0)) or tr("never"), why])
             it.setData(0, Qt.UserRole, (k, str(ln.get("name") or k), tgt))
             it.setToolTip(0, k)
             if tgt:
@@ -1654,7 +1692,7 @@ class LinkedGamesDialog(QDialog):
                 it.setCheckState(0, Qt.Checked if (code != "ok" or not only_outdated) else Qt.Unchecked)
             else:
                 it.setFlags(it.flags() & ~Qt.ItemIsEnabled)
-                it.setText(3, "not written yet — use Write to game on its card once")
+                it.setText(3, tr("not written yet — use Write to game on its card once"))
             self._tree.addTopLevelItem(it)
         btns = QHBoxLayout()
         note = QLabel(tr("The saved profile is loaded into the editor and written with a backup of each file. "

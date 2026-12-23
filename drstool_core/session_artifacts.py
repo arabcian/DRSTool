@@ -64,11 +64,11 @@ def _kind(name: str) -> str:
     low = name.lower()
     if low.startswith('steam-') and low.endswith('.log'):
         return 'proton-log'
-    if low.endswith(('_d3d9.log', '_d3d10.log', '_d3d11.log', '_dxgi.log', '_d3d8.log')):
+    if low.endswith(('_d3d8.log', '_d3d9.log', '_d3d10.log', '_d3d10core.log', '_d3d11.log', '_dxgi.log')):
         return 'dxvk-log'
     if 'nvapi' in low:
         return 'nvapi-log'
-    if 'vkd3d' in low or low.endswith('_d3d12.log'):
+    if 'vkd3d' in low or low.endswith(('_d3d12.log', '_d3d12core.log')):
         return 'vkd3d-log'
     if low.endswith('.csv'):
         return 'frametime-csv'

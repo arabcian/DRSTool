@@ -163,7 +163,7 @@ class GameLinksMixin:
         keys = [k for k in LINKS.outdated(name, profile_fp(prof)) if LINKS.get(k).get("target")]
         if keys:
             n = len(keys)
-            toast(tr('{value_1} game{value_2} use “{value_3}” with an older version of it').format(value_1=n,
-                     value_2='s' if n != 1 else '',
-                     value_3=name),
-                  "info", 15000, (f"Update {n} game{'s' if n != 1 else ''}…", lambda: self.open_linked_games(name)))
+            text = (tr("1 game uses an older version of “{value_2}”") if n == 1 else
+                    tr("{value_1} games use an older version of “{value_2}”"))
+            toast(text.format(value_1=n, value_2=name), "info", 15000,
+                  (tr("Update…"), lambda: self.open_linked_games(name)))

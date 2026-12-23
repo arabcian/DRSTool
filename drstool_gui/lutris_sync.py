@@ -379,7 +379,7 @@ class LutrisSyncWidget(QWidget):
         self._scan_again = False
         worker = _LutrisScanThread(self._games_dir, self._scan_cache)
         self._scan_worker = worker
-        TASKS.track(worker, 'Lutris: scan', _NAV('Lutris'))
+        TASKS.track(worker, 'Lutris: ' + tr('scan'), _NAV('Lutris', 'sync'))
         worker.scanned.connect(self._on_scan_complete)
         worker.finished.connect(self._scan_finished)
         worker.start()
@@ -387,6 +387,7 @@ class LutrisSyncWidget(QWidget):
     def scan_now(self):
         """Scan and wait for the result: the headless CLI has no event loop for the thread."""
         self._scan_timer.stop()
+        self._scan_again = False
         self._scan_worker = _LutrisScanThread(self._games_dir, self._scan_cache)
         self._scan_worker.scanned.connect(self._on_scan_complete)
         self._scan_worker.run()
@@ -401,6 +402,8 @@ class LutrisSyncWidget(QWidget):
             self._scan_again = True
             return
         self._scan_cache = cache
+        index = self._game_combo.currentIndex()
+        selected = self._games[index].path if 0 <= index < len(self._games) else None
         self._games = entries
         self._game_combo.blockSignals(True)
         self._game_combo.clear()
@@ -410,8 +413,12 @@ class LutrisSyncWidget(QWidget):
         if entries:
             self._status_label.setText(tr('Found {value_1} game config(s) in {value_2}').format(value_1=len(entries),
                                           value_2=self._games_dir))
-            self._game_combo.setCurrentIndex(0)
-            self._on_game_selected(0)
+            # a rescan must not move the write target to another game
+            keep = next((i for i, g in enumerate(entries) if g.path == selected), 0)
+            self._game_combo.blockSignals(True)
+            self._game_combo.setCurrentIndex(keep)
+            self._game_combo.blockSignals(False)
+            self._on_game_selected(keep)
         else:
             self._status_label.setText(error or tr('No .yml files found in {value_1}').format(value_1=self._games_dir))
             self._apply_btn.setEnabled(False)
@@ -666,7 +673,7 @@ class LutrisSyncWidget(QWidget):
                                      f"from {prefix_cmd!r}")
 
         self._update_preview()
-        msg = "Loaded from YAML."
+        msg = tr("Loaded from YAML.")
         if notes:
             msg += "  " + "  |  ".join(notes)
         self._status_label.setText(msg)
@@ -911,7 +918,7 @@ class LutrisSyncWidget(QWidget):
                     env_vars: Dict[str, str], owned: Optional[dict] = None):
         """Non-destructive Lutris merge; see the Qt-free core implementation."""
         proposed = system_keys.get("prefix_command")
-        if proposed and cls._LGTUNE_SESSION_PATH in str(proposed):
+        if proposed:
             data = yaml.load(original_text, Loader=_YAML_LOADER) or {}
             existing = (data.get("system") or {}).get("prefix_command") or ""
             if existing and existing != proposed:
@@ -922,6 +929,8 @@ class LutrisSyncWidget(QWidget):
                 known_legacy = re.fullmatch(re.escape(cls._LGTUNE_WRAPPER_PATH) +
                                             r" RUN(?: -[0-9]+)?(?: --)?", str(existing))
                 if not (known_session or known_legacy or existing == GamescopeFlagsWidget.MANGOHUD_PREFIX):
+                    if cls._LGTUNE_SESSION_PATH not in str(proposed):
+                        raise ForeignPrefixError(tr("Custom command prefix preserved; remove or integrate it explicitly before enabling MangoHud."))
                     raise ForeignPrefixError(tr("Custom command prefix preserved; remove or integrate it explicitly before enabling Game Tune."))
         return merge_lutris_yaml(original_text, system_keys, env_vars, owned)
 
@@ -1112,7 +1121,7 @@ class LutrisSyncWidget(QWidget):
         if i < 0:                                   # the game lives in another Lutris folder
             self._games_dir = path.parent
             self._path_label.setText(str(self._games_dir))
-            self._scan_games()
+            self.scan_now()                         # the background scan would answer too late
             i = find()
         if i < 0:
             return False, f"{path.name} could not be read"

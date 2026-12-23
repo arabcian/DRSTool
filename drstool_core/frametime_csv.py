@@ -134,7 +134,10 @@ def _cancellable_lines(lines, cancelled: Callable[[], bool]):
 
 def _capture_header(head: List[str]) -> tuple[int, str, list[str]]:
     for i, ln in enumerate(head):
-        candidate = [x.strip().lower() for x in next(csv.reader([ln]))]
+        try:
+            candidate = [x.strip().lower() for x in next(csv.reader([ln]))]
+        except csv.Error:              # an over-long field: not a header line
+            continue
         if candidate and candidate[0] == "flip_ns" and "interval_ns" in candidate:
             return i, "flm", candidate
         if "frametime" in candidate:
@@ -142,9 +145,16 @@ def _capture_header(head: List[str]) -> tuple[int, str, list[str]]:
     raise ValueError("not a MangoHud log (no 'frametime' column) or an FLM_CSV file")
 
 
+def _csv_rows(body):
+    try:
+        yield from csv.reader(body)
+    except csv.Error as ex:            # callers handle ValueError for every unreadable capture
+        raise ValueError(f"malformed CSV: {ex}") from ex
+
+
 def _capture_rows(body, column: int, divisor: float, *, event_index=-1, on_event=None):
     count = 0
-    for row in csv.reader(body):
+    for row in _csv_rows(body):
         if event_index >= 0 and len(row) > event_index and row[event_index] != "frame":
             if on_event is not None:
                 on_event(row)

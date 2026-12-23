@@ -42,7 +42,7 @@ def advise(payload: Mapping, *, base_fps=None, refresh_hz=None, vrr_min=None, vr
     mode = str(env.get('FLM_MODE', '')).lower()
     if mode in ('cap', 'limiter') and not (_number(env.get('FLM_TARGET_FPS')) or 0) > 0:
         add('warn', 'flm-cap-without-target', tr('FLM cap mode needs FLM_TARGET_FPS greater than zero.'))
-    multiplier = _number(env.get('FLM_MFG_MULTIPLIER', '0'))
+    multiplier = _number(env.get('FLM_MFG_MULTIPLIER') or '0')
     if multiplier is None or not multiplier.is_integer() or not 0 <= multiplier <= 4:
         add('warn', 'mfg-invalid', tr('FLM_MFG_MULTIPLIER must be an integer from 0 to 4 (0 = auto).'))
         multiplier = None

@@ -82,7 +82,8 @@ def merge_lutris_yaml(original_text: str, system_keys: dict[str, Any],
             sys_removed.add(key)
     sys_changed = set()
     for key, value in system_keys.items():
-        if key in system and system[key] == value and type(system[key]) is type(value):
+        if key in system and system[key] == value \
+                and isinstance(system[key], bool) == isinstance(value, bool):   # 1 is not true; "a" is a
             continue
         system[key] = value
         sys_changed.add(key)

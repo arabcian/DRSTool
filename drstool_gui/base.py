@@ -58,6 +58,10 @@ _SCRIPT_DIR = Path(__file__).resolve().parent.parent      # project root (parent
 ICON_PATH = _SCRIPT_DIR / "assets" / "drstool.png"
 
 
+def _as_list(v) -> list:
+    return list(v) if isinstance(v, list) else []
+
+
 def _as_dict(v) -> Dict:
     """Hand-edited profiles.json may hold null / a list where a mapping is expected."""
     return dict(v) if isinstance(v, dict) else {}

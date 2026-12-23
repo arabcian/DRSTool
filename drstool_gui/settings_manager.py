@@ -19,6 +19,7 @@ from drstool_core.models import GPUArch
 from .base import _as_dict
 from .catalog_data import GPU_ARCHS
 from .gamescope import normalize_gs_flags
+from .i18n import tr
 from .links import LINKS
 from .lookup import canonical_drs_key, canonical_drs_value, drs_lookup
 from .profile_io import unique_profile_name
@@ -375,12 +376,12 @@ class SettingsManager(QObject):
                     bad = data_file.with_name(
                         f"profiles.json.corrupt-{datetime.now().strftime('%Y%m%d-%H%M%S')}")
                     os.replace(data_file, bad)
-                    moved = f" The unreadable file was kept as {bad.name}."
+                    moved = " " + tr("The unreadable file was kept as {value_1}.").format(value_1=bad.name)
             except OSError:
                 pass
             self._profiles = {}
-            msg = (f"Could not read profiles from {data_file} — starting with no "
-                   f"profiles this session.{moved}")
+            msg = tr("Could not read profiles from {value_1} — starting with no profiles this session.").format(
+                value_1=data_file) + moved
             self.startup_notice = msg
             self.profile_save_error.emit(msg)
 
@@ -442,7 +443,8 @@ class SettingsManager(QObject):
                 raise ValueError("not a JSON object")
         except Exception as ex:
             self.disk_written.emit()
-            return f"profiles.json on disk is unreadable ({ex}) — kept the in-memory profiles."
+            return tr("profiles.json on disk is unreadable ({value_1}) — kept the in-memory profiles.").format(
+                value_1=ex)
         if merge:
             snapshot = self._checkpoint_profiles()
             previous_sha = self._last_disk_sha
@@ -454,15 +456,15 @@ class SettingsManager(QObject):
             ok = self._commit_profiles(snapshot)
             if not ok:
                 self._last_disk_sha = previous_sha
-            return (f"Merged: {len(added)} profile(s) added from disk, "
-                    f"{len(clash)} differing one(s) kept as in DRSTool." + ("" if ok else " (save failed)"))
+            return (tr("Merged: {value_1} profile(s) added from disk, {value_2} differing one(s) kept as in DRSTool.").format(
+                        value_1=len(added), value_2=len(clash)) + ("" if ok else " " + tr("(save failed)")))
         self._profiles = disk
         self._last_disk_sha = disk_sha
         if self._current_profile not in self._profiles:
             self._current_profile = None
         self.disk_written.emit()
         self.profiles_changed.emit()
-        return f"Reloaded {len(disk)} profile(s) from disk."
+        return tr("Reloaded {value_1} profile(s) from disk.").format(value_1=len(disk))
 
     def _save_profiles(self) -> bool:
         """Write atomically, but reject stale saves from another DRSTool window."""

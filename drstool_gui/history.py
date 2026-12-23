@@ -25,7 +25,7 @@ from .base import _fmt_bytes
 from .lookup import _SETTING_BY_ID
 from .lutris_sync import LutrisSyncWidget
 from .settings_manager import SettingsManager
-from .state import diff_profiles
+from .state import diff_profiles, resolve_layers
 from .theme import HINT_SS, T
 from .tool_ui import _tool_btn
 from .widgets import _fmt_drs_value, _pack2_title, FlowLayout
@@ -99,7 +99,7 @@ def _diff_html(old_lines: List[str], new_lines: List[str], from_label: str, to_l
             col = T["text2"]
         out.append(f'<span style="color:{col}">{esc or "&nbsp;"}</span>')
     if not out:
-        return f'<span style="color:{T["muted"]}">No differences.</span>'
+        return f'<span style="color:{T["muted"]}">{tr("No differences.")}</span>'
     return ('<pre style="font-family:monospace;font-size:12px;margin:0">'
             + "<br>".join(out) + "</pre>")
 
@@ -195,10 +195,10 @@ class HistoryWidget(QWidget):
             n = ""
             try:
                 data = json.loads(p.read_text(encoding="utf-8"))
-                n = f" · {len(data)} profile(s)" if isinstance(data, dict) else " · unreadable"
+                n = " · " + (tr("{value_1} profile(s)").format(value_1=len(data)) if isinstance(data, dict) else tr("unreadable"))
             except Exception:
                 _log.debug("ignored error", exc_info=True)
-                n = " · unreadable"
+                n = " · " + tr("unreadable")
             it = QListWidgetItem(f"{self._stamp_of(p)}{n}")
             it.setData(Qt.UserRole, p)
             self._snap_list.addItem(it)
@@ -221,7 +221,7 @@ class HistoryWidget(QWidget):
             return p.name
         try:
             return datetime.strptime(m.group(1) + m.group(2), "%Y%m%d%H%M%S").strftime(
-                "%Y-%m-%d %H:%M:%S  (replaced)")
+                "%Y-%m-%d %H:%M:%S") + "  (" + tr("replaced") + ")"
         except ValueError:
             return p.name
 
@@ -236,14 +236,14 @@ class HistoryWidget(QWidget):
             try:
                 data = json.loads(Path(p).read_text(encoding="utf-8"))
                 if isinstance(data, dict):
-                    self._snap_data = data
+                    self._snap_data = {k: v for k, v in data.items() if isinstance(v, dict)}
             except Exception:
                 _log.debug("ignored error", exc_info=True)
         live = self.sm.get_profiles()
         for name in sorted(self._snap_data, key=str.lower):
             if name not in live:
                 mark = "＋"
-            elif diff_profiles(self._snap_data[name], live[name]):
+            elif diff_profiles(resolve_layers(self._snap_data, name), live[name]):
                 mark = "≠"
             else:
                 mark = "="
@@ -263,7 +263,8 @@ class HistoryWidget(QWidget):
             return
         name = it.data(Qt.UserRole)
         live = self.sm.get_profiles().get(name)
-        n = self._snap_diff.show_diff(self._snap_data.get(name), live, "Snapshot", "Live now")
+        # get_profiles() returns layered profiles merged with their base: merge the snapshot's too
+        n = self._snap_diff.show_diff(resolve_layers(self._snap_data, name), live, tr("Snapshot"), tr("Live now"))
         self._snap_summary.setText(
             tr('"{value_1}": {value_2} difference(s)').format(value_1=name,
                value_2=n) if live is not None

@@ -956,9 +956,8 @@ class DriftAddDialog(QDialog):
         extra = ["🗿 DirectDraw (d7vk/Sarek)"] if t == "conf" else []
         self._group.clear()
         self._group.addItems([g[0] for g in groups] + extra + (["Other"] if groups else []))
-        used = {"env": (1, 1, 1, 1, 1, 0, 0, 0), "vkd3d": (0, 0, 0, 0, 0, 0, 0, 1),
-                "conf": (0, 1, 1, 0, 1, 1, 1, 1), "gs": (1, 1, 1, 0, 0, 0, 0, 0),
-                "drs": (1, 1, 1, 1, 0, 0, 0, 0)}[t]
+        used = {"env": (1, 1, 1, 1, 1, 0), "vkd3d": (0, 0, 0, 0, 0, 1), "conf": (0, 1, 1, 0, 1, 1),
+                "gs": (1, 1, 1, 0, 0, 0), "drs": (1, 1, 1, 1, 0, 0)}[t]
         for w, on in zip((self._cat, self._type, self._opts, self._default, self._ph, self._group), used):
             w.setEnabled(bool(on))
 
@@ -1092,8 +1091,8 @@ class UserCatalogDialog(QDialog):
 
     def _delete(self):
         sel = self._selected()
-        if sel and QMessageBox.question(self, tr("User catalog"), tr('Delete {value_1} entr{value_2}?').format(value_1=len(sel),
-                                                                 value_2='y' if len(sel) == 1 else 'ies')) \
+        if sel and QMessageBox.question(self, tr("User catalog"), (
+                tr('Delete this entry?') if len(sel) == 1 else tr('Delete {value_1} entries?').format(value_1=len(sel)))) \
                 == QMessageBox.Yes:
             for target, rec in sel:
                 self._data[_UC_LISTS[target][0]].remove(rec)
@@ -1102,7 +1101,10 @@ class UserCatalogDialog(QDialog):
     def _export(self):
         path, _f = QFileDialog.getSaveFileName(self, tr("Export user catalog"), "user_catalog.json", "JSON (*.json)")
         if path:
-            Path(path).write_text(json.dumps(self._data, indent=2, ensure_ascii=False), encoding="utf-8")
+            try:
+                Path(path).write_text(json.dumps(self._data, indent=2, ensure_ascii=False), encoding="utf-8")
+            except OSError as ex:
+                QMessageBox.critical(self, tr("Export user catalog"), str(ex))
 
     def _import(self):
         path, _f = QFileDialog.getOpenFileName(self, tr("Import user catalog"), "", "JSON (*.json)")

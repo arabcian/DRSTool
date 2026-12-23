@@ -523,7 +523,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         self.settings_manager.disk_written.connect(lambda: self._ext_watch.mark("profiles"))
         self._ext_watch.changed.connect(self._on_external_change)
         self._extra_tools.cache.driver_changed.connect(
-            lambda msg: self.statusBar().showMessage(msg, 20000))
+            lambda msg: self.statusBar().showMessage(msg, 20000, "warn"))
         self._extra_tools.cache.driver_changed.connect(lambda _m: self._driver_lint_report())
         SYSHUB.info_changed.connect(self._on_sysinfo)
         FAVS.changed.connect(self._on_favs_changed)
@@ -629,22 +629,22 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         sb = self.statusBar()
         if key == "profiles":
             def do(merge):
-                sb.showMessage(self.settings_manager.reload_from_disk(merge), 8000)
+                sb.showMessage(self.settings_manager.reload_from_disk(merge), 8000, "info")
             self._ext_banner.post(
-                "profiles", "profiles.json was changed outside DRSTool (another instance or a script). "
-                "Saving now would overwrite those changes.",
-                [("Reload from disk", lambda: do(False)), ("Merge (add new)", lambda: do(True))])
+                "profiles", tr("profiles.json was changed outside DRSTool (another instance or a script). "
+                               "Saving now would overwrite those changes."),
+                [(tr("Reload from disk"), lambda: do(False)), (tr("Merge (add new)"), lambda: do(True))])
         elif key == "lutris":
             lw = self._lutris_sync_widget
             def refresh():
                 lw.refresh_yaml_from_disk()
-                sb.showMessage(tr("Lutris preview refreshed from disk."), 5000)
+                sb.showMessage(tr("Lutris preview refreshed from disk."), 5000, "ok")
             def load():
                 lw.refresh_yaml_from_disk()
                 lw._import_from_yaml()
             self._ext_banner.post(
-                "lutris", "The selected Lutris game config changed on disk outside DRSTool.",
-                [("Refresh preview", refresh), ("Load into DRSTool…", load)])
+                "lutris", tr("The selected Lutris game config changed on disk outside DRSTool."),
+                [(tr("Refresh preview"), refresh), (tr("Load into DRSTool…"), load)])
 
     def _run_lint(self):
         p = self.collect_launch_payload()
@@ -689,14 +689,14 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
                 s_ = drs_lookup(fx[1])
                 self.settings_manager.set_setting(canonical_drs_key(fx[1]), canonical_drs_value(s_, fx[2]))
         self._pending_label = f"Lint fix: {issue.fix_label}"
-        self.statusBar().showMessage(tr('Applied fix: {value_1}').format(value_1=issue.fix_label), 3000)
+        self.statusBar().showMessage(tr('Applied fix: {value_1}').format(value_1=issue.fix_label), 3000, "ok")
         self._run_lint()
 
     def _on_sysinfo(self, info):
         if info.probed:
             gpu = (info.nv_gpus[0] if info.nv_gpus else
                    next((g.name for g in info.vk_gpus if g.is_nvidia), "")) or tr("no NVIDIA GPU")
-            parts = [gpu, f"driver {info.nv_driver}" if info.nv_driver else "", info.session or ""]
+            parts = [gpu, tr("driver {value_1}").format(value_1=info.nv_driver) if info.nv_driver else "", info.session or ""]
             self._sys_lbl.setText("  \u00b7  ".join(p for p in parts if p))
             if not _base._CLI_MODE:
                 from .onboarding import maybe_show_onboarding
@@ -753,9 +753,8 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         if not key or (isinstance(key, str) and key.startswith("__")):
             return
         now = FAVS.toggle(kind, key)
-        verb = "\u2605 Added" if now else "Removed"
-        self.statusBar().showMessage(tr('{value_1} favorite: {value_2}').format(value_1=verb,
-                                        value_2=key), 2500)
+        text = tr("★ Added to favorites: {value_1}") if now else tr("Removed from favorites: {value_1}")
+        self.statusBar().showMessage(text.format(value_1=key), 2500, "ok")
 
     def _palette_items(self) -> List[dict]:
         items: List[dict] = []
@@ -896,7 +895,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         dlg = PlanDialog(self.capture_state(), "paste", "Import a launch line", text=text, parent=self)
         if dlg.exec() == QDialog.Accepted and dlg.result_state is not None:
             self.apply_state(dlg.result_state, "Import launch line")
-            self.statusBar().showMessage(tr("Imported launch line — Ctrl+Z to undo"), 5000)
+            self.statusBar().showMessage(tr("Imported launch line — Ctrl+Z to undo"), 5000, "ok")
 
     def open_share_import(self, text: str = ""):
         self._profiles_widget.open_share_import(text)
@@ -919,7 +918,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         p = self.collect_launch_payload()
         line = build_launch_line(p, "%command%", False) if (p["env"] or p["gs_cmd"]) else ""
         if not line:
-            self.statusBar().showMessage(tr("The launch line is empty — nothing to explain"), 3000)
+            self.statusBar().showMessage(tr("The launch line is empty — nothing to explain"), 3000, "info")
             return
         PlanDialog(self.capture_state(), "explain", "Explain the launch line",
                    "Every part of the current launch string, decoded with its catalog description.",
@@ -938,7 +937,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
                          gs_replace=r.gs_replace, parent=self)
         if dlg.exec() == QDialog.Accepted and dlg.result_state is not None:
             self.apply_state(dlg.result_state, f"Recipe: {r.title}")
-            self.statusBar().showMessage(tr('Applied recipe “{value_1}” — Ctrl+Z to undo').format(value_1=r.title), 5000)
+            self.statusBar().showMessage(tr('Applied recipe “{value_1}” — Ctrl+Z to undo').format(value_1=r.title), 5000, "ok")
 
     # Drop a launch line (text) anywhere on the window → import preview
     def dragEnterEvent(self, e):          # noqa: N802
@@ -995,7 +994,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
             self._restart_now()
         elif dlg.needs_restart:
             toast(tr("Appearance saved \u2014 it applies after a restart"), "ok", 9000,
-                  ("Restart now", self._restart_now))
+                  (tr("Restart now"), self._restart_now))
         else:
             toast(tr("Settings saved"), "ok")
 
@@ -1119,7 +1118,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         else:
             self._switch_tab(self.TAB_PROFILES)
             self._profiles_widget._profile_name.setFocus()
-            self.statusBar().showMessage(tr("No profile loaded — type a name and press Enter to save one"), 4000)
+            self.statusBar().showMessage(tr("No profile loaded — type a name and press Enter to save one"), 4000, "warn")
 
     def _restore_ui_state(self):
         try:
@@ -1177,6 +1176,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
                 event.ignore()
                 return
             self._closing_for_tasks = False
+        self._env_editor.commit_pending_edit()
         if self._state_timer.isActive():
             self._state_timer.stop()
             self._on_state_settled()
@@ -1188,11 +1188,13 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
                 QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel,
                 QMessageBox.Save)
             if box == QMessageBox.Cancel:
+                self._restart_pending = False    # a later plain close must not start a new copy
                 event.ignore()
                 return
             if box == QMessageBox.Save:
                 self._output_bar._save_to_profile()
                 if self._dirty:          # save failed (profile_saved never fired)
+                    self._restart_pending = False
                     event.ignore()
                     return
         try:
@@ -1237,6 +1239,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         if time.monotonic() - self._closing_poll_started > 12:
             # Refuse to destroy still-running QThreads, but let the user retry.
             self._closing_for_tasks = False
+            self._restart_pending = False
             self.show()
             QMessageBox.warning(self, tr("Background task still running"),
                                 tr("A background operation has not stopped yet. "
@@ -1547,7 +1550,8 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
     def _on_profile_loaded(self, name):
         self._pending_label = f"Load profile “{name}”"
         if self.settings_manager.load_warnings:
-            self.show_toast(f"Profile “{name}”: " + "; ".join(self.settings_manager.load_warnings), "warn")
+            toast(tr('Profile “{value_1}”: {value_2}').format(
+                value_1=name, value_2="; ".join(self.settings_manager.load_warnings)), "warn", 8000)
         # 1. Reset and reload env vars from profile
         saved_env = self.settings_manager.get_loaded_env_vars()
         self._env_widget.load_values(saved_env)

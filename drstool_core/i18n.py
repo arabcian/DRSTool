@@ -10,6 +10,7 @@ from functools import cache
 from pathlib import Path
 
 TR = {
+    "Could not write {value_1}:\n{value_2}": "{value_1} yazılamadı:\n{value_2}",
     'DRS Settings': 'DRS Ayarları',
     'GPU Arch': 'GPU Mimarisi',
     'Environment': 'Ortam Değişkenleri',

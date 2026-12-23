@@ -5,6 +5,7 @@ import sys
 from dataclasses import dataclass
 from typing import List
 
+from .i18n import tr
 from .launch_import import _PRIME_RUN_ENV, op_status
 from .lookup import (
     _ENV_BY_NAME, _parse_int_any, arch_by_code, arch_rank, canonical_drs_value,
@@ -52,17 +53,17 @@ def _req_gen(min_code: str, label: str):
     def check(si):
         real = detect_real_arch(si)
         if not real:
-            return "" if not si.probed or not si.nvidia_known_absent else "No NVIDIA GPU detected"
+            return "" if not si.probed or not si.nvidia_known_absent else tr("No NVIDIA GPU detected")
         if arch_rank(real) < arch_rank(min_code):
             a = arch_by_code(real)
-            return f"Needs {label} — this machine has {a.name if a else real}"
+            return tr("Needs {value_1} — this machine has {value_2}").format(value_1=label, value_2=a.name if a else real)
         return ""
     return check
 
 
 def _req_ext(ext: str):
     def check(si):
-        return f"{ext} is not exposed by this driver" if si.has_ext(ext) is False else ""
+        return tr("{value_1} is not exposed by this driver").format(value_1=ext) if si.has_ext(ext) is False else ""
     return check
 
 
@@ -272,6 +273,7 @@ def save_user_recipe(title: str, summary: str, ops: List[dict]) -> None:
 def ops_from_diff(base: dict, cur: dict) -> List[dict]:
     """Recipe operations that turn editor state `base` into `cur`."""
     ops = [_d(k, v) for k, v in cur["settings"].items() if base["settings"].get(k) != v]
+    ops += [dict(kind="drs_unset", key=k, value=None) for k in base["settings"] if k not in cur["settings"]]
     ops += [_e(k, v) for k, v in cur["env"].items() if base["env"].get(k) != v]
     ops += [_u(k) for k in base["env"] if k not in cur["env"]]
     if cur["gs_on"]:

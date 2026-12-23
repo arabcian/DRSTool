@@ -6,11 +6,13 @@ from typing import List, Optional
 from PySide6.QtCore import QObject, Signal
 
 from . import toasts as _toasts
+from .i18n import tr
 from .toasts import desktop_notify, toast
 
 
-def _NAV(tool_title: str) -> dict:
-    return {"kind": "tool", "key": tool_title, "title": tool_title}
+def _NAV(tool_title: str, kind: str = "tool") -> dict:
+    """Where the task's "Open" goes; kind "sync" = a tab of the Profiles page."""
+    return {"kind": kind, "key": tool_title, "title": tool_title}
 
 
 class TaskCenter(QObject):
@@ -101,8 +103,9 @@ class TaskCenter(QObject):
         if dur < 3 and not failed:
             return
         win = _toasts.TOASTS._win if _toasts.TOASTS is not None else None
-        msg = f"{t['title']}: " + (f"failed — {t['detail']}" if failed else "finished")
-        action = ("Open", lambda n=t["nav"]: win.navigate_to(n)) if (win is not None and t["nav"]) else None
+        msg = f"{tr(t['title'])}: " + (tr("failed — {value_1}").format(value_1=t["detail"]) if failed
+                                          else tr("finished"))
+        action = (tr("Open"), lambda n=t["nav"]: win.navigate_to(n)) if (win is not None and t["nav"]) else None
         toast(msg, "error" if failed else "ok", 6000, action)
         if win is not None and not win.isActiveWindow() and dur >= 4:
             desktop_notify("DRSTool", msg)

@@ -193,10 +193,12 @@ def _install_toasts(win: QMainWindow):
 class ToastStatusBar(QStatusBar):
     """Every timed status message also appears as a toast (the bar text is easy to miss)."""
 
-    def showMessage(self, text, timeout=0):       # noqa: N802
+    def showMessage(self, text, timeout=0, kind=""):       # noqa: N802
+        """`kind` (ok | warn | error | info) sets the toast's look; without it the text decides,
+        which only works for English messages and those that start with a status sign."""
         super().showMessage(text, timeout)
         if timeout and text:
-            toast(text, _guess_kind(text), min(max(timeout, 2500), 9000))
+            toast(text, kind or _guess_kind(text), min(max(timeout, 2500), 9000))
 
 
 def _file_sig(p: Path) -> tuple:
@@ -224,7 +226,7 @@ def offer_undo(label: str):
         for tgt, bak, sig in pend:
             try:
                 if _file_sig(tgt) != sig:
-                    bad.append(f"{tgt.name} changed since the write")
+                    bad.append(tr("{value_1} changed since the write").format(value_1=tgt.name))
                     continue
                 # follows a symlinked target and keeps its mode (the old fixed
                 # ".drstool-tmp" + os.replace replaced the link itself)

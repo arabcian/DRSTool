@@ -41,6 +41,7 @@ if TYPE_CHECKING:
 # Plan preview dialog (paste / explain / recipe)
 # ----------------------------------------------------------------------------
 
+# marked for translation: tr() is applied where a row is shown
 _STATUS_STYLE = {"new": ("+ new", "accent"), "change": ("~ change", "warn"), "same": ("= same", "muted"),
                  "remove": ("− remove", "danger"), "absent": ("already absent", "muted")}
 _NOTE_STYLE = {"warn": ("▲", "warn"), "info": ("ℹ", "muted"), "conv": ("⇄", "accent")}
@@ -184,7 +185,7 @@ class PlanDialog(QDialog):
                 gname = "DRS settings — custom IDs"
             g = groups.get(gname)
             if g is None:
-                g = QTreeWidgetItem([gname, "", ""])
+                g = QTreeWidgetItem([tr(gname), "", ""])
                 g.setFlags(Qt.ItemIsEnabled)
                 f = g.font(0)
                 f.setBold(True)
@@ -195,7 +196,7 @@ class PlanDialog(QDialog):
             name, shown, desc = op_label(o)
             st = op_status(o, self._cur)
             stxt, scol = _STATUS_STYLE[st]
-            it = QTreeWidgetItem([name, shown, stxt])
+            it = QTreeWidgetItem([name, shown, tr(stxt)])
             it.setData(0, Qt.UserRole, o)
             it.setData(1, Qt.UserRole, desc)
             it.setToolTip(0, desc)
@@ -218,7 +219,7 @@ class PlanDialog(QDialog):
         self._notes.setVisible(bool(html))
         if not ops:
             empty = (tr("Nothing recognisable yet.") if self._mode != "recipe"
-                     else "This recipe has nothing to apply on this system.")
+                     else tr("This recipe has nothing to apply on this system."))
             self._summary.setText(f'<span style="color:{T["muted"]}">{empty}</span>')
             self._apply.setEnabled(False)
             return
@@ -262,21 +263,21 @@ class PlanDialog(QDialog):
         before_codes = {i.code for i in before}
         fresh = [i for i in issues if i.code not in before_codes and i.sev in ("error", "warn")]
         gone = [i for i in before if i.code not in {x.code for x in issues} and i.sev in ("error", "warn")]
-        parts = [f'<b style="color:{T["text"]}">Result:</b> '
-                 f'<span style="color:{T["accent"]}">+{add} added</span> · '
-                 f'<span style="color:{T["warn"]}">~{chg} changed</span> · '
-                 f'<span style="color:{T["danger"]}">−{rem} removed</span>']
+        parts = [f'<b style="color:{T["text"]}">{tr("Result:")}</b> '
+                 f'<span style="color:{T["accent"]}">{tr("+{value_1} added").format(value_1=add)}</span> · '
+                 f'<span style="color:{T["warn"]}">{tr("~{value_1} changed").format(value_1=chg)}</span> · '
+                 f'<span style="color:{T["danger"]}">{tr("−{value_1} removed").format(value_1=rem)}</span>']
         if fresh:
-            parts.append(f'<b style="color:{T["warn"]}">Lint forecast — new findings:</b>')
+            parts.append(f'<b style="color:{T["warn"]}">{tr("Consistency forecast: new findings")}</b>')
             for i in fresh[:5]:
                 col = T[_SEV_ICON[i.sev][1]]
                 parts.append(f'<span style="color:{col}">•</span> '
                              f'<span style="color:{T["text2"]}">{_html_esc(i.msg)}</span>')
         elif gone:
-            parts.append(f'<span style="color:{T["accent"]}">✔ Lint forecast: resolves '
-                         f'{len(gone)} existing finding(s), adds none.</span>')
+            txt = tr("✔ Consistency forecast: resolves {value_1} existing finding(s), adds none.").format(value_1=len(gone))
+            parts.append(f'<span style="color:{T["accent"]}">{txt}</span>')
         else:
-            parts.append(f'<span style="color:{T["muted"]}">✔ Lint forecast: no new findings.</span>')
+            parts.append(f'<span style="color:{T["muted"]}">{tr("✔ Consistency forecast: no new findings.")}</span>')
         self._summary.setText("<br>".join(parts))
         self._apply.setEnabled(bool(rows))
         self._apply.setText(tr("Apply") if rows else tr("Nothing to change"))
@@ -303,6 +304,11 @@ class PlanDialog(QDialog):
         QTimer.singleShot(1500, lambda: self._copy_btn.setText(tr("Copy explanation")))
 
     def _on_apply(self):
+        if self._parse_timer.isActive():        # Apply right after a paste: the rows are still the old text's
+            self._parse_timer.stop()
+            self._reparse()
+            if not self._ops:
+                return
         res = self._result()
         if self._mode_box.currentIndex() == 1:
             rem = sum(1 for r in state_diff(self._cur, res) if r[3] is None)
@@ -430,7 +436,7 @@ class RecipeGallery(QDialog):
             stxt, scol = _STATUS_STYLE[st]
             rows.append(f'<span style="color:{T["text"]}">{_html_esc(name)}</span> = '
                         f'<span style="color:{T["accent"]}">{_html_esc(shown)}</span> '
-                        f'<span style="color:{T[scol]}">({stxt})</span>')
+                        f'<span style="color:{T[scol]}">({tr(stxt)})</span>')
         self._items.setText("<br>".join(rows) or "—")
 
     def _choose(self):
@@ -455,7 +461,7 @@ class ChangesDialog(QDialog):
         lay.setContentsMargins(14, 12, 14, 12)
         table = ProfileDiffTable()
         n = table.show_diff(a, b, label_a, label_b)
-        lay.addWidget(_pack2_title(title, f"{n} difference(s)." if n else "No differences."))
+        lay.addWidget(_pack2_title(title, tr("{value_1} difference(s).").format(value_1=n) if n else tr("No differences.")))
         lay.addWidget(table, 1)
         row = QHBoxLayout()
         row.addStretch(1)
@@ -555,6 +561,7 @@ class ShareImportDialog(QDialog):
             self._text.setEnabled(False)
         elif text:
             self._text.setPlainText(text)
+        self._timer.stop()                      # decoded right here
         self._decode()
 
     def _decode(self):
@@ -601,12 +608,12 @@ class ShareImportDialog(QDialog):
             s = drs_lookup(k)
             lines.append(f"DRS  {k}={v}" + (f"   # {s.name}" if s else ""))
         for k, v in p["env_vars"].items():
-            mark = "  ⚠ " + sh.flagged[k] if k in sh.flagged else ("" if env_def(k) else "   (not in catalog)")
+            mark = "  ⚠ " + sh.flagged[k] if k in sh.flagged else ("" if env_def(k) else "   " + tr("(not in catalog)"))
             lines.append(f"ENV  {k}={v}{mark}")
         if p["gamescope_enabled"]:
-            lines.append("GAMESCOPE  " + (gamescope_arg_string(p["gamescope_flags"]) or "(no flags)"))
+            lines.append("GAMESCOPE  " + (gamescope_arg_string(p["gamescope_flags"]) or tr("(no flags)")))
         for d in sh.dropped:
-            lines.append(f"skipped: {d}")
+            lines.append(tr("skipped: {value_1}").format(value_1=d))
         self._content.setPlainText("\n".join(lines))
         if sh.flagged:
             self._flag_box.setText(tr('Also import {value_1} flagged variable(s): ').format(value_1=len(sh.flagged))
@@ -627,6 +634,9 @@ class ShareImportDialog(QDialog):
             f'{_html_esc(i.msg)}' for i in issues[:8]) + (tr('<br>… {value_1} more').format(value_1=len(issues) - 8) if len(issues) > 8 else ""))
 
     def _accept(self, load: bool):
+        if self._timer.isActive():              # the shown content belongs to the previous code
+            self._timer.stop()
+            self._decode()
         prof = self._profile()
         name = self._name.text().strip()
         if prof is None or not name:

@@ -531,12 +531,14 @@ def find_dlls(game: GameEntry, max_entries: int = MAX_ENTRIES,
             return cached
     res = GameDlls()
     dir_stamps = []
+    cacheable = True
     seen_files = set()
     watched_files = set()  # OptiScaler proxies are not FoundDll objects.
     count = 0
     since = _scan_clock_ns()
     for top in game.folders:
         if not top.is_dir():
+            cacheable = False          # it may appear later without touching a visited folder
             continue
         top_depth = str(top).count(os.sep)
         for dp, dns, fns in os.walk(top, followlinks=False):
@@ -594,7 +596,7 @@ def find_dlls(game: GameEntry, max_entries: int = MAX_ENTRIES,
         if res.truncated:
             break
     res.dlls.sort(key=lambda d: (KINDS.index(d.kind), str(d.path)))
-    if not res.truncated and len(dir_stamps) <= _DLL_DIR_LIMIT:
+    if cacheable and not res.truncated and len(dir_stamps) <= _DLL_DIR_LIMIT:
         try:
             found = set(watched_files)
             found.update(d.path for d in res.dlls)

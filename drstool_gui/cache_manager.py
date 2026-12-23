@@ -22,6 +22,7 @@ from .i18n import tr
 from .sysinfo import SYSHUB
 from .tasks import _NAV, TASKS
 from .theme import HINT_SS, T
+from .toasts import toast
 from .tool_ui import _tool_btn
 from .widgets import _pack2_title, FlowLayout
 
@@ -275,6 +276,7 @@ class CacheManagerWidget(QWidget):
         self._delete_thread = None
         self._stale = False
         self._driver_msg_sent = False
+        self._clearing_stale = False      # the running cleanup covers every driver-bound cache
         lay = QVBoxLayout(self)
         lay.setContentsMargins(4, 8, 4, 4)
         lay.setSpacing(8)
@@ -473,7 +475,8 @@ class CacheManagerWidget(QWidget):
             if not self._driver_msg_sent:
                 self._driver_msg_sent = True
                 self.driver_changed.emit(
-                    f"NVIDIA driver changed ({seen} → {cur}): shader caches are invalid — see Extra Tools → Cache")
+                    tr("NVIDIA driver changed ({value_1} → {value_2}): shader caches are invalid — see Extra Tools → "
+                       "Cache").format(value_1=seen, value_2=cur))
         else:
             self._banner.hide()
             self._banner_btns.hide()
@@ -522,9 +525,9 @@ class CacheManagerWidget(QWidget):
         self._clear(self._selected_nodes())
 
     def _clear_stale(self):
-        self._clear([n for n in self._nodes if n["driver"]])
+        self._clear([n for n in self._nodes if n["driver"]], stale=True)
 
-    def _clear(self, nodes: List[dict]):
+    def _clear(self, nodes: List[dict], stale: bool = False):
         if not nodes:
             return
         extra = self._extra_folders()
@@ -536,7 +539,7 @@ class CacheManagerWidget(QWidget):
         size = sum(n["size"] for n in ok)
         preview = "\n".join(f"  • {n['path']}  ({_fmt_bytes(n['size'])})" for n in ok[:12])
         if len(ok) > 12:
-            preview += f"\n  … and {len(ok) - 12} more"
+            preview += "\n  … " + tr("and {value_1} more").format(value_1=len(ok) - 12)
         if QMessageBox.question(
                 self, tr("Clear caches"),
                 tr('Delete the contents of {value_1} location(s), freeing about {value_2}?\n\n{value_3}').format(value_1=len(ok),
@@ -548,6 +551,7 @@ class CacheManagerWidget(QWidget):
         if self._delete_thread is not None and self._delete_thread.isRunning():
             return
         self._delete_thread = _CacheDeleteThread(ok, extra)
+        self._clearing_stale = stale and not refused
         TASKS.track(self._delete_thread, "Cache: clean", _NAV("Cache"),
                     progress=self._delete_thread.progress)
         self._delete_thread.progress.connect(
@@ -566,14 +570,17 @@ class CacheManagerWidget(QWidget):
     def _on_cleaned(self, result: dict):
         self._btn_cancel_delete.setEnabled(False)
         errors = result['errors']
-        summary = (f"Removed {result['deleted']} cache file(s); "
-                   f"kept {result['kept']} unrelated item(s), "
-                   f"refused {result['refused']} unsafe path(s).")
+        summary = tr("Removed {deleted} cache file(s); kept {kept} unrelated item(s), refused {refused} unsafe "
+                     "path(s).").format(deleted=result['deleted'], kept=result['kept'], refused=result['refused'])
         if result['cancelled']:
-            summary += " Cleanup cancelled; remaining files were left intact."
+            summary += " " + tr("Cleanup cancelled; remaining files were left intact.")
         if errors:
             details = "\n".join(errors[:15])
             QMessageBox.warning(self, tr("Cache cleanup incomplete"),
                                 summary + tr('\n\n{value_1} error(s):\n').format(value_1=len(errors)) + details)
         else:
             self._total.setText(summary)
+            toast(summary, "warn" if result['cancelled'] else "ok", 6000)   # the rescan replaces the label
+            if self._clearing_stale and not result['cancelled']:
+                self._acknowledge()             # nothing built for the old driver is left
+        self._clearing_stale = False

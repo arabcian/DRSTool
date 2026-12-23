@@ -166,7 +166,7 @@ def runtime_info(game, home: Optional[Path] = None) -> Dict[str, str]:
                 wv = node.get("wineVersion") if isinstance(node.get("wineVersion"), dict) else {}
                 out["runner"] = str(wv.get("type") or "").capitalize() or ("Wine" if game.prefix else "")
                 out["configured"] = str(wv.get("name") or "")
-            break
+                break
         out["last_used"] = _prefix_proton_version(game.prefix) if game.prefix_manager == "Proton" else ""
     elif game.launcher == "Bottles" and game.prefix is not None:
         data, _t = _load_yaml(game.prefix / "bottle.yml")

@@ -316,25 +316,25 @@ def op_label(o: dict) -> tuple:
     k = o["kind"]
     if k == "arch":
         a = arch_by_code(o["value"])
-        return ("GPU arch spoof", f"{o['value']}  ({a.arch})" if a else o["value"],
-                "DXVK_NVAPI_GPU_ARCH — makes dxvk-nvapi report this generation.")
+        return (tr("GPU arch spoof"), f"{o['value']}  ({a.arch})" if a else o["value"],
+                tr("DXVK_NVAPI_GPU_ARCH — makes dxvk-nvapi report this generation."))
     if k in ("drs", "drs_unset"):
         s = drs_lookup(o["key"])
-        name = f"{s.name}  ({o['key']})" if s else f"{o['key']}  (custom ID)"
+        name = f"{s.name}  ({o['key']})" if s else f"{o['key']}  ({tr('custom ID')})"
         if k == "drs_unset":
-            return name, "remove", tr(s.desc) if s else ""
+            return name, tr("remove"), tr(s.desc) if s else ""
         shown = _fmt_drs_value(s, o["value"]) if s else o["value"]
         if shown != o["value"]:
             shown = f"{shown}  [{o['value']}]"
         return name, shown, tr(s.detailed_desc or s.desc) if s else tr("Passed through unchanged.")
     if k in ("env", "env_unset"):
         ev = env_def(o["key"])
-        return (o["key"], "remove" if k == "env_unset" else o["value"],
+        return (o["key"], tr("remove") if k == "env_unset" else o["value"],
                 tr(ev.desc) if ev else "")
     if k == "gs_on":
-        return "Gamescope wrapper", "enabled", "Wrap the game in gamescope … --"
+        return tr("Gamescope wrapper"), tr("enabled"), tr("Wrap the game in gamescope … --")
     gf = LutrisSyncWidget._flag_lookup().get(o["key"])
-    return (_gs_flag_name(o["key"]), "on" if o["value"] == "" else o["value"],
+    return (_gs_flag_name(o["key"]), tr("on") if o["value"] == "" else o["value"],
             tr(gf.desc) if gf else "")
 
 

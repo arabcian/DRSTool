@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (
 )
 
 from .i18n import tr
-from .base import _as_dict, _atomic_write, _CORE_ERR, share_code
+from .base import _as_dict, _as_list, _atomic_write, _CORE_ERR, share_code
 from .dialogs import ChangesDialog, ShareImportDialog
 from .links import LINKS
 from .profile_io import import_flags, parse_profile_import, profile_export_text, profile_share_code
@@ -124,10 +124,13 @@ class ProfileManagerWidget(QWidget):
     def _load_selected(self):
         item = self._profile_list.currentItem()
         if item and item.data(Qt.UserRole):
-            name = item.text()
-            self.settings_manager.load_profile(name)
-            self.profile_loaded.emit(name)
+            self._load(item.text())
             self._refresh()
+
+    def _load(self, name: str):
+        self.settings_manager.load_profile(name)
+        if self.settings_manager.get_current_profile() == name:      # refused: keep the editor as it is
+            self.profile_loaded.emit(name)
 
     def _delete_selected(self):
         item = self._profile_list.currentItem()
@@ -203,8 +206,7 @@ class ProfileManagerWidget(QWidget):
         if dlg.exec() == QDialog.Accepted and dlg.saved_name:
             self._select_name(dlg.saved_name)
             if dlg.load_after:
-                self.settings_manager.load_profile(dlg.saved_name)
-                self.profile_loaded.emit(dlg.saved_name)
+                self._load(dlg.saved_name)
             toast(tr('Imported shared profile “{value_1}”').format(value_1=dlg.saved_name), "ok")
 
     def _set_base_selected(self):
@@ -271,8 +273,7 @@ class ProfileManagerWidget(QWidget):
             dlg = ChangesDialog(prof, state_as_profile(w.capture_state()), f"“{name}”", "Editor",
                                 f"Profile “{name}” vs. the editor", "Load this profile", self)
             if dlg.exec() == QDialog.Accepted and dlg.revert:
-                self.settings_manager.load_profile(name)
-                self.profile_loaded.emit(name)
+                self._load(name)
 
     def _export_selected(self):
         name = self._selected_name()
@@ -321,7 +322,7 @@ class ProfileManagerWidget(QWidget):
             self._select_name(names[0])
             w = self.window()
             if w and w.statusBar():
-                w.statusBar().showMessage(tr('Imported {value_1} profile(s): ').format(value_1=len(names)) + ", ".join(names[:4]), 6000)
+                w.statusBar().showMessage(tr('Imported {value_1} profile(s): ').format(value_1=len(names)) + ", ".join(names[:4]), 6000, "ok")
 
     def _select_name(self, name: str):
         for i in range(self._profile_list.count()):
@@ -346,8 +347,8 @@ class ProfileManagerWidget(QWidget):
             summary, tip = self._summarize(prof)
             n_games = counts.get(name, 0)
             if n_games:
-                summary += f" · {n_games} game{'s' if n_games != 1 else ''}"
-                tip += f"\nUsed by {n_games} game(s) — right-click › Linked games…"
+                summary += " · " + (tr("1 game") if n_games == 1 else tr("{value_1} games").format(value_1=n_games))
+                tip += "\n" + tr("Used by {value_1} game(s) — right-click › Linked games…").format(value_1=n_games)
             item = make_list_item(name, name, is_set=(name == current), value=summary)
             item.setToolTip(tip)
             self._profile_list.addItem(item)
@@ -355,7 +356,7 @@ class ProfileManagerWidget(QWidget):
     @staticmethod
     def _summarize(prof) -> tuple:
         if not isinstance(prof, dict):
-            return "malformed", "This entry in profiles.json is not a valid profile."
+            return tr("malformed"), tr("This entry in profiles.json is not a valid profile.")
         n_drs = len(_as_dict(prof.get("settings")))
         n_env = len(_as_dict(prof.get("env_vars")))
         arch = str(prof.get("arch") or "")      # hand-edited non-string arch crashed the list
@@ -364,15 +365,15 @@ class ProfileManagerWidget(QWidget):
             f"{n_drs} drs" if n_drs else "",
             f"{n_env} env" if n_env else "",
             arch, "gs" if gs else "") if p)
-        tip = (f"{n_drs} DRS setting(s), {n_env} env var(s)\n"
-               f"GPU arch: {arch or 'not set'}\n"
-               f"Gamescope: {'on' if gs else 'off'}\n\nDouble-click to load.")
-        tags = [str(t) for t in prof.get("tags") or [] if isinstance(t, str)]
+        tip = tr("{drs} DRS setting(s), {env} env var(s)\nGPU arch: {arch}\nGamescope: {gamescope}\n\n"
+                 "Double-click to load.").format(drs=n_drs, env=n_env, arch=arch or tr("not set"),
+                                                 gamescope=tr("on") if gs else tr("off"))
+        tags = [str(t) for t in _as_list(prof.get("tags")) if isinstance(t, str)]
         if prof.get("base"):
             short = f"↳ {prof['base']} " + short
-            tip = f"Based on “{prof['base']}”\n" + tip
+            tip = tr("Based on “{value_1}”").format(value_1=prof["base"]) + "\n" + tip
         if tags:
             short += " #" + " #".join(tags)
         if isinstance(prof.get("notes"), str) and prof["notes"]:
-            tip += "\n\nNotes: " + prof["notes"]
-        return short or "empty", tip
+            tip += "\n\n" + tr("Notes:") + " " + prof["notes"]
+        return short or tr("empty"), tip

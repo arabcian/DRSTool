@@ -466,6 +466,15 @@ if [[ "$DEPS_ACTION" == venv ]]; then
         || die "$(L "pip install failed" "pip kurulumu başarısız")"
     USE_VENV=1
 fi
+# An update without the layer leaves an installed one in place: keep it in the manifest.
+if (( UPDATE )) && [[ "$OPT_FLM" != yes ]]; then
+    while IFS= read -r line; do
+        case "$line" in
+            "$PREFIX/lib/libvk_flip_meter.so"|"$PREFIX/share/vulkan/implicit_layer.d/VkLayer_cpu_flip_meter.json")
+                if [[ -e "$line" ]]; then track "$line"; fi ;;
+        esac
+    done <"$LIB/$MANIFEST_NAME"
+fi
 # Update: replace the program files, keep the private Python environment.
 for old in "$LIB"/*; do
     [[ -e "$old" ]] || continue
@@ -522,6 +531,7 @@ if [[ "$OPT_FLM" == yes ]]; then
     "${RUN[@]}" cmake --install "$BUILD_DIR/b" >>"$blog" 2>&1 \
         || { tail -n 10 "$blog" >&2; die "$(L "vk_flip_meter install failed" "vk_flip_meter kurulumu başarısız")"; }
     track "$PREFIX/lib/libvk_flip_meter.so" "$PREFIX/share/vulkan/implicit_layer.d/VkLayer_cpu_flip_meter.json"
+    write_manifest       # a later step may fail; uninstall.sh must still know these files
     ok "vk_flip_meter → $PREFIX/lib/libvk_flip_meter.so  ${D}($(L "enable per game with" "oyun başına açmak için") ENABLE_LAYER_cpu_flip_meter=1)${N}"
 fi
 
