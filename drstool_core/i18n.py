@@ -293,7 +293,7 @@ TR.update({
     'Digits = Steam appid. Anything else is searched on Steam by name.': 'Sayı girerseniz Steam uygulama kimliği kullanılır; diğer ifadeler Steam üzerinde adla aranır.',
     'Enable MangoHud  (appends `mangohud --dlsym` after `--`)': 'MangoHud etkinleştir (`--` sonuna `mangohud --dlsym` ekler)',
     'Every installed game with its profile, Proton, DLSS / DXVK, frametime, log errors and ProtonDB tier': 'Yüklü oyunların profili, Proton, DLSS / DXVK, kare süreleri, günlük hataları ve ProtonDB dereceleri',
-    'FLM_NATIVE_BUILD  (-O3 -march=native -mtune=native -flto — specific to this machine, not portable)': 'FLM_NATIVE_BUILD (-O3 -march=native -mtune=native -flto — yalnızca bu makineyle uyumlu)',
+    'Optimise for this machine (FLM_NATIVE_BUILD)': 'Bu makine için iyileştir (FLM_NATIVE_BUILD)',
     'File in ~/.config/drstool/dxvk/ + set DXVK_CONFIG_FILE': '~/.config/drstool/dxvk/ içinde dosya oluştur ve DXVK_CONFIG_FILE ayarla',
     'Find games again (Steam, Lutris, Heroic, Bottles and the folders added in the DLL Manager)': 'Oyunları tekrar tara (Steam, Lutris, Heroic, Bottles ve DLL Yöneticisine eklenen klasörler)',
     'GE-Proton': 'GE-Proton',

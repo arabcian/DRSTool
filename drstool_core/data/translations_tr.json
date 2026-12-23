@@ -2873,7 +2873,6 @@
   "Versions:": "Sürümler:",
   "{value_1}: already updated in this shared prefix": "{value_1}: bu ortak prefix içinde zaten güncellendi",
   "{value_1} DLSS/Streamline location(s) and {value_2} prefix component(s).": "{value_1} DLSS/Streamline konumu ve {value_2} prefix bileşeni.",
-  "Optimize for this CPU (FLM_NATIVE_BUILD)": "Bu işlemci için en iyile (FLM_NATIVE_BUILD)",
   "ERROR: the install prefix must be an absolute path.": "HATA: kurulum öneki mutlak bir yol olmalıdır.",
   "just now": "az önce",
   "game is up to date with the profile": "oyun profille güncel",
