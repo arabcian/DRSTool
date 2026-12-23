@@ -112,8 +112,9 @@ class FlmInstallWidget(QWidget):
         layout.addLayout(form)
 
         self._native_chk = QCheckBox(
-            tr("FLM_NATIVE_BUILD  (-O3 -march=native -mtune=native -flto — specific to this machine, not portable)")
+            tr("Optimise for this machine (FLM_NATIVE_BUILD)")
         )
+        self._native_chk.setToolTip("-O3 -march=native -mtune=native -flto")
         layout.addWidget(self._native_chk)
 
         native_warn = QLabel(
