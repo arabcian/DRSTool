@@ -24,9 +24,9 @@ from drstool_core.i18n import translate
 
 from .i18n import current_language, tr
 from .base import winetricks
-from .theme import btn_ss, T
+from .theme import btn_ss, HINT_SS, T
 from .tool_ui import _tool_btn
-from .widgets import _COMBO_QSS, _LINEEDIT_QSS, _MONO_BOX_QSS, _desc_label, _pack2_table_ss, _title_label
+from .widgets import _LINEEDIT_QSS, _MONO_BOX_QSS, _desc_label, _title_label
 
 _log = logging.getLogger(__name__)
 
@@ -181,7 +181,6 @@ class WinetricksDialog(QDialog):
             lay.addWidget(clash)
 
         self._runner_choice = QComboBox()
-        self._runner_choice.setStyleSheet(_COMBO_QSS)
         self._runner_choice.addItem(tr("Choose a Wine runner…"), None)
         for name, candidate in choices:
             self._runner_choice.addItem(f"{tr(name)} — {candidate.wine}", candidate)
@@ -215,7 +214,6 @@ class WinetricksDialog(QDialog):
         self._search.textChanged.connect(lambda _t: self._rebuild())
         row.addWidget(self._search, 1)
         self._view = QComboBox()
-        self._view.setStyleSheet(_COMBO_QSS)
         n_rec = len(winetricks.recommended())
         self._view.addItem(tr('★ Recommended for games ({value_1})').format(value_1=n_rec), _V_REC)
         self._view.addItem(tr('All libraries ({value_1})').format(value_1=len(self._entries)), _V_ALL)
@@ -233,7 +231,6 @@ class WinetricksDialog(QDialog):
         self._tree = QTreeWidget()
         self._tree.setColumnCount(3)
         self._tree.setHeaderLabels([tr("Library"), tr("What it is"), tr("In this prefix")])
-        self._tree.setStyleSheet(_pack2_table_ss())
         self._tree.setUniformRowHeights(True)
         self._tree.setRootIsDecorated(True)
         hh = self._tree.header()
@@ -256,13 +253,12 @@ class WinetricksDialog(QDialog):
         lay.addLayout(row)
 
         self._force = QCheckBox(tr("Reinstall even if winetricks says it is already installed (--force)"))
-        self._force.setStyleSheet(f"color:{T['text2']};")
         self._force.toggled.connect(lambda _c: self._sync())
         lay.addWidget(self._force)
 
         self._status = QLabel()
         self._status.setWordWrap(True)
-        self._status.setStyleSheet(f"color:{T['muted']}; font-size:11px;")
+        self._status.setStyleSheet(HINT_SS)
         lay.addWidget(self._status)
         self._cmd = QLabel()
         self._cmd.setWordWrap(True)

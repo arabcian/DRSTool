@@ -301,7 +301,7 @@ class MainWindowTabTests(unittest.TestCase):
         from drstool_gui import main_window
         win = main_window.MainWindow()
         try:
-            self.assertIn("Menu", win._menu_btn.text())
+            self.assertTrue(win._menu_btn.accessibleName().startswith("Menu"))
             texts = [a.text() for a in win._menu_btn.menu().actions()]
             self.assertTrue(any(t.startswith("Crash triage") for t in texts))
             win._open_bisect()
@@ -336,6 +336,10 @@ class TurkishTests(unittest.TestCase):
             side = crash_lab.CrashLabSidebar()
             self.assertEqual(side.item(0).text(), "Çökme triyajı")
             self.assertEqual(side.item(0).data(Qt.UserRole), crash_lab.TRIAGE)      # routing key stays English
+            lab = crash_lab.CrashLabWidget(win)
+            side.bind(lab)
+            lab.show_tab(crash_lab.SEARCH)
+            self.assertEqual(side.currentItem().data(Qt.UserRole), crash_lab.SEARCH)
 
     def test_every_tr_key_is_in_the_catalog(self):
         import ast

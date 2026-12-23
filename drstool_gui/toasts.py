@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 
 from .i18n import tr
 from .base import _PENDING_BAKS
+from .icons import pixmap, set_icon
 from .theme import animations_on, btn_ss, T
 
 _log = logging.getLogger(__name__)
@@ -61,21 +62,21 @@ class _Toast(QFrame):
         self.slide = None
         self.setObjectName("toast")
         self.setAttribute(Qt.WA_StyledBackground, True)
-        col = {"ok": T["accent"], "warn": T["warn"], "error": T["danger"]}.get(kind, T["info"])
-        glyph = {"ok": "✔", "warn": "⚠", "error": "✖"}.get(kind, "ℹ")
+        name, col = {"ok": ("check-circle", T["ok"]), "warn": ("alert", T["warn"]),
+                     "error": ("error", T["danger"])}.get(kind, ("info", T["info"]))
         self.setStyleSheet(
-            f"#toast{{background:{T['overlay']};border:1px solid {T['border_hi']};"
-            f"border-left:3px solid {col};border-radius:8px;}}"
+            f"#toast{{background:{T['overlay']};border:1px solid {T['border_hi']};border-radius:8px;}}"
             f"#toast QLabel{{background:transparent;color:{T['text']};font-size:12px;}}")
         lay = QHBoxLayout(self)
         lay.setContentsMargins(12, 9, 8, 9)
         lay.setSpacing(10)
-        g = QLabel(glyph)
-        g.setStyleSheet(f"color:{col};font-size:13px;font-weight:700;background:transparent;")
+        g = QLabel()
+        g.setPixmap(pixmap(name, col, 16))
         lay.addWidget(g, 0, Qt.AlignTop)
-        self._lbl = QLabel(text)
+        self._lbl = QLabel(text.lstrip("⚠✔✓✖ "))       # the icon says it
         self._lbl.setWordWrap(True)
         self._lbl.setMaximumWidth(380)
+        self._lbl.setMinimumWidth(min(380, self._lbl.fontMetrics().horizontalAdvance(self._lbl.text()) + 4))
         lay.addWidget(self._lbl, 1)
         if action:
             b = QPushButton(action[0])
@@ -85,12 +86,12 @@ class _Toast(QFrame):
             b.clicked.connect(self._run_action)
             lay.addWidget(b, 0, Qt.AlignVCenter)
         x = QToolButton()
-        x.setText("✕")
+        set_icon(x, "close", T["muted"], 14)
         x.setCursor(Qt.PointingHandCursor)
         x.setFocusPolicy(Qt.NoFocus)
         x.setAccessibleName(tr("Dismiss notification"))
-        x.setStyleSheet(f"QToolButton{{border:none;color:{T['muted']};padding:2px 5px;background:transparent;}}"
-                        f"QToolButton:hover{{color:{T['text']};}}")
+        x.setStyleSheet("QToolButton{border:none;padding:2px;background:transparent;border-radius:4px;}"
+                        f"QToolButton:hover{{background:{T['hover']};}}")
         x.clicked.connect(self.dismiss)
         lay.addWidget(x, 0, Qt.AlignTop)
         self.setAccessibleName(tr("Notification"))
@@ -254,7 +255,7 @@ def offer_undo(label: str):
         toast(tr('Restored {value_1} file(s) from backup').format(value_1=done) + ((" — " + "; ".join(bad)) if bad else ""),
               "warn" if bad else "ok", 7000)
 
-    toast(label, "ok", 12000, ("Undo", undo))
+    toast(label, "ok", 12000, (tr("Undo"), undo))
 
 
 # ----------------------------------------------------------------------------

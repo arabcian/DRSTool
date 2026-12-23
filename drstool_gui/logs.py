@@ -19,10 +19,10 @@ from drstool_core.catalog import DATA_DIR
 from .i18n import tr
 from .catalog_data import LOG_ENV_ON
 from .tasks import TASKS
-from .theme import T
+from .theme import HINT_SS, T
 from .tool_ui import _tool_btn
 from .widgets import (
-    _COMBO_QSS, _desc_label, _LINEEDIT_QSS, _MONO_BOX_QSS, _table_qss, _title_label, _xdg,
+    _desc_label, _LINEEDIT_QSS, _MONO_BOX_QSS, _title_label, _xdg,
 )
 
 
@@ -179,7 +179,6 @@ class LogViewerWidget(QWidget):
             "(NVAPI, ntsync, device lost, OOM, esync limits …).")))
         row = QHBoxLayout()
         self._combo = QComboBox()
-        self._combo.setStyleSheet(_COMBO_QSS)
         self._combo.currentIndexChanged.connect(self._on_pick)
         row.addWidget(self._combo, 1)
         for label, fn in (("Browse…", self._browse), ("Rescan", self._scan_logs),
@@ -194,7 +193,6 @@ class LogViewerWidget(QWidget):
                                ("fixme", "fixme", False), ("info", "other", False)):
             c = QCheckBox(label)
             c.setChecked(on)
-            c.setStyleSheet(f"color:{T['text2']};")
             c.toggled.connect(lambda _c: self._render())
             self._chk[key] = c
             row.addWidget(c)
@@ -210,7 +208,6 @@ class LogViewerWidget(QWidget):
         self._find.textChanged.connect(lambda _t: self._find_timer.start())
         row.addWidget(self._find, 1)
         self._follow = QCheckBox(tr("follow"))
-        self._follow.setStyleSheet(f"color:{T['text2']};")
         self._follow.toggled.connect(self._follow_changed)
         row.addWidget(self._follow)
         lay.addLayout(row)
@@ -226,7 +223,6 @@ class LogViewerWidget(QWidget):
         self._rules.setMaximumHeight(150)
         hh = self._rules.horizontalHeader()
         hh.setSectionResizeMode(2, QHeaderView.Stretch)
-        self._rules.setStyleSheet(_table_qss())
         lay.addWidget(self._rules)
         self._navigation = QWidget()
         navigation = QHBoxLayout(self._navigation)
@@ -255,7 +251,7 @@ class LogViewerWidget(QWidget):
         self._hl = LogHighlighter(self._view.document())
         lay.addWidget(self._view, 1)
         self._status = QLabel("")
-        self._status.setStyleSheet(f"color:{T['muted']}; font-size:12px;")
+        self._status.setStyleSheet(HINT_SS)
         self._status.setWordWrap(True)
         lay.addWidget(self._status)
         self._timer = QTimer(self)

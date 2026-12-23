@@ -4,7 +4,7 @@ import logging
 from pathlib import Path
 from typing import Dict, List, Optional, TYPE_CHECKING
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QHBoxLayout, QHeaderView,
@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
 
 from .i18n import tr
 from .base import _CORE_ERR, share_code
-from .diag_panels import _SEV_STYLE
+from .diag_panels import _SEV_ICON
 from .history import ProfileDiffTable
 from .launch_import import (
     apply_ops, op_label, op_status, ops_from_parsed, parse_launch_text, ParsedLaunch,
@@ -26,9 +26,10 @@ from .profile_io import lint_profile, unique_profile_name
 from .recipes import all_recipes, ops_from_diff, Recipe, recipe_coverage, recipe_ops, recipe_requirement, save_user_recipe
 from .state import copy_state, empty_state, state_diff, state_from_profile, state_payload
 from .sysinfo import SYSHUB
-from .theme import btn_ss, caption, T
+from .icons import icon
+from .theme import btn_ss, caption, HINT_SS, T, TITLE_SS
 from .tool_ui import _tool_btn
-from .widgets import _COMBO_QSS, _LINEEDIT_QSS, _MONO_BOX_QSS, _pack2_table_ss, _pack2_title
+from .widgets import _LINEEDIT_QSS, _MONO_BOX_QSS, _pack2_title
 
 _log = logging.getLogger(__name__)
 
@@ -43,12 +44,6 @@ if TYPE_CHECKING:
 _STATUS_STYLE = {"new": ("+ new", "accent"), "change": ("~ change", "warn"), "same": ("= same", "muted"),
                  "remove": ("− remove", "danger"), "absent": ("already absent", "muted")}
 _NOTE_STYLE = {"warn": ("▲", "warn"), "info": ("ℹ", "muted"), "conv": ("⇄", "accent")}
-
-_PRIMARY_BTN_SS = (f"QPushButton{{background:{T['accent']};border:1px solid {T['accent']};color:#0b0d10;"
-                   f"border-radius:4px;font-weight:700;padding:5px 16px;}}"
-                   f"QPushButton:hover{{background:{T['accent_hi']};}}"
-                   f"QPushButton:disabled{{background:{T['raised']};color:{T['muted']};"
-                   f"border-color:{T['border_hi']};}}")
 
 
 class PlanDialog(QDialog):
@@ -102,7 +97,6 @@ class PlanDialog(QDialog):
         self._tree = QTreeWidget()
         self._tree.setColumnCount(3)
         self._tree.setHeaderLabels([tr("Item"), tr("Value"), tr("Effect")])
-        self._tree.setStyleSheet(_pack2_table_ss())
         self._tree.setRootIsDecorated(True)
         self._tree.setUniformRowHeights(True)
         self._tree.setSelectionMode(QAbstractItemView.SingleSelection)
@@ -137,11 +131,9 @@ class PlanDialog(QDialog):
         bottom = QHBoxLayout()
         self._mode_box = QComboBox()
         self._mode_box.addItems([tr("Merge into the current configuration"), tr("Replace the whole configuration")])
-        self._mode_box.setStyleSheet(_COMBO_QSS)
         self._mode_box.currentIndexChanged.connect(lambda _i: self._update_summary())
         self._gs_replace = QCheckBox(tr("Replace existing gamescope flags"))
         self._gs_replace.setChecked(gs_replace)
-        self._gs_replace.setStyleSheet(f"color:{T['text2']};")
         self._gs_replace.toggled.connect(lambda _c: self._update_summary())
         bottom.addWidget(self._mode_box)
         bottom.addWidget(self._gs_replace)
@@ -153,7 +145,7 @@ class PlanDialog(QDialog):
         cancel.clicked.connect(self.reject)
         bottom.addWidget(cancel)
         self._apply = QPushButton(tr("Apply"))
-        self._apply.setStyleSheet(_PRIMARY_BTN_SS)
+        self._apply.setStyleSheet(btn_ss("primary"))
         self._apply.setCursor(Qt.PointingHandCursor)
         self._apply.clicked.connect(self._on_apply)
         bottom.addWidget(self._apply)
@@ -225,7 +217,7 @@ class PlanDialog(QDialog):
         self._notes.setText("<br>".join(html))
         self._notes.setVisible(bool(html))
         if not ops:
-            empty = ("Nothing recognisable yet." if self._mode != "recipe"
+            empty = (tr("Nothing recognisable yet.") if self._mode != "recipe"
                      else "This recipe has nothing to apply on this system.")
             self._summary.setText(f'<span style="color:{T["muted"]}">{empty}</span>')
             self._apply.setEnabled(False)
@@ -277,8 +269,8 @@ class PlanDialog(QDialog):
         if fresh:
             parts.append(f'<b style="color:{T["warn"]}">Lint forecast — new findings:</b>')
             for i in fresh[:5]:
-                icon, col = _SEV_STYLE[i.sev]
-                parts.append(f'<span style="color:{col}">{icon}</span> '
+                col = T[_SEV_ICON[i.sev][1]]
+                parts.append(f'<span style="color:{col}">•</span> '
                              f'<span style="color:{T["text2"]}">{_html_esc(i.msg)}</span>')
         elif gone:
             parts.append(f'<span style="color:{T["accent"]}">✔ Lint forecast: resolves '
@@ -346,18 +338,16 @@ class RecipeGallery(QDialog):
             "lint forecast before anything changes; every value comes from DRSTool's own catalog."))
         body = QHBoxLayout()
         self._list = QListWidget()
-        self._list.setStyleSheet(
-            f"QListWidget{{background:{T['bg']};border:1px solid {T['border']};border-radius:5px;outline:none;}}"
-            f"QListWidget::item{{padding:7px 8px;color:{T['text2']};border-bottom:1px solid {T['border']};}}"
-            f"QListWidget::item:selected{{background:rgba(118,185,0,0.18);color:{T['text']};}}")
+        self._list.setStyleSheet("QListWidget::item{padding:8px 10px;}")
+        self._list.setIconSize(QSize(16, 16))
         self._list.setFixedWidth(330)
         for r in all_recipes():
             done, total, full = recipe_coverage(r, self._cur)
             why = recipe_requirement(r)
-            mark = "✔ " if full else "◐ " if done else "   "
             title = r.title if r.rid.startswith("user:") else tr(r.title)
-            li = QListWidgetItem(f"{mark}{title}\n      {' · '.join(r.tags)}"
-                                 + ("   ⚠" if why else ""))
+            li = QListWidgetItem(f"{title}\n{' · '.join(r.tags)}")
+            li.setIcon(icon("alert", T["warn"]) if why else icon("check-circle", T["ok"]) if full
+                       else icon("check-circle", T["faint"]) if done else icon("recipes", T["muted"]))
             li.setData(Qt.UserRole, r)
             if why:
                 li.setForeground(QColor(T["muted"]))
@@ -367,7 +357,7 @@ class RecipeGallery(QDialog):
         body.addWidget(self._list)
         right = QVBoxLayout()
         self._title = QLabel()
-        self._title.setStyleSheet(f"color:{T['text']}; font-size:16px; font-weight:700;")
+        self._title.setStyleSheet(TITLE_SS)
         self._req = QLabel()
         self._req.setWordWrap(True)
         self._body = QLabel()
@@ -378,7 +368,7 @@ class RecipeGallery(QDialog):
         self._items.setWordWrap(True)
         self._items.setTextFormat(Qt.RichText)
         self._items.setStyleSheet(f"font-family:{T['mono']}; font-size:12px; background:{T['surface']};"
-                                  f"border:1px solid {T['border']}; border-radius:4px; padding:8px;")
+                                  f"border:1px solid {T['border']}; border-radius:8px; padding:10px 12px;")
         for w in (self._title, self._req, self._body, self._items):
             right.addWidget(w)
         right.addStretch(1)
@@ -393,7 +383,7 @@ class RecipeGallery(QDialog):
         close.clicked.connect(self.reject)
         row.addWidget(close)
         self._go = QPushButton(tr("Preview && apply…"))
-        self._go.setStyleSheet(_PRIMARY_BTN_SS)
+        self._go.setStyleSheet(btn_ss("primary"))
         self._go.clicked.connect(self._choose)
         row.addWidget(self._go)
         right.addLayout(row)
@@ -415,7 +405,7 @@ class RecipeGallery(QDialog):
         if ok and title.strip():
             save_user_recipe(title.strip(), f"{len(ops)} setting(s) saved from the editor"
                              + (f" (relative to “{name}”)" if name else ""), ops)
-            self._list.addItem(QListWidgetItem("   " + title.strip() + tr("\n      mine")))
+            self._list.addItem(QListWidgetItem(icon("recipes", T["muted"]), title.strip() + "\n" + tr("mine")))
             self._list.item(self._list.count() - 1).setData(
                 Qt.UserRole, next(r for r in all_recipes() if r.rid == f"user:{title.strip()}"))
 
@@ -426,11 +416,11 @@ class RecipeGallery(QDialog):
         self._title.setText(tr(r.title) if not r.rid.startswith("user:") else r.title)
         why = recipe_requirement(r)
         if why:
-            self._req.setText(tr('⚠ {value_1} — you can still apply it (e.g. for another PC).').format(value_1=why))
+            self._req.setText(tr('{value_1}. You can still apply it (e.g. for another PC).').format(value_1=why))
             self._req.setStyleSheet(f"color:{T['warn']}; font-size:12px;")
         else:
-            self._req.setText(tr("✔ Requirements met (or not detectable here)"))
-            self._req.setStyleSheet(f"color:{T['accent']}; font-size:12px;")
+            self._req.setText(tr("Requirements met (or not detectable here)"))
+            self._req.setStyleSheet(HINT_SS)
         summary, details = (r.summary, r.details) if r.rid.startswith("user:") else (tr(r.summary), tr(r.details))
         self._body.setText(f"<p>{_html_esc(summary)}</p><p>{details}</p>")
         rows = []

@@ -12,14 +12,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional, TYPE_CHECKING
 
-from PySide6.QtCore import QObject, QSettings, Qt, QThread, Signal
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QWidget
+from PySide6.QtCore import QObject, QSettings, QThread, Signal
+from PySide6.QtWidgets import QWidget
 
 from drstool_core.fsutil import atomic_write
 
 from .i18n import tr
 from .base import _run, APP_ID
-from .theme import T
+from .widgets import Notice
 
 _log = logging.getLogger(__name__)
 
@@ -334,22 +334,8 @@ def dxvk_cfg_unavailable(key: str) -> str:
 
 
 def unavail_banner(why: str, on_override=None) -> QWidget:
-    """Amber note shown on top of an editor whose option the system can't run."""
-    box = QFrame()
-    box.setStyleSheet("QFrame{background:rgba(210,160,60,0.10);border:1px solid %s;"
-                      "border-radius:5px;}" % T['warn'])
-    lay = QHBoxLayout(box)
-    lay.setContentsMargins(10, 6, 10, 6)
-    lbl = QLabel(tr('⚠  Not supported here: {value_1}').format(value_1=why))
-    lbl.setWordWrap(True)
-    lbl.setStyleSheet(f"color:{T['warn']}; font-size:12px; border:none; background:transparent;")
-    lay.addWidget(lbl, 1)
+    """Note shown on top of an editor whose option the system can't run."""
+    box = Notice("warn", tr('Not supported here: {value_1}').format(value_1=why))
     if on_override is not None:
-        b = QPushButton(tr("Edit anyway"))
-        b.setCursor(Qt.PointingHandCursor)
-        b.setStyleSheet(f"QPushButton{{color:{T['text']};background:{T['raised']};"
-                        f"border:1px solid {T['border_hi']};border-radius:4px;padding:2px 10px;}}"
-                        f"QPushButton:hover{{border-color:{T['warn']};}}")
-        b.clicked.connect(lambda: (on_override(), box.hide()))
-        lay.addWidget(b)
+        box.add_button(tr("Edit anyway"), lambda: (on_override(), box.hide()), "default")
     return box

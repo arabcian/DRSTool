@@ -12,9 +12,9 @@ from PySide6.QtWidgets import (
 
 from .base import _atomic_write, _backup_file
 from .i18n import tr
-from .theme import SCROLLABLE_CONTROL_QSS, T
+from .theme import HEADING_SS, HINT_SS, T
 from .tool_ui import _tool_btn
-from .widgets import _LAUNCHER_QSS, _MONO_BOX_QSS, _NO_SCROLL_FILTER, FlowLayout
+from .widgets import _LINEEDIT_QSS, _MONO_BOX_QSS, _NO_SCROLL_FILTER, FlowLayout
 
 
 # ============================================================================
@@ -245,7 +245,6 @@ class MangoHudBuilder(QWidget):
 
         sc = QScrollArea()
         sc.setWidgetResizable(True)
-        sc.setStyleSheet(SCROLLABLE_CONTROL_QSS)
         host = QWidget()
         sc.setWidget(host)
         left.addWidget(sc, 1)
@@ -256,36 +255,33 @@ class MangoHudBuilder(QWidget):
         grid.setColumnStretch(2, 1)
         r = 0
         cur_group = None
-        edit_ss = (f"QLineEdit{{background:{T['surface']};border:1px solid {T['border']};color:{T['text']};"
-                   f"padding:1px 6px;border-radius:3px;min-height:22px;font-family:{T['mono']};font-size:11px;}}")
         for key, kind, dflt, group, desc in MANGOHUD_OPTS:
             if group != cur_group:
                 cur_group = group
-                gl = QLabel(tr(group).upper())
-                gl.setStyleSheet(f"color:{T['accent']}; font-size:11px; font-weight:700; padding-top:8px;")
+                gl = QLabel(tr(group))
+                gl.setStyleSheet(HEADING_SS + "padding-top:10px;")
                 grid.addWidget(gl, r, 0, 1, 3)
                 self._group_labels[group] = gl
                 r += 1
             cb = QCheckBox(key)
-            cb.setStyleSheet(f"color:{T['text']}; font-family:{T['mono']}; font-size:11px;")
+            cb.setStyleSheet(f"font-family:{T['mono']};")
             ed = None
             if kind == "enum":
                 ed = QComboBox()
                 ed.addItems(dflt)
-                ed.setFixedHeight(22)
                 ed.installEventFilter(_NO_SCROLL_FILTER)
                 ed.currentIndexChanged.connect(lambda _i, k=key: self._on_edit(k))
             elif kind != "bool":
                 ed = QLineEdit()
                 ed.setPlaceholderText(str(dflt))
-                ed.setStyleSheet(edit_ss)
+                ed.setStyleSheet(_LINEEDIT_QSS)
                 ed.setFixedWidth(130)
                 ed.textEdited.connect(lambda _t, k=key: self._on_edit(k))
             cb.toggled.connect(lambda _c, k=key: self._refresh())
             d = QLabel(tr(desc))
             d.setWordWrap(True)                 # long descriptions wrap rather than widen the grid
             cb.setToolTip(tr(desc))                 # still readable when the column is hidden (narrow window)
-            d.setStyleSheet(f"color:{T['muted']}; font-size:11px;")
+            d.setStyleSheet(HINT_SS)
             grid.addWidget(cb, r, 0)
             if ed is not None:
                 grid.addWidget(ed, r, 1)
@@ -309,7 +305,6 @@ class MangoHudBuilder(QWidget):
         right.addWidget(self._order_hint)
         self._indicator_order = QListWidget()
         self._indicator_order.setAccessibleName(order_label)
-        self._indicator_order.setStyleSheet(_LAUNCHER_QSS)
         self._indicator_order.setDragDropMode(QListWidget.InternalMove)
         self._indicator_order.setMinimumHeight(88)
         self._indicator_order.setMaximumHeight(150)
@@ -329,7 +324,6 @@ class MangoHudBuilder(QWidget):
         right.addWidget(self._envprev, 1)
         self._also_on = QCheckBox(tr("also set MANGOHUD=1"))
         self._also_on.setChecked(True)
-        self._also_on.setStyleSheet(f"color:{T['text2']};")
         right.addWidget(self._also_on)
         for label, fn, primary in (("Set MANGOHUD_CONFIG", self._to_env, True),
                                    ("Save config file…", self._save, False),
@@ -345,7 +339,7 @@ class MangoHudBuilder(QWidget):
             right.addWidget(b)
         self._status = QLabel("")
         self._status.setWordWrap(True)
-        self._status.setStyleSheet(f"color:{T['muted']}; font-size:11px;")
+        self._status.setStyleSheet(HINT_SS)
         right.addWidget(self._status)
         right.addStretch(1)
         holder = QWidget()
@@ -359,7 +353,7 @@ class MangoHudBuilder(QWidget):
     def _cap(t):
         l = QLabel(tr(t))
         l.setWordWrap(True)
-        l.setStyleSheet(f"color:{T['muted']}; font-size:11px; font-weight:700;")
+        l.setStyleSheet(HINT_SS)
         return l
 
     def _on_edit(self, key):
@@ -581,15 +575,13 @@ class VkBasaltBuilder(QWidget):
         root.addLayout(left, 3)
         sc = QScrollArea()
         sc.setWidgetResizable(True)
-        sc.setStyleSheet(SCROLLABLE_CONTROL_QSS)
         host = QWidget()
         sc.setWidget(host)
         left.addWidget(sc, 1)
         lay = QVBoxLayout(host)
         lay.setContentsMargins(4, 4, 8, 4)
-        lay.addWidget(MangoHudBuilder._cap("EFFECTS  (drag to reorder; checked ones run top→bottom)"))
+        lay.addWidget(MangoHudBuilder._cap("Effects (drag to reorder; checked ones run from top to bottom)"))
         self._effects = QListWidget()
-        self._effects.setStyleSheet(_LAUNCHER_QSS)
         self._effects.setDragDropMode(QListWidget.InternalMove)
         self._effects.setFixedHeight(28 * len(VKB_EFFECTS) + 10)
         for eid, label in VKB_EFFECTS:
@@ -602,7 +594,7 @@ class VkBasaltBuilder(QWidget):
         self._effects.model().rowsMoved.connect(lambda *_: self._refresh())
         lay.addWidget(self._effects)
 
-        lay.addWidget(MangoHudBuilder._cap("PARAMETERS"))
+        lay.addWidget(MangoHudBuilder._cap("Parameters"))
         form = QFormLayout()
         form.setLabelAlignment(Qt.AlignLeft)
         for key, kind, dflt, eff, rng, desc in VKB_PARAMS:
@@ -634,7 +626,7 @@ class VkBasaltBuilder(QWidget):
             form.addRow(lab, w)
         lay.addLayout(form)
 
-        lay.addWidget(MangoHudBuilder._cap("LUT / RESHADE / KEYS"))
+        lay.addWidget(MangoHudBuilder._cap("LUT, ReShade and keys"))
         ff = QFormLayout()
         self._lut = QLineEdit()
         self._lut.setPlaceholderText(tr("lutFile  (only used when 'lut' is checked)"))
@@ -654,7 +646,7 @@ class VkBasaltBuilder(QWidget):
         ff.addRow(tr("toggleKey"), self._key)
         ff.addRow("", self._on)
         lay.addLayout(ff)
-        lay.addWidget(MangoHudBuilder._cap("EXTRA RESHADE EFFECTS   (one per line:  name = /path/to/effect.fx)"))
+        lay.addWidget(MangoHudBuilder._cap("Extra ReShade effects (one per line: name = /path/to/effect.fx)"))
         self._extra = QPlainTextEdit()
         self._extra.setStyleSheet(_MONO_BOX_QSS)
         self._extra.setFixedHeight(80)
@@ -670,7 +662,6 @@ class VkBasaltBuilder(QWidget):
         right.addWidget(self._prev, 1)
         self._also_on = QCheckBox(tr("also set ENABLE_VKBASALT=1"))
         self._also_on.setChecked(True)
-        self._also_on.setStyleSheet(f"color:{T['text2']};")
         right.addWidget(self._also_on)
         for label, fn, primary in (("Save config file…", self._save, True),
                                    ("Load .conf…", self._load_file, False),
@@ -683,7 +674,7 @@ class VkBasaltBuilder(QWidget):
             right.addWidget(b)
         self._status = QLabel("")
         self._status.setWordWrap(True)
-        self._status.setStyleSheet(f"color:{T['muted']}; font-size:11px;")
+        self._status.setStyleSheet(HINT_SS)
         right.addWidget(self._status)
         holder = QWidget()
         holder.setLayout(right)

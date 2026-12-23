@@ -571,7 +571,8 @@ class GuiLayoutTests(unittest.TestCase):
         self.assertEqual(graph["base"], set())
         self.assertLessEqual(graph["theme"], {"base"})
         self.assertEqual(graph["i18n"], {"base"})
-        self.assertLessEqual(graph["widgets"], {"base", "theme", "i18n"})
+        self.assertLessEqual(graph["icons"], {"base", "theme"})
+        self.assertLessEqual(graph["widgets"], {"base", "theme", "i18n", "icons"})
 
 
 

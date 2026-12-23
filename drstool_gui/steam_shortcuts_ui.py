@@ -28,11 +28,11 @@ from .steam_utils import (
     STEAM_COMPAT_PATH, steam_compat_tools, vdf_get_app_value, vdf_remove_app_block,
     vdf_set_app_value,
 )
-from .theme import T
+from .theme import HINT_SS
 from .toasts import offer_undo, toast
 from .tool_ui import _tool_btn
 from .widgets import (
-    _COMBO_QSS, _desc_label, _LINEEDIT_QSS, _MONO_BOX_QSS, _slugify, _title_label, _xdg,
+    _desc_label, _LINEEDIT_QSS, _MONO_BOX_QSS, _slugify, _title_label, _xdg,
 )
 
 _log = logging.getLogger(__name__)
@@ -65,7 +65,6 @@ class ShortcutWidget(QWidget):
 
         def row(r, label, widget, extra=None):
             l = QLabel(label)
-            l.setStyleSheet(f"color:{T['text2']};")
             form.addWidget(l, r, 0)
             form.addWidget(widget, r, 1)
             if extra is not None:
@@ -96,7 +95,6 @@ class ShortcutWidget(QWidget):
 
         opt = QHBoxLayout()
         self._lg = QCheckBox(tr("run through lutris-game-tune (PRE → RUN → POST)"))
-        self._lg.setStyleSheet(f"color:{T['text2']};")
         install_error = lgtune_install_error(self.LGTUNE_SESSION, self.LGTUNE)
         self._lg.setEnabled(not install_error)
         self._lg.setToolTip(install_error or self.LGTUNE)
@@ -128,7 +126,6 @@ class ShortcutWidget(QWidget):
         btns.addWidget(self._create)
         btns.addWidget(QLabel(tr("Existing:")))
         self._existing = QComboBox()
-        self._existing.setStyleSheet(_COMBO_QSS)
         self._existing.setMinimumWidth(200)
         btns.addWidget(self._existing)
         rm = _tool_btn(tr("Remove"))
@@ -138,7 +135,7 @@ class ShortcutWidget(QWidget):
         lay.addLayout(btns)
         self._status = QLabel("")
         self._status.setWordWrap(True)
-        self._status.setStyleSheet(f"color:{T['muted']}; font-size:12px;")
+        self._status.setStyleSheet(HINT_SS)
         lay.addWidget(self._status)
         self._list_existing()
 
@@ -315,7 +312,6 @@ class SteamShortcutsWidget(QWidget):
         def add_row(label, widget, extra=None):
             nonlocal r
             lbl = QLabel(label)
-            lbl.setStyleSheet(f"color:{T['text2']};")
             form.addWidget(lbl, r, 0)
             form.addWidget(widget, r, 1)
             if extra is not None:
@@ -324,19 +320,16 @@ class SteamShortcutsWidget(QWidget):
             return lbl
 
         self._acct = QComboBox()
-        self._acct.setStyleSheet(_COMBO_QSS)
         self._acct.currentIndexChanged.connect(lambda _i: self._on_account())
         add_row("Steam account:", self._acct)
 
         self._src = QComboBox()
-        self._src.setStyleSheet(_COMBO_QSS)
         for t in ("Program or script", "DRSTool launcher (Shortcut tab)", "Lutris game", "Heroic game"):
             self._src.addItem(t)
         self._src.currentIndexChanged.connect(lambda _i: self._on_source())
         add_row("Add:", self._src)
 
         self._pick = QComboBox()
-        self._pick.setStyleSheet(_COMBO_QSS)
         self._pick.currentIndexChanged.connect(lambda _i: self._on_pick())
         self._pick_lbl = add_row("Game:", self._pick)
 
@@ -367,7 +360,6 @@ class SteamShortcutsWidget(QWidget):
         add_row("Arguments:", self._args)
 
         self._compat = QComboBox()
-        self._compat.setStyleSheet(_COMBO_QSS)
         self._compat.currentIndexChanged.connect(lambda _i: self.refresh_preview())
         self._compat_touched = False
         self._compat.activated.connect(lambda _i: setattr(self, "_compat_touched", True))
@@ -377,7 +369,6 @@ class SteamShortcutsWidget(QWidget):
 
         self._embed = QCheckBox(tr("Put the current DRSTool configuration into the launch options"))
         self._embed.setChecked(True)
-        self._embed.setStyleSheet(f"color:{T['text2']};")
         self._embed.toggled.connect(lambda _c: self.refresh_preview())
         lay.addWidget(self._embed)
 
@@ -394,7 +385,6 @@ class SteamShortcutsWidget(QWidget):
         btns.addSpacing(16)
         btns.addWidget(QLabel(tr("Added by DRSTool:")))
         self._existing = QComboBox()
-        self._existing.setStyleSheet(_COMBO_QSS)
         self._existing.setMinimumWidth(160)
         btns.addWidget(self._existing, 1)
         ed = _tool_btn(tr("Edit"))
@@ -407,7 +397,7 @@ class SteamShortcutsWidget(QWidget):
         lay.addLayout(btns)
         self._status = QLabel("")
         self._status.setWordWrap(True)
-        self._status.setStyleSheet(f"color:{T['muted']}; font-size:12px;")
+        self._status.setStyleSheet(HINT_SS)
         lay.addWidget(self._status)
         self._first = True
 

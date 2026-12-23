@@ -3,7 +3,7 @@
 from typing import Dict, Optional, TYPE_CHECKING
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QAction, QColor
+from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QApplication, QFrame, QGridLayout, QHBoxLayout, QLabel, QMenu, QMessageBox, QPushButton,
     QSizePolicy, QToolButton, QVBoxLayout, QWidget,
@@ -16,7 +16,8 @@ from .base import APP_TITLE
 from .i18n import tr
 from .launch_line import build_launch_line
 from .settings_manager import SettingsManager
-from .theme import btn_ss, caption, T
+from .icons import set_icon
+from .theme import btn_ss, caption, HINT_SS, T
 from .widgets import ElidedLabel
 
 if TYPE_CHECKING:
@@ -30,10 +31,10 @@ if TYPE_CHECKING:
 
 class OutputBarWidget(QWidget):
     """
-    The generated launch string, always visible above the tabs.
-    Left: one row per output (NVAPI arch + DRS string, env vars, gamescope),
-    each value elided to the available width and click-to-copy.
-    Right: Copy (with a Steam %command% variant), Save, Reset.
+    The generated launch string, always visible below the editor.
+    One row per output (GPU arch + DRS string, env vars, gamescope while it is on),
+    each value elided to the available width and click-to-copy. The chevron folds the
+    rows away; the summary and the Copy / Save / Reset actions stay.
     """
 
     def __init__(self, settings_manager: SettingsManager, parent=None):
@@ -45,35 +46,34 @@ class OutputBarWidget(QWidget):
 
         self.setAttribute(Qt.WA_StyledBackground, True)
         self.setObjectName("outputBar")
-        self.setStyleSheet(f"#outputBar {{ background:{T['surface']}; border-top:1px solid {T['border']}; }}")
+        self.setStyleSheet(f"#outputBar {{ background:{T['bg']}; border-top:1px solid {T['border']}; }}")
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(16, 10, 16, 12)
+        root.setContentsMargins(16, 8, 16, 10)
         root.setSpacing(8)
 
-        # ── Header: caption + live summary + actions ─────────────────────
+        # ── Header: fold button + live summary + actions ─────────────────
         head = QHBoxLayout()
-        head.setSpacing(8)
-        dot = QLabel("\u25cf")
-        dot.setStyleSheet(f"color:{T['accent']}; font-size:9px; background:transparent;")
-        head.addWidget(dot)
-        head.addWidget(caption(tr("Launch string"), T["text2"]))
+        head.setSpacing(6)
+        self._fold_btn = QToolButton()
+        self._fold_btn.setStyleSheet(btn_ss("ghost", "sm") + "QToolButton{padding:3px;}")
+        self._fold_btn.setFocusPolicy(Qt.TabFocus)
+        self._fold_btn.setCursor(Qt.PointingHandCursor)
+        self._fold_btn.clicked.connect(lambda: self.set_folded(not self._folded))
+        head.addWidget(self._fold_btn)
+        head.addWidget(caption(tr("Launch string"), T["text"]))
         self._summary = QLabel("")
-        self._summary.setStyleSheet(f"color:{T['muted']}; font-size:11px; background:transparent;")
+        self._summary.setStyleSheet(HINT_SS)
         head.addSpacing(6)
         head.addWidget(self._summary)
         head.addStretch(1)
 
         self._btn_ss_primary = btn_ss("primary")
         self._btn_ss_quiet = btn_ss("default")
-        self._btn_ss_dirty = (
-            f"QPushButton{{background:rgba(227,167,63,0.14);border:1px solid {T['warn']};"
-            f"color:{T['warn']};border-radius:6px;padding:5px 14px;font-weight:700;font-size:12px;}}"
-            f"QPushButton:hover{{background:rgba(227,167,63,0.24);}}"
-        )
+        self._btn_ss_dirty = btn_ss("warn")
 
         reset_btn = QPushButton(tr("Reset"))
-        reset_btn.setStyleSheet(btn_ss("danger"))
+        reset_btn.setStyleSheet(btn_ss("ghost"))
         reset_btn.setToolTip(tr("Clear every DRS setting, the GPU arch, env vars and gamescope flags"))
         reset_btn.clicked.connect(self._reset_all)
 
@@ -87,11 +87,8 @@ class OutputBarWidget(QWidget):
         steam_btn.setToolTip(tr("Copy  env … gamescope … -- %command%  for Steam's launch options"))
         steam_btn.clicked.connect(self._copy_steam_env)
 
-        copy_btn = QToolButton()
-        copy_btn.setText(tr("Copy all"))
+        copy_btn = QPushButton(tr("Copy all"))
         copy_btn.setToolTip(tr("Copy the full launch string  (Ctrl+Shift+C)"))
-        copy_btn.setPopupMode(QToolButton.MenuButtonPopup)
-        copy_btn.setToolButtonStyle(Qt.ToolButtonTextOnly)
         copy_btn.setStyleSheet(self._btn_ss_primary)
         menu = QMenu(copy_btn)
         act_plain = QAction(tr("Copy as shell environment"), menu)
@@ -112,65 +109,65 @@ class OutputBarWidget(QWidget):
         act_share.setToolTip(tr("The whole configuration as one line of text — paste it in a chat or forum"))
         act_share.triggered.connect(lambda: self._call_win("copy_share_code"))
         menu.addAction(act_share)
-        copy_btn.setMenu(menu)
+        more_btn = QToolButton()
+        more_btn.setToolTip(tr("More ways to copy, import and explain"))
+        more_btn.setAccessibleName(more_btn.toolTip())
+        more_btn.setPopupMode(QToolButton.InstantPopup)
+        more_btn.setStyleSheet(self._btn_ss_quiet + "QToolButton{padding:3px 7px;}")
+        set_icon(more_btn, "chevron-down", T["text2"], 14)
+        more_btn.setMenu(menu)
         copy_btn.clicked.connect(lambda: self._copy_all(steam=False))
 
-        copy_btn.setMinimumWidth(116)
-        for b in (reset_btn, self._save_profile_btn, steam_btn, copy_btn):
+        for b in (reset_btn, self._save_profile_btn, steam_btn, copy_btn, more_btn):
             b.setCursor(Qt.PointingHandCursor)
             b.setFixedHeight(30)
             head.addWidget(b)
         root.addLayout(head)
 
-        # ── Console: one tagged row per output ───────────────────────────
-        console = QFrame()
+        # ── One labelled row per output ──────────────────────────────────
+        console = self._console = QFrame()
         console.setObjectName("launchConsole")
         console.setStyleSheet(f"#launchConsole {{ background:{T['sunken']}; border:1px solid {T['border']};"
-                              " border-radius:9px; }")
+                              " border-radius:8px; }")
         grid = QGridLayout(console)
-        grid.setContentsMargins(10, 8, 10, 8)
+        grid.setContentsMargins(12, 6, 8, 6)
         grid.setHorizontalSpacing(10)
-        grid.setVerticalSpacing(4)
+        grid.setVerticalSpacing(0)
 
-        def tag(text, color, tip):
+        def tag(text, tip):
             k = QLabel(text)
             k.setToolTip(tip)
-            k.setAlignment(Qt.AlignCenter)
-            k.setFixedWidth(78)
-            c = QColor(color)
-            k.setStyleSheet(f"color:{color}; background:rgba({c.red()},{c.green()},{c.blue()},0.12);"
-                            " border-radius:4px; padding:2px 0; font-size:10px; font-weight:800;"
-                            " letter-spacing:1px;")
+            k.setStyleSheet(HINT_SS)
             return k
 
-        def val(text):
-            v = ElidedLabel(text)
+        def val():
+            v = ElidedLabel()
+            v.setFixedHeight(24)
             v.copied.connect(lambda _t: self._show_feedback("Copied"))
             return v
 
-        self._val_labels = []
-        grid.addWidget(tag("ARCH", T["info"], "DXVK_NVAPI_GPU_ARCH"), 0, 0)
+        grid.addWidget(tag("GPU", "DXVK_NVAPI_GPU_ARCH"), 0, 0)
+        self._arch_value = val()
+        self._arch_value.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+        self._arch_value.setFixedWidth(104)
+        self._settings_value = val()
         arch_row = QHBoxLayout()
         arch_row.setSpacing(10)
-        self._arch_value = val("not set")
-        self._arch_value.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
-        self._arch_value.setFixedWidth(96)
         arch_row.addWidget(self._arch_value)
-        arch_row.addWidget(tag("DRS", T["accent"], "DXVK_NVAPI_DRS_SETTINGS"))
-        self._settings_value = val("none")
+        arch_row.addWidget(tag("DRS", "DXVK_NVAPI_DRS_SETTINGS"))
         arch_row.addWidget(self._settings_value, 1)
         grid.addLayout(arch_row, 0, 1)
-
-        grid.addWidget(tag("ENV", "#c792ea", "Environment variables"), 1, 0)
-        self._env_value = val("none")
+        grid.addWidget(tag(tr("Environment"), tr("Environment variables")), 1, 0)
+        self._env_value = val()
         grid.addWidget(self._env_value, 1, 1)
-
-        grid.addWidget(tag("GAMESCOPE", T["warn"], "gamescope … --"), 2, 0)
-        self._gamescope_value = val("disabled")
+        self._gamescope_tag = tag("Gamescope", "gamescope … --")
+        grid.addWidget(self._gamescope_tag, 2, 0)
+        self._gamescope_value = val()
         grid.addWidget(self._gamescope_value, 2, 1)
         grid.setColumnStretch(1, 1)
-        self._val_labels = [self._arch_value, self._settings_value, self._env_value, self._gamescope_value]
         root.addWidget(console)
+        self._folded = False
+        self.set_folded(False)
 
         self.settings_manager.settings_changed.connect(self._update)
         self.settings_manager.arch_changed.connect(self._update)
@@ -182,62 +179,47 @@ class OutputBarWidget(QWidget):
         self._dirty = dirty
         self._update()
 
-    _EMPTY_VALUES = ("none", "not set", "disabled")
+    def set_folded(self, on: bool):
+        self._folded = on
+        self._console.setVisible(not on)
+        set_icon(self._fold_btn, "chevron-up" if on else "chevron-down", T["muted"], 16)
+        self._fold_btn.setToolTip(tr("Show the launch string") if on else tr("Hide the launch string"))
+        self._fold_btn.setAccessibleName(self._fold_btn.toolTip())
 
-    def _style_values(self):
-        for lab in getattr(self, "_val_labels", []):
-            empty = lab.text() in self._EMPTY_VALUES
-            # setStyleSheet() re-polishes the label; this runs on every edit,
-            # so only touch it when the empty/filled state actually flips.
-            if lab.property("_empty_ss") == empty:
-                continue
-            lab.setProperty("_empty_ss", empty)
-            lab.setStyleSheet(
-                f"QLabel{{ background:transparent; border:none; padding:3px 4px;"
-                f" color:{T['faint'] if empty else T['text']}; font-family:{T['mono']}; font-size:12px;"
-                f" font-style:{'italic' if empty else 'normal'}; border-radius:4px; }}"
-                f"QLabel:hover{{ background:{T['hover']}; }}")
-        n_drs = len(self.settings_manager.get_settings_list())
-        n_env = len(self._env_widget.get_env_dict()) if self._env_widget is not None else 0
-        gs = self._gamescope_widget is not None and self._gamescope_widget.is_enabled()
-        self._summary.setText(tr('{value_1} DRS  ·  {value_2} env  ·  gamescope {value_3}   —  click a value to copy it').format(value_1=n_drs,
-                                 value_2=n_env,
-                                 value_3='on' if gs else 'off'))
+    def is_folded(self) -> bool:
+        return self._folded
+
+    @staticmethod
+    def _set_value(lab: ElidedLabel, text: str, empty: str):
+        lab.setText(text or empty)
+        # setStyleSheet() re-polishes the label; this runs on every edit,
+        # so only touch it when the empty/filled state actually flips.
+        if lab.property("_empty_ss") == (not text):
+            return
+        lab.setProperty("_empty_ss", not text)
+        lab.setStyleSheet(
+            f"QLabel{{ background:transparent; padding:2px 6px; color:{T['text'] if text else T['faint']};"
+            f" font-family:{T['mono']}; font-size:12px; border-radius:4px; }}"
+            f"QLabel:hover{{ background:{T['raised']}; }}")
 
     def _update(self):
         arch = self.settings_manager.get_arch()
-        if arch:
-            self._arch_value.setText(arch.code)
-
-        else:
-            self._arch_value.setText(tr("not set"))
-
-
-        settings_str = self.settings_manager.get_settings_string()
-        if settings_str:
-            self._settings_value.setText(settings_str)
-
-        else:
-            self._settings_value.setText("none")
-
-
+        self._set_value(self._arch_value, arch.code if arch else "", tr("not set"))
+        self._set_value(self._settings_value, self.settings_manager.get_settings_string(), tr("none"))
         # Row 2: env vars string
-        if self._env_widget is not None:
-            env_str = self._env_widget.get_env_string()
-        else:
-            env_str = ""
-        self._env_value.setText(env_str or tr("none"))
-
-
-        # Row 2b: gamescope command (CLI flags, ends in '--' — no %command%
+        self._set_value(self._env_value, self._env_widget.get_env_string() if self._env_widget is not None else "",
+                        tr("none"))
+        # Row 3: gamescope command (CLI flags, ends in '--' — no %command%
         # or launcher assumed; the person appends their own launch command)
-        if self._gamescope_widget is not None and self._gamescope_widget.is_enabled():
-            gs_str = self._gamescope_widget.build_command()
-            self._gamescope_value.setText(gs_str)
+        gs = self._gamescope_widget is not None and self._gamescope_widget.is_enabled()
+        self._set_value(self._gamescope_value, self._gamescope_widget.build_command() if gs else "", tr("disabled"))
+        self._gamescope_tag.setVisible(gs)
+        self._gamescope_value.setVisible(gs)
 
-        else:
-            self._gamescope_value.setText(tr("disabled"))
-
+        n_env = len(self._env_widget.get_env_dict()) if self._env_widget is not None else 0
+        self._summary.setText(
+            tr("{drs} DRS  ·  {env} variables").format(drs=len(self.settings_manager.get_settings_list()), env=n_env)
+            + ("  ·  gamescope" if gs else ""))
 
         current = self.settings_manager.get_current_profile()
         self._save_profile_btn.setEnabled(current is not None)
@@ -251,7 +233,6 @@ class OutputBarWidget(QWidget):
         else:
             self._save_profile_btn.setToolTip(
                 tr("Load or create a profile in the Profiles tab first"))
-        self._style_values()
 
     def _on_profile_loaded(self, name):
         self._update()

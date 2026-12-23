@@ -21,9 +21,9 @@ from .base import _fmt_bytes, APP_ID
 from .i18n import tr
 from .sysinfo import SYSHUB
 from .tasks import _NAV, TASKS
-from .theme import T
+from .theme import HINT_SS, T
 from .tool_ui import _tool_btn
-from .widgets import _pack2_table_ss, _pack2_title, FlowLayout
+from .widgets import _pack2_title, FlowLayout
 
 _log = logging.getLogger(__name__)
 
@@ -305,14 +305,13 @@ class CacheManagerWidget(QWidget):
         lay.addWidget(self._banner_btns)
         self._env_line = QLabel("")
         self._env_line.setWordWrap(True)
-        self._env_line.setStyleSheet(f"color:{T['muted']};font-size:12px;")
+        self._env_line.setStyleSheet(HINT_SS)
         lay.addWidget(self._env_line)
         self._tree = QTreeWidget()
         self._tree.setColumnCount(5)
         self._tree.setHeaderLabels([tr("Cache"), tr("Size"), tr("Files"), tr("Last written"), tr("Path")])
         self._tree.setSelectionMode(QTreeWidget.ExtendedSelection)
         self._tree.setUniformRowHeights(True)
-        self._tree.setStyleSheet(_pack2_table_ss())
         hdr = self._tree.header()
         hdr.setSectionResizeMode(0, QHeaderView.Stretch)
         for c in (1, 2, 3):

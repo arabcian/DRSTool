@@ -38,15 +38,15 @@ from drstool_core.catalog import DATA_DIR
 from .i18n import tr
 from .base import _CORE_ERR, _proc_running, APP_ID, dll_ops, game_scan, pe_version, user_cache_dir
 from .ngx import (
-    _ngx_accent, _NgxWorker, ngx_human, ngx_is_sl, ngx_target_name, ngx_title, ngx_ver_str,
+    _NgxWorker, ngx_human, ngx_is_sl, ngx_target_name, ngx_title, ngx_ver_str,
     NgxBuild, NgxCancelled, NgxClient, ngx_cache_valid,
 )
 from .tasks import _NAV, TASKS
-from .theme import btn_ss, caption, T
+from .theme import btn_ss, caption, HINT_SS, T
 from .toasts import toast
 from .tool_ui import _tool_btn
 from .widgets import (
-    _COMBO_QSS, _desc_label, _LINEEDIT_QSS, _MONO_BOX_QSS, _pack2_table_ss, _pack2_title,
+    _desc_label, _LINEEDIT_QSS, _MONO_BOX_QSS, _pack2_title,
     _title_label, ElidedLabel, FlowLayout,
 )
 
@@ -883,7 +883,6 @@ class DllRestoreDialog(QDialog):
                                    "left alone."))
         self._list = QTreeWidget()
         self._list.setHeaderLabels([tr("Backup"), tr("Contents")])
-        self._list.setStyleSheet(_pack2_table_ss())
         self._list.setRootIsDecorated(False)
         self._list.header().setSectionResizeMode(1, QHeaderView.Stretch)
         lay.addWidget(self._list, 1)
@@ -1007,7 +1006,7 @@ class DllManagerWidget(QWidget):
         self._ok = True
 
         top = FlowLayout()                  # wraps on narrow windows instead of widening the page
-        self._scan_btn = _tool_btn(tr("⟳  Scan games"), bold=True)
+        self._scan_btn = _tool_btn(tr("Scan games"), bold=True)
         self._scan_btn.clicked.connect(lambda: self.scan())    # not clicked(bool) -> only=False
         top.addWidget(self._scan_btn)
         self._full_scan_btn = _tool_btn(tr("Force full rescan"))
@@ -1019,7 +1018,7 @@ class DllManagerWidget(QWidget):
                                     "drops included) and the newest DXVK, vkd3d-proton and dxvk-nvapi releases"))
         self._online_btn.clicked.connect(self.check_online)
         top.addWidget(self._online_btn)
-        self._tricks_btn = _tool_btn(tr("⊞  Windows libraries…"), bold=True)
+        self._tricks_btn = _tool_btn(tr("Windows libraries…"), bold=True)
         self._tricks_btn.setToolTip(
             tr("Check ONE game or click its row, then install Visual C++ runtimes, DirectX / D3DX, "
             ".NET and other winetricks libraries into that game's Wine prefix. "
@@ -1042,9 +1041,8 @@ class DllManagerWidget(QWidget):
         self._filter.textChanged.connect(lambda _t: self._apply_filter())
         top.addWidget(self._filter)
         self._show = QComboBox()
-        self._show.setStyleSheet(_COMBO_QSS)
         for t in ("Games with DLLs / prefixes", "Updates available", "All games"):
-            self._show.addItem(t)
+            self._show.addItem(tr(t))
         self._show.currentIndexChanged.connect(lambda _i: self._apply_filter())
         top.addWidget(self._show)
         lay.addLayout(top)
@@ -1053,11 +1051,11 @@ class DllManagerWidget(QWidget):
         tgt = QFrame()
         tgt.setObjectName("dllmTargets")
         tgt.setAttribute(Qt.WA_StyledBackground, True)
-        tgt.setStyleSheet(f"QFrame#dllmTargets {{ background:{T['raised']}; border:1px solid {T['border_hi']};"
+        tgt.setStyleSheet(f"QFrame#dllmTargets {{ background:{T['surface']}; border:1px solid {T['border']};"
                           f" border-radius:8px; }}")
         tg = QVBoxLayout(tgt)
-        tg.setContentsMargins(10, 8, 10, 8)
-        tg.setSpacing(4)
+        tg.setContentsMargins(14, 12, 14, 12)
+        tg.setSpacing(8)
         tg.addWidget(caption(tr("Update to")))
         cells = FlowLayout(spacing=10)      # 4 per line when there is room, fewer otherwise
         tg.addLayout(cells)
@@ -1070,11 +1068,9 @@ class DllManagerWidget(QWidget):
             cell.setContentsMargins(0, 0, 0, 0)
             cb = QCheckBox(title)
             cb.setChecked(True)
-            cb.setStyleSheet(f"color:{_ngx_accent(cid) if cid in _DLLM_NGX else T['text2']}; font-weight:700;")
             cb.toggled.connect(lambda _c: self._targets_changed())
             cell.addWidget(cb)
             combo = QComboBox()
-            combo.setStyleSheet(_COMBO_QSS)
             combo.setMinimumWidth(110)
             combo.addItem(tr("not checked yet"))
             combo.setEnabled(False)
@@ -1083,7 +1079,6 @@ class DllManagerWidget(QWidget):
             cells.addWidget(holder)
             self._t_on[cid], self._t_ver[cid] = cb, combo
         self._install_missing = QCheckBox(tr("Also install DXVK / vkd3d / nvapi into prefixes that don't have it"))
-        self._install_missing.setStyleSheet(f"color:{T['text2']};")
         self._install_missing.toggled.connect(lambda _c: self._targets_changed())
         tg.addWidget(self._install_missing)
         lay.addWidget(tgt)
@@ -1091,7 +1086,6 @@ class DllManagerWidget(QWidget):
         self._tree = QTreeWidget()
         self._tree.setColumnCount(3 + len(DLLM_COLS))
         self._tree.setHeaderLabels([tr("Game"), tr("Launcher")] + [t for _c, t in DLLM_COLS] + [tr("Notes")])
-        self._tree.setStyleSheet(_pack2_table_ss())
         self._tree.setUniformRowHeights(True)
         self._tree.setSortingEnabled(True)
         self._tree.sortByColumn(0, Qt.AscendingOrder)
@@ -1107,11 +1101,9 @@ class DllManagerWidget(QWidget):
         lay.addWidget(self._tree, 1)
 
         row = QHBoxLayout()
-        link_ss = (f"QPushButton{{background:transparent; border:none; color:{T['text2']}; font-size:12px;"
-                   f" padding:2px 6px; text-decoration:underline;}} QPushButton:hover{{color:{T['accent_hi']};}}"
-                   f" QPushButton:disabled{{color:{T['faint']};}}")
-        self._sel_old = QPushButton(tr("select games with updates"))
-        self._sel_none = QPushButton("none")
+        link_ss = btn_ss("ghost", "sm")
+        self._sel_old = QPushButton(tr("Select games with updates"))
+        self._sel_none = QPushButton(tr("Clear selection"))
         for b, fn in ((self._sel_old, self._select_outdated), (self._sel_none, self._select_none)):
             b.setStyleSheet(link_ss)
             b.setCursor(Qt.PointingHandCursor)
@@ -1119,7 +1111,7 @@ class DllManagerWidget(QWidget):
             row.addWidget(b)
         row.addStretch(1)
         self._summary = QLabel("")
-        self._summary.setStyleSheet(f"color:{T['muted']}; font-size:12px;")
+        self._summary.setStyleSheet(HINT_SS)
         row.addWidget(self._summary)
         lay.addLayout(row)
 

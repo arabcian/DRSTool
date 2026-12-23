@@ -1,11 +1,14 @@
 """Read-only diagnostic panel; no privileged operations or system changes."""
 import json
 
-from PySide6.QtWidgets import QWidget, QVBoxLayout, QPlainTextEdit, QLabel, QPushButton, QApplication
+from PySide6.QtWidgets import (
+    QApplication, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget,
+)
 
 from drstool_core.diagnostics import gather
 from .sysinfo import SYSHUB
-from .theme import T
+from .theme import T, TITLE_SS
+from .widgets import _MONO_BOX_QSS
 from .i18n import tr
 
 
@@ -14,7 +17,7 @@ class DiagnosticsWidget(QWidget):
         super().__init__(parent)
         lay = QVBoxLayout(self)
         title = QLabel(tr('System compatibility / diagnostic report'))
-        title.setStyleSheet(f"color:{T['text']};font-size:15px;font-weight:700;")
+        title.setStyleSheet(TITLE_SS)
         lay.addWidget(title)
         note = QLabel(tr('Read-only information. The report excludes usernames, tokens and full paths; review before sharing.'))
         note.setWordWrap(True)
@@ -24,13 +27,17 @@ class DiagnosticsWidget(QWidget):
         lay.addWidget(self._transaction_alert)
         self.output = QPlainTextEdit()
         self.output.setReadOnly(True)
+        self.output.setStyleSheet(_MONO_BOX_QSS)
         lay.addWidget(self.output)
+        row = QHBoxLayout()
         refresh = QPushButton(tr('Refresh'))
         refresh.clicked.connect(self.refresh)
-        lay.addWidget(refresh)
+        row.addWidget(refresh)
         copy = QPushButton(tr('Copy report'))
         copy.clicked.connect(lambda: QApplication.clipboard().setText(self.output.toPlainText()))
-        lay.addWidget(copy)
+        row.addWidget(copy)
+        row.addStretch(1)
+        lay.addLayout(row)
         self.refresh()
 
     def refresh(self):

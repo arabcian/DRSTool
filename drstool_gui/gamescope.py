@@ -14,7 +14,8 @@ from drstool_core.models import GamescopeFlagDef
 from .i18n import tr
 from .base import _as_dict
 from .catalog_data import GAMESCOPE_FLAGS
-from .widgets import _NO_SCROLL_FILTER
+from .widgets import _LINEEDIT_QSS, _NO_SCROLL_FILTER
+from .theme import HINT_SS, LABEL_SS, TITLE_SS
 
 
 def normalize_gs_flags(flags) -> Tuple[Dict[str, str], List[str]]:
@@ -72,7 +73,7 @@ class GamescopeFlagsWidget(QWidget):
         outer.setSpacing(6)
 
         header = QLabel(tr("Gamescope Command Builder"))
-        header.setStyleSheet("color:#e8eaf0; font-size:14px; font-weight:700;")
+        header.setStyleSheet(TITLE_SS)
         outer.addWidget(header)
 
         desc = QLabel(
@@ -82,17 +83,10 @@ class GamescopeFlagsWidget(QWidget):
             "(STEAM_GAMESCOPE_*, ENABLE_GAMESCOPE_WSI, ...) are still in the Env Vars tab.")
         )
         desc.setWordWrap(True)
-        desc.setStyleSheet("color:#a8adb8; font-size:12px;")
+        desc.setStyleSheet(HINT_SS)
         outer.addWidget(desc)
 
         self._enable_chk = QCheckBox(tr("Enable Gamescope wrapper"))
-        self._enable_chk.setStyleSheet(
-            "QCheckBox{color:#e8eaf0; font-size:13px; font-weight:600;} "
-            "QCheckBox::indicator{width:16px; height:16px; border:1px solid #4a5468; "
-            "border-radius:3px; background:#181c24;} "
-            "QCheckBox::indicator:hover{border-color:#76b900;} "
-            "QCheckBox::indicator:checked{background:#76b900; border:1px solid #76b900;}"
-        )
         self._enable_chk.toggled.connect(self._on_master_toggled)
         outer.addWidget(self._enable_chk)
 
@@ -103,14 +97,6 @@ class GamescopeFlagsWidget(QWidget):
         # the overlay show up under a nested compositor and on OpenGL titles.
         self._mangohud_chk = QCheckBox(
             tr("Enable MangoHud  (appends `mangohud --dlsym` after `--`)"))
-        self._mangohud_chk.setStyleSheet(
-            "QCheckBox{color:#e8eaf0; font-size:13px; font-weight:600;} "
-            "QCheckBox::indicator{width:16px; height:16px; border:1px solid #4a5468; "
-            "border-radius:3px; background:#181c24;} "
-            "QCheckBox::indicator:hover{border-color:#76b900;} "
-            "QCheckBox::indicator:checked{background:#76b900; border:1px solid #76b900;} "
-            "QCheckBox:disabled{color:#5a606c;}"
-        )
         self._mangohud_chk.setToolTip(
             tr("gamescope <flags> -- mangohud --dlsym <your command>\n\n"
             "Requires the `mangohud` wrapper script in PATH (media-libs/mangohud).\n"
@@ -136,11 +122,6 @@ class GamescopeFlagsWidget(QWidget):
 
         for cat, flags in by_cat.items():
             box = QGroupBox(tr(cat))
-            box.setStyleSheet(
-                "QGroupBox{color:#d46a6a; font-size:12px; font-weight:700; "
-                "border:1px solid #2a3244; border-radius:3px; margin-top:8px; padding-top:8px;} "
-                "QGroupBox::title{subcontrol-origin:margin; left:8px; padding:0 4px;}"
-            )
             form_outer.addWidget(box)
             grid = QFormLayout(box)
             grid.setSpacing(4)
@@ -150,18 +131,11 @@ class GamescopeFlagsWidget(QWidget):
             for gf in flags:
                 label_txt = tr(gf.name) + (f"  ({gf.short})" if gf.short else "")
                 lbl = QLabel(label_txt)
-                lbl.setStyleSheet("color:#dde1e8; font-size:12px;")
+                lbl.setStyleSheet(LABEL_SS)
                 lbl.setToolTip(tr(gf.desc))
 
                 if gf.kind == "toggle":
                     ctrl = QCheckBox()
-                    ctrl.setStyleSheet(
-                        "QCheckBox::indicator{width:15px; height:15px; border:1px solid #4a5468; "
-                        "border-radius:3px; background:#181c24;} "
-                        "QCheckBox::indicator:hover{border-color:#76b900;} "
-                        "QCheckBox::indicator:checked{background:#76b900; border:1px solid #76b900;} "
-                        "QCheckBox::indicator:disabled{background:#14171d; border:1px solid #2a3040;}"
-                    )
                     ctrl.toggled.connect(lambda _=None: self._emit_changed())
                 elif gf.kind == "enum":
                     ctrl = QComboBox()
@@ -178,48 +152,23 @@ class GamescopeFlagsWidget(QWidget):
                     ctrl.textChanged.connect(lambda _=None: self._emit_changed())
 
                 ctrl.setToolTip(tr(gf.desc))
-                if gf.kind != "toggle":
-                    ctrl.setStyleSheet(
-                        "QLineEdit,QComboBox{background:#181d28; border:1px solid #3a4256; "
-                        "color:#e8eaf0; font-size:12px; padding:2px 4px; min-height:22px; "
-                        "border-radius:3px;} "
-                        "QLineEdit:focus,QComboBox:focus{border-color:#76b900;} "
-                        "QLineEdit:disabled,QComboBox:disabled{color:#6a7284; background:#14171d; "
-                        "border-color:#242a38;} "
-                        # Distinct fill so a combo box visibly reads as a
-                        # selector, not a text field — but no custom
-                        # ::drop-down / ::down-arrow / popup-view overrides,
-                        # since those broke the native popup entirely.
-                        # Qt's own arrow + popup rendering are left alone.
-                        "QComboBox{background:#232b3d;} "
-                        "QComboBox:on{border-color:#76b900;} "
-                        "QComboBox:disabled{background:#14171d;}"
-                    )
                 self._controls[gf.flag] = ctrl
                 grid.addRow(lbl, ctrl)
 
 
         # ── Live command preview ────────────────────────────────────────────
         preview_lbl = QLabel(tr("Preview"))
-        preview_lbl.setStyleSheet("color:#a8adb8; font-size:12px; font-weight:700;")
+        preview_lbl.setStyleSheet(HINT_SS)
         outer.addWidget(preview_lbl)
 
         self._preview = QLineEdit()
         self._preview.setReadOnly(True)
-        self._preview.setStyleSheet(
-            "QLineEdit{background:#0c0e12; border:1px solid #1d222c; color:#76b900; "
-            "font-family:monospace; font-size:12px; padding:4px 6px;}"
-        )
+        self._preview.setStyleSheet(_LINEEDIT_QSS)
         outer.addWidget(self._preview)
 
         copy_row = QHBoxLayout()
         copy_row.addStretch()
         copy_btn = QPushButton(tr("Copy Command"))
-        copy_btn.setStyleSheet(
-            "QPushButton{background:#12151b; border:1px solid #1d222c; color:#e8eaf0; "
-            "font-size:12px; padding:4px 10px; border-radius:3px;} "
-            "QPushButton:hover{border-color:#4a7300;}"
-        )
         copy_btn.clicked.connect(self._copy_command)
         copy_row.addWidget(copy_btn)
         outer.addLayout(copy_row)

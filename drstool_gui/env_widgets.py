@@ -1,5 +1,6 @@
 """Environment variable list and editor pages."""
 
+import re
 import shlex
 from typing import Dict, List, Optional
 
@@ -24,15 +25,14 @@ from .perf_trace import GuiPerfTimer
 from .field_check import watch
 from .lookup import _ENV_BY_NAME, _ENV_NAME_RX, CUSTOM_ENV_CAT, env_def
 from .setting_editor import (
-    _make_scrollable_control_area, EDITOR_CRUMB_SS, EDITOR_DESC_SS, EDITOR_ID_SS,
-    EDITOR_TITLE_SS, EDITOR_VALUE_SS, FLAG_BTN_SS, OPTION_BTN_SS,
+    _make_scrollable_control_area, EDITOR_TITLE_SS, EDITOR_VALUE_SS, FLAG_BTN_SS, option_flow,
 )
 from .settings_manager import SettingsManager
 from drstool_core.validate import check_int
 from .sysinfo import dxvk_cfg_unavailable, env_unavailable, unavail_banner, vkd3d_flag_unavailable
-from .theme import btn_ss, caption, T
+from .theme import BODY_SS, btn_ss, caption, HINT_SS, T
 from .widgets import (
-    _NO_SCROLL_FILTER, _set_layout_enabled, BadgeElidedLabel, make_header_item, make_list_item,
+    _LINEEDIT_QSS, _NO_SCROLL_FILTER, _set_layout_enabled, BadgeElidedLabel, make_header_item, make_list_item,
     setup_sidebar_list, update_list_item,
 )
 
@@ -48,19 +48,18 @@ from .widgets import (
 # One stylesheet per config page (set on the page's container) instead of one
 # setStyleSheet() per label/button/combo — dozens of per-widget style
 # recalculations were what made the page build slowly and visibly re-flow.
-_CFG_PAGE_QSS = (FLAG_BTN_SS + """
-QLabel#cfgHdr{ color:#7b8496; font-size:10px; font-weight:600; }
-QLabel#cfgGroup{ color:#76b900; font-size:12px; font-weight:800; padding-top:10px;
-    border-bottom:1px solid #1d222c; }
-QLabel#cfgDesc{ color:#b3bac7; font-size:11px; }
-QLabel#cfgKey{ color:#dfe3ea; font-family:monospace; font-size:11px; }
-QComboBox{ background:#181c24; border:1px solid #2a313d; border-radius:6px; color:#dfe3ea;
-    padding:3px 8px; font-size:11px; }
-QComboBox:hover{ border:1px solid #76b900; }
-QLineEdit{ background:#181c24; border:1px solid #2a313d; border-radius:6px; color:#dfe3ea;
-    font-family:monospace; font-size:12px; padding:5px 10px; }
-QLineEdit:focus{ border:1px solid #76b900; }
-""")
+_CFG_PAGE_QSS = FLAG_BTN_SS + f"""
+QLabel#cfgGroup{{ color:{T['text']}; font-size:13px; font-weight:600; padding:14px 0 4px 0; }}
+QLabel#cfgDesc{{ color:{T['muted']}; font-size:12px; }}
+QLabel#cfgKey{{ color:{T['text']}; font-family:{T['mono']}; font-size:12px; }}
+{_LINEEDIT_QSS}
+"""
+
+
+def _group_title(title: str) -> str:
+    """Section title as shown. The stored one starts with an emoji and is also the key that a
+    user catalog refers to, so it is only trimmed here."""
+    return tr(re.sub(r"^[^\w]+", "", title))
 
 
 class _LazyCombo(QComboBox):
@@ -209,9 +208,9 @@ class EnvVarsWidget(QListWidget):
 
             if show_gs:
                 item = make_list_item(
-                    "Gamescope launch flags", self.GAMESCOPE_KEY,
+                    tr("Gamescope launch flags"), self.GAMESCOPE_KEY,
                     is_set=self._gamescope_on,
-                    value="on" if self._gamescope_on else "CLI builder",
+                    value=tr("on") if self._gamescope_on else "",
                     kind="special")
                 self.addItem(item)
                 self._visible[self.GAMESCOPE_KEY] = item, header
@@ -233,7 +232,7 @@ class EnvVarsWidget(QListWidget):
             self._gamescope_on = on
             row = self._visible.get(self.GAMESCOPE_KEY)
             if row is not None:
-                update_list_item(*row, on, "on" if on else "CLI builder")
+                update_list_item(*row, on, tr("on") if on else "")
 
     def refresh_colors(self):
         """Update only visible rows whose configured value changed."""
@@ -361,19 +360,6 @@ class EnvVarEditorWidget(QWidget):
     """
     value_changed = Signal(str, str)   # (name, new_value)  empty = cleared
 
-    _EDIT_SS = """
-QLineEdit{
-    background:#181c24;
-    border:1px solid #2a313d;
-    border-radius:6px;
-    color:#dfe3ea;
-    font-family:monospace;
-    font-size:12px;
-    padding:5px 10px;
-}
-QLineEdit:focus{ border:1px solid #76b900; }
-QLineEdit:hover{ background:#1f2430; }
-"""
     def __init__(self, parent=None):
         super().__init__(parent)
         self._current_ev: Optional[EnvVarDef] = None
@@ -399,25 +385,16 @@ QLineEdit:hover{ background:#1f2430; }
         layout.setSpacing(10)
 
         self._crumb = QLabel()
-        self._crumb.setStyleSheet(EDITOR_CRUMB_SS)
+        self._crumb.setStyleSheet(HINT_SS)
         layout.addWidget(self._crumb)
 
         header = QHBoxLayout()
         header.setSpacing(8)
         self._name_label = QLabel()
-        self._name_label.setStyleSheet(EDITOR_TITLE_SS + f"QLabel{{ font-family:{T['mono']}; font-size:19px; }}")
+        self._name_label.setStyleSheet(EDITOR_TITLE_SS + f"QLabel{{ font-family:{T['mono']}; font-size:18px; }}")
         self._name_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
         header.addWidget(self._name_label, 1)
 
-        self._cat_label = QLabel()
-        self._cat_label.setStyleSheet(EDITOR_ID_SS)
-        self._cat_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        header.addWidget(self._cat_label, 0, Qt.AlignVCenter)
-
-        # Elided badge: a long VKD3D_CONFIG / DXVK_HUD value used to set the
-        # editor's minimum width (~1500px for a dozen flags), so narrowing the
-        # window/splitter clipped the whole panel. Full value is in the
-        # tooltip and copied on click.
         self._value_label = BadgeElidedLabel()
         self._value_label.setStyleSheet(EDITOR_VALUE_SS)
         header.addWidget(self._value_label, 0, Qt.AlignVCenter)
@@ -433,7 +410,7 @@ QLineEdit:hover{ background:#1f2430; }
         layout.addLayout(header)
 
         self._desc_label = QLabel()
-        self._desc_label.setStyleSheet(EDITOR_DESC_SS)
+        self._desc_label.setStyleSheet(BODY_SS)
         self._desc_label.setWordWrap(True)
         self._desc_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self._desc_label.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Minimum)
@@ -472,11 +449,10 @@ QLineEdit:hover{ background:#1f2430; }
         cur = self._list_widget.get_value(ev.name) if self._list_widget else ""
 
         self._name_label.setText(ev.name)
-        self._cat_label.setText(tr(ev.cat))
-        self._crumb.setText(f"{tr('Environment').upper()}  \u203a  {tr(ev.cat).upper()}")
-        self._value_caption.setText({"enum": "CHOOSE ONE", "flags": "TOGGLE FLAGS",
-                                     "vkd3d_config": "TOGGLE FLAGS", "dxvk_config": "DXVK.CONF KEYS"}
-                                    .get(ev.vtype, "VALUE"))
+        self._crumb.setText(f"{tr('Environment')}  \u203a  {tr(ev.cat)}")
+        self._value_caption.setText({"enum": tr("Choose one"), "flags": tr("Flags"),
+                                     "vkd3d_config": tr("Flags"), "dxvk_config": tr("dxvk.conf keys")}
+                                    .get(ev.vtype, tr("Value")))
 
         if cur:
             self._value_label.setText(f"= {cur}")
@@ -525,47 +501,21 @@ QLineEdit:hover{ background:#1f2430; }
 
     def _build_enum(self, ev: EnvVarDef, cur: str):
         """Enum: same button-grid style as _build_enum_control."""
-        cols = min(len(ev.options), 5)
-        grid = QGridLayout()
-        grid.setSpacing(4)
-
-        # Enum env vars (e.g. on/off __GL_* switches) accept exactly one
-        # value. Without a QButtonGroup, each button toggled independently
-        # and both e.g. "0" and "1" could end up checked at once. Group them
-        # so Qt enforces single-selection, same fix as _build_enum_control.
-        # One group per rebuild: parented to self, the previous ones were never
-        # freed, so every click on an enum option leaked another QButtonGroup.
         if getattr(self, "_enum_group", None) is not None:
             self._enum_group.deleteLater()
         group = self._enum_group = QButtonGroup(self)
         group.setExclusive(True)
 
-        row, col = 0, 0
+        buttons = []
         for opt in ev.options:
             btn = QPushButton(opt)
             btn.setCheckable(True)
             if opt == cur:
                 btn.setChecked(True)
-            btn.setFixedHeight(30)
-            btn.setStyleSheet(OPTION_BTN_SS)
             group.addButton(btn)
-            # Same reasoning as SettingEditorWidget._build_enum_control's
-            # _toggle_enum_value: with an exclusive QButtonGroup, clicking
-            # the already-active option re-fires clicked(checked=True)
-            # instead of unchecking it (Qt won't let an exclusive group end
-            # up with zero checked buttons via a plain click). Previously
-            # this connected straight to _set_value(opt), so clicking the
-            # active option was a no-op and the only way to clear the var
-            # was the separate "Clear Variable" button below - clicking a
-            # highlighted option a second time never removed it. Route
-            # through a toggle helper that clears the var in that case.
             btn.clicked.connect(lambda checked, o=opt: self._toggle_enum_option(o))
-            grid.addWidget(btn, row, col)
-            col += 1
-            if col >= cols:
-                col = 0
-                row += 1
-        self._control_layout.addLayout(grid)
+            buttons.append(btn)
+        self._control_layout.addWidget(option_flow(buttons))
 
     def _toggle_enum_option(self, opt: str):
         """Enum env-var button click: clicking the currently-set option
@@ -603,16 +553,9 @@ QLineEdit:hover{ background:#1f2430; }
         grid.setColumnStretch(0, 0)
         grid.setColumnStretch(1, 1)
 
-        def _hdr(text, col):
-            h = QLabel(text)
-            h.setObjectName("cfgHdr")
-            grid.addWidget(h, 0, col)
-        _hdr("Flag", 0)
-        _hdr("Description", 1)
-
-        row = 1
+        row = 0
         for title, flags in grouped_names(VKD3D_FLAG_GROUPS, ev.options):
-            gl = QLabel(f"{title}  ·  {len(flags)}")
+            gl = QLabel(_group_title(title))
             gl.setObjectName("cfgGroup")
             grid.addWidget(gl, row, 0, 1, 2)
             row += 1
@@ -624,7 +567,6 @@ QLineEdit:hover{ background:#1f2430; }
                 if _fw and flag not in active:
                     btn.setEnabled(False)
                     btn.setToolTip(tr("Not supported here: ") + _fw)
-                btn.setFixedHeight(30)
                 btn.toggled.connect(lambda checked, f=flag: self._on_vkd3d_flag_toggled())
                 self._vkd3d_btns[flag] = btn
 
@@ -652,7 +594,7 @@ QLineEdit:hover{ background:#1f2430; }
             note = QLabel(tr("Kept as-is (not a current upstream flag — no effect unless your "
                           "vkd3d-proton build/fork knows it): ") + ", ".join(self._vkd3d_extra))
             note.setWordWrap(True)
-            note.setStyleSheet("color:#c9a227; font-size:10px;")
+            note.setStyleSheet(f"color:{T['warn']}; font-size:12px;")
             self._control_layout.addWidget(note)
 
     # ── DXVK_CONFIG key picker ───────────────────────────────────────────
@@ -690,24 +632,20 @@ QLineEdit:hover{ background:#1f2430; }
         host.setStyleSheet(_CFG_PAGE_QSS)
         grid = QGridLayout(host)
         grid.setContentsMargins(0, 0, 0, 0)
-        grid.setSpacing(6)
+        grid.setHorizontalSpacing(12)
+        grid.setVerticalSpacing(6)
         grid.setColumnStretch(2, 1)
-        for c, t in enumerate(("Key", "Value", "Description")):
-            h = QLabel(t)
-            h.setObjectName("cfgHdr")
-            grid.addWidget(h, 0, c)
-
         by_key = {k[0]: k for k in DXVK_CONFIG_KEYS}
         # Keys whose rows are not built yet keep their known value, so an early
         # edit never drops them from the combined value.
         self._dxvkcfg_known = dict(known)
         self._dxvkcfg_gen = getattr(self, "_dxvkcfg_gen", 0) + 1
         gen = self._dxvkcfg_gen
-        state = {"r": 1}
+        state = {"r": 0}
 
         def add_group(title, keys):
             r = state["r"]
-            gl = QLabel(f"{title}  ·  {len(keys)}")
+            gl = QLabel(_group_title(title))
             gl.setObjectName("cfgGroup")
             grid.addWidget(gl, r, 0, 1, 3)
             r += 1
@@ -718,14 +656,12 @@ QLineEdit:hover{ background:#1f2430; }
                 val = known.get(key, "")
                 if kind == "enum":
                     w = _LazyCombo(opt, val)
-                    w.setFixedHeight(28)
                     w.setMinimumWidth(90)
                     w.installEventFilter(_NO_SCROLL_FILTER)
                     w.currentIndexChanged.connect(lambda _i: self._set_value(self._dxvkcfg_value()))
                 else:
                     w = QLineEdit(val)
                     w.setPlaceholderText(opt)
-                    w.setFixedHeight(28)
                     w.setMinimumWidth(90)
                     w.textChanged.connect(lambda _t: self._on_dxvkcfg_text())
                 self._dxvkcfg_widgets[key] = w
@@ -764,12 +700,11 @@ QLineEdit:hover{ background:#1f2430; }
             QTimer.singleShot(0, build_next)
 
         hint = QLabel(tr("Other entries (any other dxvk.conf key, ; separated):"))
-        hint.setStyleSheet("color:#7b8496; font-size:10px; font-weight:600;")
+        hint.setStyleSheet(HINT_SS)
         self._control_layout.addWidget(hint)
         self._dxvkcfg_extra = QLineEdit("; ".join(extras))
-        self._dxvkcfg_extra.setStyleSheet(self._EDIT_SS)
+        self._dxvkcfg_extra.setStyleSheet(_LINEEDIT_QSS)
         self._dxvkcfg_extra.setPlaceholderText(ev.placeholder)
-        self._dxvkcfg_extra.setFixedHeight(32)
         self._dxvkcfg_extra.textChanged.connect(lambda _t: self._on_dxvkcfg_text())
         self._control_layout.addWidget(self._dxvkcfg_extra)
 
@@ -793,9 +728,6 @@ QLineEdit:hover{ background:#1f2430; }
         self._update_value_badge(v)
         self._pending_value = v
         self._debounce_timer.start(200)
-
-    def _apply_flag_btn_style(self, btn: QPushButton):
-        btn.setStyleSheet(FLAG_BTN_SS)
 
     def _on_vkd3d_flag_toggled(self):
         """Rebuild VKD3D_CONFIG value from current checkbox states."""
@@ -828,37 +760,25 @@ QLineEdit:hover{ background:#1f2430; }
         self._flag_extra_tokens = [t for t in active_tokens if t not in plain_options]
 
         self._flag_btns: Dict[str, QPushButton] = {}
-        cols = min(len(plain_options), 5) or 1
-        grid = QGridLayout()
-        grid.setSpacing(4)
-        row, col = 0, 0
         for opt in plain_options:
             btn = QPushButton(opt)
             btn.setCheckable(True)
             btn.setChecked(opt in active_plain)
-            btn.setFixedHeight(30)
-            self._apply_flag_btn_style(btn)
             btn.toggled.connect(lambda checked, o=opt: self._on_flag_toggled(o, checked))
             self._flag_btns[opt] = btn
-            grid.addWidget(btn, row, col)
-            col += 1
-            if col >= cols:
-                col = 0
-                row += 1
-        self._control_layout.addLayout(grid)
+        self._control_layout.addWidget(option_flow(list(self._flag_btns.values()), FLAG_BTN_SS))
 
         if param_options:
             hint = QLabel(tr("Also available (type manually, comma-separated): ") + ", ".join(param_options))
-            hint.setStyleSheet("color:#3a4a5a; font-size:10px; font-family:monospace;")
+            hint.setStyleSheet(HINT_SS)
             hint.setWordWrap(True)
             self._control_layout.addWidget(hint)
 
         # Always shown: tokens without a button (e.g. 'warn+dll' in WINEDEBUG)
         # were kept in the value but invisible and uneditable.
         extra_edit = QLineEdit(",".join(self._flag_extra_tokens))
-        extra_edit.setStyleSheet(self._EDIT_SS)
+        extra_edit.setStyleSheet(_LINEEDIT_QSS)
         extra_edit.setPlaceholderText(tr("e.g. scale=2") if param_options else tr("other tokens, comma-separated"))
-        extra_edit.setFixedHeight(32)
         extra_edit.textChanged.connect(self._on_extra_flags_changed)
         self._control_layout.addWidget(extra_edit)
 
@@ -894,16 +814,15 @@ QLineEdit:hover{ background:#1f2430; }
     def _build_text(self, ev: EnvVarDef, cur: str):
         """String / int: plain line edit."""
         edit = QLineEdit(cur)
-        edit.setStyleSheet(self._EDIT_SS)
+        edit.setStyleSheet(_LINEEDIT_QSS)
         edit.setPlaceholderText(ev.placeholder or ev.default or "")
-        edit.setFixedHeight(32)
         if ev.vtype == "int":
             # Vars declared as "int" (FLM_TARGET_FPS, FLM_RT_PRIORITY, ...) only
             # ever hold a non-negative integer. A typo like "6o" is shown as a
             # warning and is not committed, so the layer never sees it.
             # String-typed vars (paths, CPU ranges) are not checked here.
             warn = QLabel()
-            warn.setStyleSheet("color:#d9534f; font-size:11px;")
+            warn.setStyleSheet(f"color:{T['danger']}; font-size:12px;")
             self._value_check = watch(edit, check_int, warn)
         edit.textChanged.connect(self._on_text_changed)
         self._control_layout.addWidget(edit)
