@@ -10,20 +10,22 @@ jobs:
   core:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Install Qt-free dependencies
         run: pip install "PyYAML>=6" "ruamel.yaml>=0.18"
       - name: Core, cache, HTTP, file transaction, YAML and C wrapper checks
         run: bash scripts/verify-core.sh
+      - name: Game Tune hand-over regressions (refuses to run as root)
+        run: python lutris-game-tune-main/tests/handoff-regressions.py
 
   qt-gui:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Libraries for offscreen Qt
@@ -40,7 +42,7 @@ jobs:
   native-flm:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Vulkan development headers
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends cmake g++ libvulkan-dev
       - name: Mock Vulkan presentation timing
@@ -53,8 +55,8 @@ jobs:
   package-smoke:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Wheel dependencies

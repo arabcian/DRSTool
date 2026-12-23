@@ -62,12 +62,12 @@ def lgtune_install_error(session=None, wrapper=None) -> str:
     session = Path(session or (LGTUNE_LIB_DIR / "lgtune-session.py"))
     for path in (wrapper, session):
         if not path.is_file() or not os.access(path, os.X_OK):
-            return f"Game Tune missing or not executable: {path}"
+            return tr("Game Tune missing or not executable: {value_1}").format(value_1=path)
     mode = lgtune_mode()
     if mode not in ("setuid", "polkit"):
-        return "Game Tune installation mode is unknown; reinstall it."
+        return tr("Game Tune installation mode is unknown; reinstall it.")
     if mode == "polkit" and not shutil.which("pkexec"):
-        return "Game Tune requires pkexec in polkit mode."
+        return tr("Game Tune requires pkexec in polkit mode.")
     return ""
 
 

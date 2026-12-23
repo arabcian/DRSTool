@@ -7,44 +7,40 @@ yeşil: `core`, `qt-gui` (569 test geçti, atlanan yok), `native-flm` ve `packag
 
 ## Kalan işler
 
-| Öncelik | İş | Nerede / nasıl |
+Bu bulut ortamında yapılamayanlar. Gereken: NVIDIA ekran kartlı ve Codeberg'e erişebilen bir bilgisayar.
+
+| Öncelik | İş | Nasıl |
 |---|---|---|
-| 1 | RTX makinede deneme | `drstool --driver-check`, `drstool --modernize` (önce `--apply` olmadan), sonra bir oyunla `--run … --with …` |
-| 1 | FLM katmanını GPU üzerinde çalıştırma | `vk-flip-meter-main/build.sh`, Vulkan doğrulama katmanı açık bir oyun |
-| 2 | Luxtorpeda sürümlerini denetleme | Codeberg'e erişebilen bir ağdan Tool Manager › Luxtorpeda |
-| 2 | Kırık belge bağlantıları | `README.md` satır 28, 324, 342 (aşağıda) |
-| 3 | CI eylemlerini yükseltme | `.github/workflows/ci.yml`: `actions/checkout@v4`, `actions/setup-python@v5` |
-| 3 | `handoff-regressions.py` testini CI'ya ekleme | `core` işi; root olmayan kullanıcı gerekir |
-| 3 | Lutris önizlemesindeki İngilizce metinler | `drstool_gui/lutris_sync.py`: `_update_preview`, `_apply_to_game`, `_on_scan_complete` |
+| 1 | Yeni komutları RTX makinede deneme | `drstool --driver-check`, `drstool --modernize` (önce `--apply` olmadan), sonra bir oyunla `--run … --with …` |
+| 1 | FLM ölçümünü ve taban hızlandırıcıyı NVIDIA sürücüsüyle deneme | `vk-flip-meter-main/build.sh`, sonra `FLM_LOG_LEVEL=INFO`; günlükte `Measurement backend:` satırı `none` olmamalı |
+| 2 | Luxtorpeda sürümlerini denetleme | Tool Manager › Luxtorpeda. Codeberg bu bulut ortamının IP adresini engelliyor (429) |
 
-Ayrıntılar aşağıda.
+## Karar bekleyen
 
-## Doğrulanamayanlar
+- **FLM, Vulkan 1.0 uygulamalarında 1.1 işlevi çağırıyor.** Uygulama Vulkan 1.0 isterse
+  `query_present_features` (`src/flip_meter.cpp`) yine de `vkGetPhysicalDeviceFeatures2` çağırıyor; doğrulama katmanı
+  bunu `UNASSIGNED-API-Version-Violation` olarak bildiriyor. Çağrıyı kaldırmak kurala uygun olur, ama bu
+  uygulamalarda `VK_KHR_present_wait` ölçümünü kapatabilir. NVIDIA'da denenmeden değiştirilmedi.
+  DXVK ve vkd3d-proton daha yeni bir Vulkan sürümü istediği için etkilenmez.
 
-- **Gerçek NVIDIA donanımı ve oyun denenmedi.** Testler ekransız Qt ile çalıştı. Yeni ortam
-  değişkenlerinin açıklamaları kaynak koddan ve sürüm notlarından yazıldı, etkileri ölçülmedi.
-  Bir RTX makinede `drstool --driver-check` ve "Modernize" düzeltmeleri denenmeli.
-- **FLM Vulkan katmanı**: zamanlama testi ve ASAN / UBSAN / TSAN derlemeleri geçti; GPU üzerinde çalıştırılmadı.
-- **Luxtorpeda**: 23 Aralık'ta yeniden denendi. Codeberg bu bulut ortamının IP adresini engelliyor (429), yani
-  beklemek çözmüyor. Sürüm listesi denetlenemedi; katalog kaydı değişmedi.
+## 23 Aralık'ta tamamlananlar
+
+- **FLM katmanı gerçek Vulkan yükleyicisiyle çalıştırıldı** (yazılımsal sürücü lavapipe, `vkcube`, 1000×600).
+  `FLM_TARGET_FPS=60`, yaklaşık 800 FPS'lik sahneyi 59 FPS'e indirdi; sınırsız kipte ölçülebilir yük yok.
+  ASAN temiz. TSAN'ın iki bulgusunun ikisi de lavapipe içinde, FLM kodu geçmiyor. Bu sürücü sunum ölçümünü
+  desteklemediği için yalnızca sınırlayıcı denendi.
+- **Kırık belge bağlantıları**: `README.md`, depoda ve dal geçmişinde bulunmayan dört dosyaya başvuruyordu
+  (`GELISTIRMELER_…` üç dosya ve `BAYESIAN_UPGRADE_TR.md`). Başvurular kaldırıldı.
+- **CI eylemleri**: `actions/checkout@v7` ve `actions/setup-python@v7` (Node.js 24).
+- **`handoff-regressions.py`** CI'ın `core` işine eklendi; root olmayan kullanıcıyla 0 hata.
+- **Lutris sekmesi**: önizleme, onay penceresi, uyarılar ve tarama iletileri Türkçeye çevrildi.
 
 ## Bilerek dışarıda bırakılanlar
 
 - **NVAPI başlığı** NVIDIA'da hâlâ R620; daha yeni DRS ayarı yayımlanınca `drs_settings.json` yeniden karşılaştırılmalı.
 - **Proton-CachyOS `-llvm` arşivleri** Tool Manager listesine alınmadı; yalnızca standart arşivler sunuluyor.
-
-## Fark edilen, dokunulmayan
-
-- `README.md`, `main` ve `experimental` geçmişinde de bulunmayan üç dosyaya başvuruyor: `GELISTIRMELER_F02_F04_F09_TR.md`,
-  `GELISTIRMELER_F01_F03_F05_TR.md`, `GELISTIRMELER_F06_F08_F11_TR.md`. Dosyalar eklenmeli ya da başvurular silinmeli.
-- CI, `checkout@v4` ve `setup-python@v5` için "Node.js 20 kullanımdan kalktı" uyarısı veriyor. Şimdilik Node.js 24
-  ile çalıştırılıyorlar, işler geçiyor.
-- Lutris sekmesinin önizlemesindeki ve onay penceresindeki bazı satırlar ("key(s) into system.*" gibi) Türkçe
-  arayüzde de İngilizce. Çeviri testi yalnızca `tr("…")` içindeki metinleri denetlediği için bunları yakalamıyor.
-- `lutris-game-tune-main/tests/handoff-regressions.py` CI'da ve `run-tests.sh` içinde çağrılmıyor.
-  Root olmayan kullanıcıyla elle çalıştırıldı: 0 hata.
 - Kilitlenme analizi 250 bin satırlık günlükte yaklaşık 1,5 sn sürüyor. Sürenin çoğu imza düzenli
-  ifadelerinde; sonucu değiştirme riski olduğundan elle hızlandırılmadı.
+  ifadelerinde; sonucu değiştirme riski olduğundan hızlandırılmadı.
 
 ## Katalogların karşılaştırıldığı sürümler
 

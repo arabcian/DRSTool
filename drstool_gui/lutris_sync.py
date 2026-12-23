@@ -91,6 +91,9 @@ class _LutrisScanThread(QThread):
                                             self.isInterruptionRequested)
             if not self.isInterruptionRequested():
                 self.scanned.emit([LutrisGameEntry(*row) for row in rows], cache, '')
+        except FileNotFoundError:
+            if not self.isInterruptionRequested():
+                self.scanned.emit([], {}, tr('Folder not found: {value_1}').format(value_1=self.folder))
         except OSError as exc:
             if not self.isInterruptionRequested():
                 self.scanned.emit([], {}, str(exc))
@@ -483,7 +486,7 @@ class LutrisSyncWidget(QWidget):
             self._game_combo.setCurrentIndex(0)
             self._on_game_selected(0)
         else:
-            self._status_label.setText(error or f'No .yml files found in {self._games_dir}')
+            self._status_label.setText(error or tr('No .yml files found in {value_1}').format(value_1=self._games_dir))
             self._apply_btn.setEnabled(False)
             self._preview.clear()
 
@@ -811,17 +814,19 @@ class LutrisSyncWidget(QWidget):
                 w_int, h_int = int(w_raw), int(h_raw)
             except (ValueError, TypeError):
                 warnings.append(
-                    f"{lutris_key}: needs both {flag_w} and {flag_h} "
-                    f"(got {flag_w}={w_raw or '<empty>'}, {flag_h}={h_raw or '<empty>'}) "
-                    f"— key will be removed instead of written"
+                    tr("{value_1}: needs both {value_2} and {value_3} (got {value_4}) — key will be removed "
+                       "instead of written").format(
+                        value_1=lutris_key, value_2=flag_w, value_3=flag_h,
+                        value_4=f"{flag_w}={w_raw or '—'}, {flag_h}={h_raw or '—'}")
                 )
                 continue
             if w_int > 0 and h_int > 0:
                 system_keys[lutris_key] = f"{w_int}x{h_int}"
             else:
                 warnings.append(
-                    f"{lutris_key}: {flag_w}/{flag_h} must both be > 0 "
-                    f"(got {w_int}x{h_int}) — key will be removed instead of written"
+                    tr("{value_1}: {value_2} must both be > 0 (got {value_3}) — key will be removed "
+                       "instead of written").format(
+                        value_1=lutris_key, value_2=f"{flag_w}/{flag_h}", value_3=f"{w_int}x{h_int}")
                 )
 
         # Everything else currently set (--filter, --scaler, --adaptive-sync,
@@ -858,7 +863,7 @@ class LutrisSyncWidget(QWidget):
             if not self._lgtune_available():
                 warnings.append(lgtune_install_error(self._LGTUNE_SESSION_PATH, self._LGTUNE_WRAPPER_PATH))
             if not valid_lgtune_profile(profile):
-                warnings.append("Invalid or missing Game Tune profile.")
+                warnings.append(tr("Invalid or missing Game Tune profile."))
             if mangohud_on:
                 prefix += f" {GamescopeFlagsWidget.MANGOHUD_PREFIX}"
             system_keys["prefix_command"] = prefix
@@ -917,17 +922,17 @@ class LutrisSyncWidget(QWidget):
 
         lines = []
         if warnings:
-            lines.append("# ⚠ incomplete input — these keys cannot be written:")
+            lines.append("# ⚠ " + tr("incomplete input — these keys cannot be written:"))
             for w in warnings:
                 lines.append(f"#   {w}")
             lines.append("")
         if sys_removed:
-            lines.append(f"# {len(sys_removed)} stale key(s) REMOVED from system.*:")
+            lines.append("# " + tr("{value_1} stale key(s) REMOVED from system.*:").format(value_1=len(sys_removed)))
             for k in sorted(sys_removed):
                 lines.append(f"#   - {k}")
             lines.append("")
         if env_removed:
-            lines.append(f"# {len(env_removed)} stale var(s) REMOVED from system.env:")
+            lines.append("# " + tr("{value_1} stale var(s) REMOVED from system.env:").format(value_1=len(env_removed)))
             for k in sorted(env_removed):
                 lines.append(f"#   - {k}")
             lines.append("")
@@ -938,23 +943,23 @@ class LutrisSyncWidget(QWidget):
         # own, so an unknown name is left for the user to judge.
         unknown = self._unrecognised_env_vars()
         if unknown:
-            lines.append(f"# {len(unknown)} unrecognised var(s) left untouched "
-                         f"(typo, or dropped upstream?):")
+            lines.append("# " + tr("{value_1} unrecognised var(s) left untouched (typo, or dropped upstream?):").format(
+                value_1=len(unknown)))
             for k in sorted(unknown):
                 lines.append(f"#   ? {k}")
             lines.append("")
         if sys_changed:
-            lines.append(f"# {len(sys_changed)} key(s) → system.* (Lutris native):")
+            lines.append("# " + tr("{value_1} key(s) → system.* (Lutris native):").format(value_1=len(sys_changed)))
             for k in sorted(sys_changed):
                 lines.append(f"#   {k}: {system_keys[k]!r}")
         if env_changed:
             if lines:
                 lines.append("")
-            lines.append(f"# {len(env_changed)} key(s) → system.env:")
+            lines.append("# " + tr("{value_1} key(s) → system.env:").format(value_1=len(env_changed)))
             for k in sorted(env_changed):
                 lines.append(f"#   {k}={env_vars[k]!r}")
         lines.append("")
-        lines.append("─── resulting system section ───")
+        lines.append(tr("─── resulting system section ───"))
         try:
             data = yaml.load(new_text, Loader=_YAML_LOADER) or {}
             sys_sec = data.get("system") or {}
@@ -1074,12 +1079,12 @@ class LutrisSyncWidget(QWidget):
             self._status_label.setText(tr("Nothing to write — file already matches the GUI."))
             self.applied.emit(self._target(entry))
             return True
-        sys_line = f"\n  • {len(sys_changed)} key(s) into system.*" if sys_changed else ""
-        env_line = f"\n  • {len(env_changed)} var(s) into system.env" if env_changed else ""
-        del_line = (f"\n  • {len(sys_removed)} stale key(s) removed from system.*: "
-                    f"{', '.join(sorted(sys_removed))}") if sys_removed else ""
-        envdel_line = (f"\n  • {len(env_removed)} stale var(s) removed from system.env: "
-                       f"{', '.join(sorted(env_removed))}") if env_removed else ""
+        sys_line = "\n  • " + tr("{value_1} key(s) into system.*").format(value_1=len(sys_changed)) if sys_changed else ""
+        env_line = "\n  • " + tr("{value_1} var(s) into system.env").format(value_1=len(env_changed)) if env_changed else ""
+        del_line = ("\n  • " + tr("{value_1} stale key(s) removed from system.*: ").format(value_1=len(sys_removed))
+                    + ", ".join(sorted(sys_removed))) if sys_removed else ""
+        envdel_line = ("\n  • " + tr("{value_1} stale var(s) removed from system.env: ").format(value_1=len(env_removed))
+                       + ", ".join(sorted(env_removed))) if env_removed else ""
         warn_line = ("\n\n⚠ " + "\n⚠ ".join(warnings)) if warnings else ""
         reply = QMessageBox.Yes if not confirm else QMessageBox.question(
             self, tr("Write Lutris config"),

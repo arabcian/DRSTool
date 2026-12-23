@@ -25,7 +25,7 @@ drstool --compat-check "Gaming" --dxvk-version 3.0 --dxvk-build upstream
 `--strict`. `--compat-check` exits 1 when a setting is explicitly incompatible
 with the supplied upstream/fork metadata. `--pacing-report` never changes FLM or
 GPU configuration. For conservative reasoning, MFG and display FPS are not
-assumed to match an FPS cap. See `GELISTIRMELER_F02_F04_F09_TR.md` for details.
+assumed to match an FPS cap.
 
 ## Components
 
@@ -321,8 +321,7 @@ Opt-in foreground recording: `drstool --record PROFILE -- COMMAND` or Steam laun
 and compare tagged capture histories with `drstool --perf-report steam:APPID` or the **Games**
 card’s **Compare runs…** button. The Live process check shows a provenance column for
 active editor/profile variables and the actual process environment. Normal `--run` stays
-unchanged. See [GELISTIRMELER_F01_F03_F05_TR.md](GELISTIRMELER_F01_F03_F05_TR.md) for
-full usage, evidence limitations, safety constraints and test results.
+unchanged.
 
 ## License
 
@@ -338,9 +337,3 @@ This project was developed with AI assistance. It is provided without warranty. 
 - `drstool --recovery-list`: inspect existing DRSTool profile, DLL, prefix and tool recovery records; this does **not** restore or mutate files.
 - `drstool --game-report steam:1091500 --out ~/game-diagnosis.zip`: create a private, local diagnostic ZIP. Journal entries and optional game logs require explicit `--include-kernel` / `--log` flags.
 - GUI: **Games → Recorded sessions** for kernel events and diagnostic export; **Extra Tools → Recovery Center** for inventory.
-
-See [GELISTIRMELER_F06_F08_F11_TR.md](GELISTIRMELER_F06_F08_F11_TR.md) for implementation details, privacy and validation limitations.
-
-### Bayesian Crash Lab model upgrade
-
-See [BAYESIAN_UPGRADE_TR.md](BAYESIAN_UPGRADE_TR.md) for the expanded hypotheses, time-aware planner, verification rules and session migration.
