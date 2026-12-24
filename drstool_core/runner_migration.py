@@ -152,13 +152,13 @@ def installed_builds(launcher: str, root: Path, home: Optional[Path] = None) -> 
 def all_builds(home: Optional[Path] = None) -> Dict[str, set]:
     """{folder name: launchers that have it} for every installed build."""
     out: Dict[str, set] = {}
-    for launcher, root in _roots(home):
+    for launcher, root in launcher_roots(home):
         for b in installed_builds(launcher, root, home):
             out.setdefault(b.path.name, set()).add(launcher)
     return out
 
 
-def _roots(home: Optional[Path]) -> List[tuple]:
+def launcher_roots(home: Optional[Path]) -> List[tuple]:
     return [*(("Steam", r) for r in launcher_paths.steam_roots(home)),
             *(("Lutris", r) for r in game_scan.lutris_dirs(home)),
             *(("Heroic", r) for r in launcher_paths.heroic_roots(home)),
@@ -170,7 +170,7 @@ def names_of(build: str, home: Optional[Path] = None) -> List[str]:
     if os.sep in build:
         return tool_names(Path(build).expanduser())
     names = [build]
-    for launcher, root in _roots(home):
+    for launcher, root in launcher_roots(home):
         for b in installed_builds(launcher, root, home):
             if build in (b.name, b.path.name):
                 names += [n for n in (b.path.name, b.name) if n not in names]
@@ -289,7 +289,7 @@ def plan(games: Iterable, old: Sequence[str], new: str, *, home: Optional[Path] 
     by_launcher: Dict[str, list] = {}
     for launcher, key, name in sorted(found, key=lambda g: (g[1] == "0", g[2].casefold(), g[1])):
         by_launcher.setdefault(launcher, []).append((key, name))
-    for launcher, root in _roots(home):
+    for launcher, root in launcher_roots(home):
         config, label, read, edit = _FORMATS[launcher]
         build = None
         for key, name in by_launcher.get(launcher, ()):

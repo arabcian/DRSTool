@@ -93,7 +93,7 @@ Bayrak kataloğundan (ölçekleme, kare sıralaması, girdi, oturum seçenekleri
 - **Dış değişiklikler**: `profiles.json` veya seçili Lutris YAML'ı DRSTool dışında değiştirilirse (başka bir örnek, bir betik, Lutris'in kendisi) bir şerit çıkar: *Yeniden yükle / Birleştir* (profiller) ya da *Önizlemeyi yenile / DRSTool'a yükle* (Lutris). Tespit içerik tabanlıdır; DRSTool'un kendi yazmaları ve sade bir `touch` şeridi tetiklemez
 
 ### Oyunlar
-**Games** sekmesi (Ctrl+4) DRSTool'un bulduğu tüm oyunları — Steam, Lutris, Heroic, Bottles ve DLL Manager'a eklenen klasörler — başlatıcıya göre gruplanmış olarak listeler; sağda oyuna bağlı profil görünür (⟳ = oyunda profilin eski bir sürümü var). Filtre kutusu oyun ve profil adlarında arar. Bir oyun seçildiğinde, başka sayfalara dağılmış bilgileri bir araya getiren **oyun kartı** açılır:
+**Games** sekmesi (Ctrl+4) DRSTool'un bulduğu tüm oyunları — Steam, Lutris, Heroic, Bottles ve DLL Manager'a eklenen klasörler — başlatıcıya göre gruplanmış olarak listeler; sağda oyuna bağlı profil görünür (⟳ = oyunda profilin eski bir sürümü var). Filtre kutusu oyun ve profil adlarında arar. Bir oyun seçildiğinde, başka sayfalara dağılmış bilgileri bir araya getiren **oyun kartı** açılır: Karttaki **OptiScaler…**, OptiScaler'ı Proton üzerinden açar veya kapatır (Proton-GE, Proton-CachyOS 11): neyin engel olduğunu söyler, ardından önizlemeyle bağlı profilde `PROTON_USE_OPTISCALER` ayarlar. OptiScaler'ı Proton indirir, oyun klasöründe hiçbir dosya değişmez. Hile önleyici bulunan oyunda buradan açılamaz.
 
 | Kutucuk | Gösterdiği |
 |---|---|

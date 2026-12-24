@@ -183,22 +183,28 @@ class AdvisorMixin:
 
     def _pacing_apply_cap(self, fps: int):
         """Put an FPS limit into the game's linked profile, after the usual plan preview."""
+        if self._change_linked_profile(tr('Limit to {fps} FPS').format(fps=fps), lambda env: [
+                {'kind': 'env', 'key': key, 'value': value} for key, value in cap_changes(env, fps).items()]):
+            toast(tr('Saved the FPS limit in “{name}”').format(name=self.link().get('profile')), 'ok')
+
+    def _change_linked_profile(self, title: str, operations) -> bool:
+        """Preview and save environment changes of the linked profile; `operations` gets its variables."""
         from .dialogs import PlanDialog
         name = self.link().get('profile')
         prof = self.sm.get_profiles().get(name) if name else None
         if not isinstance(prof, dict):
-            return
+            return False
         state = state_from_profile(prof)
-        ops = [{'kind': 'env', 'key': key, 'value': value} for key, value in cap_changes(state['env'], fps).items()]
-        dialog = PlanDialog(state, mode='recipe', title=tr('Limit to {fps} FPS').format(fps=fps),
+        ops = operations(state['env'])
+        dialog = PlanDialog(state, mode='recipe', title=title,
                             subtitle=tr('Changes the profile “{name}”. Write it to the game afterwards.').format(name=name),
                             ops=ops, gs_replace=False, parent=self)
         if dialog.exec() != QDialog.Accepted or dialog.result_state is None:
-            return
+            return False
         if self.sm.get_profiles().get(name) != prof:
-            QMessageBox.warning(self, tr('Launch advisor'), tr('The profile changed meanwhile; nothing was saved.'))
-        elif self.sm.set_env(name, dialog.result_state['env']):
-            toast(tr('Saved the FPS limit in “{name}”').format(name=name), 'ok')
+            QMessageBox.warning(self, title, tr('The profile changed meanwhile; nothing was saved.'))
+            return False
+        return bool(self.sm.set_env(name, dialog.result_state['env']))
 
     def _advice_versions(self):
         payload = self._advice_payload()

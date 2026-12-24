@@ -98,7 +98,7 @@ Builds `gamescope` command lines from a flag catalog (upscaling, frame pacing, i
 - **External changes**: if `profiles.json` or the selected Lutris YAML is modified outside DRSTool (another instance, a script, Lutris itself), a banner offers *Reload / Merge* (profiles) or *Refresh preview / Load into DRSTool* (Lutris). Detection is content-based, so DRSTool's own writes and a plain `touch` never raise it
 
 ### Games
-The **Games** tab (Ctrl+4) lists every game DRSTool finds — Steam, Lutris, Heroic, Bottles and the folders added in the DLL Manager — grouped by launcher, with the linked profile on the right (⟳ = the game has an older version of it). The filter box searches names and profile names. Selecting a game opens its **card**, which puts together what is otherwise spread over several pages:
+The **Games** tab (Ctrl+4) lists every game DRSTool finds — Steam, Lutris, Heroic, Bottles and the folders added in the DLL Manager — grouped by launcher, with the linked profile on the right (⟳ = the game has an older version of it). The filter box searches names and profile names. Selecting a game opens its **card**, which puts together what is otherwise spread over several pages: **OptiScaler…** on the card turns OptiScaler on or off through Proton (Proton-GE, Proton-CachyOS 11): it says what stands in the way, then sets `PROTON_USE_OPTISCALER` in the linked profile after a preview. Proton downloads OptiScaler itself and no file in the game folder changes. It cannot be turned on there for a game in which anti-cheat was found.
 
 | Tile | Shows |
 |---|---|

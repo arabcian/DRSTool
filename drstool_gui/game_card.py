@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
 )
 
 from drstool_core import game_info
-from drstool_core import bottleneck
+from drstool_core import bottleneck, optiscaler
 from drstool_core.frametime_csv import load_plot_capture
 from drstool_core.performance_history import trend_report
 from drstool_core.session_recorder import SessionStore
@@ -37,6 +37,7 @@ from .frametime import open_verdict_link, verdict_html
 from .game_card_advisor import AdvisorMixin
 from .game_card_common import _esc, _rows_html, _when
 from .game_card_guard import GuardMixin
+from .game_card_optiscaler import OptiScalerMixin
 from .game_card_prefix import PrefixMixin
 from .game_card_protondb import ProtonDbMixin
 from .game_card_sessions import SessionsMixin
@@ -143,7 +144,7 @@ class _CardWorker(QThread):
         g, info = self._g, {}
         for name, fn in (("runtime", self._runtime), ("dlls", self._dlls), ("files", self._files),
                          ("log", self._log), ("ft", self._ft), ("pdb", self._pdb),
-                         ("sessions", self._sessions)):
+                         ("sessions", self._sessions), ("optiscaler", self._optiscaler)):
             try:
                 info[name] = fn(info)
             except Exception as ex:        # noqa: BLE001 - one section must not hide the others
@@ -210,6 +211,9 @@ class _CardWorker(QThread):
 
     def _sessions(self, _info):
         return SessionStore().recent(game_key=self._g.key, limit=12)
+
+    def _optiscaler(self, info):
+        return optiscaler.look(self._g, info.get("runtime") or {})
 
     def _pdb(self, _info):
         appid = self._link.get("appid") or game_info.steam_appid(self._g)
@@ -479,7 +483,7 @@ class _Tile(QFrame):
         self.detail.setVisible(bool(detail))
 
 
-class GameCardWidget(AdvisorMixin, GuardMixin, SessionsMixin, PrefixMixin, ProtonDbMixin, QWidget):
+class GameCardWidget(AdvisorMixin, GuardMixin, OptiScalerMixin, SessionsMixin, PrefixMixin, ProtonDbMixin, QWidget):
     """Right-hand page of the Games tab."""
 
     def __init__(self, settings_manager, parent=None):
@@ -561,6 +565,8 @@ class GameCardWidget(AdvisorMixin, GuardMixin, SessionsMixin, PrefixMixin, Proto
 
         self.t_dlls = _Tile("DLSS / DXVK")
         self.t_dlls.add_button(tr("DLL Manager"), lambda: self._open_tool("DLL Manager"), "ghost")
+        self.t_dlls.add_button("OptiScaler…", self._open_optiscaler, "ghost",
+                               tr("Swap the game's upscaler through Proton; no game file changes"))
 
         self.t_ft = _Tile(tr("Last frametime capture"))
         self.t_ft.add_button(tr("Pick capture…"), self._pick_capture, "ghost",
