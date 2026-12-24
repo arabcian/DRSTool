@@ -57,11 +57,15 @@ class SyncTabTests(unittest.TestCase):
         w._sync_tabs.setCurrentIndex(1)
         APP.processEvents()
         lutris = w._lutris_sync_widget
+        lutris._scan_timer.stop()       # the first scan's result must not replace the game set below
+        if lutris._scan_worker is not None:
+            lutris._scan_worker.wait()
+            APP.processEvents()
         with mock.patch.object(lutris, "_collect_all_env", wraps=lutris._collect_all_env) as collect, \
                 mock.patch.object(lutris, "_games", [mock.Mock(path=Path("/nonexistent.yml"))]), \
                 mock.patch.object(lutris, "_current_yaml_text", "system: {}\n"):
             w.load_profile_by_name("Perf load")
-            w._sync_timer.stop()        # 200 ms later it rescans the games, on a busy machine already now
+            w._sync_timer.stop()        # the refresh 200 ms after an edit is not what is counted
             APP.processEvents()
             self.assertEqual(collect.call_count, 1)
 
