@@ -21,7 +21,8 @@ from PySide6.QtWidgets import (
 )
 
 from drstool_core import game_info
-from drstool_core.frametime_csv import load_frametime_metrics
+from drstool_core import bottleneck
+from drstool_core.frametime_csv import load_plot_capture
 from drstool_core.performance_history import trend_report
 from drstool_core.session_recorder import SessionStore
 from drstool_core.game_launch import game_uri
@@ -31,6 +32,7 @@ from .base import _CORE_ERR, APP_ID, game_scan, winetricks
 from .dll_manager import detect_installed, PD_COMPONENTS, read_prefix_manifest, save_dll_versions
 from .i18n import tr
 from .favorites import FAVS
+from .frametime import open_verdict_link, verdict_html
 from .game_card_advisor import AdvisorMixin
 from .game_card_common import _esc, _rows_html, _when
 from .game_card_prefix import PrefixMixin
@@ -40,6 +42,7 @@ from .game_hints import _HINT_CACHE_VER, _hints_cache_path
 from .launchers import SteamBackend
 from .links import LINKS, profile_fp
 from .logs import _log_analyse, _LOG_RULES, LogViewerWidget
+from .state import state_from_profile, state_payload
 from .sysinfo import SYSHUB
 from .tasks import TASKS
 from .theme import btn_ss, caption, SCROLLABLE_CONTROL_QSS, T
@@ -123,8 +126,9 @@ class _CardWorker(QThread):
     """Collects everything the card shows (disk only, no network)."""
     done = Signal(str, dict)
 
-    def __init__(self, game, env: Dict[str, str], link: dict, parent=None):
+    def __init__(self, game, env: Dict[str, str], link: dict, parent=None, caps: Optional[dict] = None):
         super().__init__(parent)
+        self._caps, self._vram_total = dict(caps or {}), SYSHUB.info.vram_total_gib
         self._g, self._env, self._link = game, dict(env), dict(link)
 
     def run(self):
@@ -187,8 +191,10 @@ class _CardWorker(QThread):
         if not cands:
             return {}
         p = max(cands, key=lambda c: c.stat().st_mtime)
-        kind, metrics = load_frametime_metrics(str(p))
-        return {"path": str(p), "mtime": p.stat().st_mtime, "kind": kind,
+        capture = load_plot_capture(str(p), cancelled=self.isInterruptionRequested)
+        metrics = capture["metrics"]
+        return {"path": str(p), "mtime": p.stat().st_mtime, "kind": capture["kind"],
+                "bottleneck": bottleneck.analyse_capture(capture, vram_total_gib=self._vram_total, caps=self._caps),
                 "avg": metrics["average_fps"], "low1": metrics["one_percent_low_fps"],
                 "low01": metrics["point_one_percent_low_fps"], "p99": metrics["p99_ms"],
                 "stutters": metrics["stutters"], "dur": metrics["duration_s"], "pinned": str(p) == pinned,
@@ -429,7 +435,8 @@ class _Tile(QFrame):
         self.detail = QLabel("")
         self.detail.setWordWrap(True)
         self.detail.setTextFormat(Qt.RichText)
-        self.detail.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.detail.setTextInteractionFlags(Qt.TextSelectableByMouse | Qt.LinksAccessibleByMouse
+                                            | Qt.LinksAccessibleByKeyboard)
         self.detail.setStyleSheet(f"color:{T['text2']}; font-size:12px; background:transparent;")
         lay.addWidget(self.detail)
         self.body = QVBoxLayout()
@@ -543,6 +550,7 @@ class GameCardWidget(AdvisorMixin, SessionsMixin, PrefixMixin, ProtonDbMixin, QW
         self.t_ft = _Tile(tr("Last frametime capture"))
         self.t_ft.add_button(tr("Pick capture…"), self._pick_capture, "ghost",
                              tr("Use this MangoHud / FLM_CSV file for the game. It stays selected while the file exists; newer captures are not shown."))
+        self.t_ft.detail.linkActivated.connect(lambda href: open_verdict_link(self, href))
         self._ft_open = self.t_ft.add_button(tr("Open in Frametime"), self._open_frametime, "ghost")
         self.t_ft.add_button(tr("Compare runs…"), self._compare_performance, "ghost",
                              tr("Compare repeated captures grouped by profile, scene and runtime"))
@@ -663,12 +671,17 @@ class GameCardWidget(AdvisorMixin, SessionsMixin, PrefixMixin, ProtonDbMixin, QW
         self._render_profile()
         self.reload()
 
+    def _linked_caps(self) -> dict:
+        """FPS limits set in the game's linked profile."""
+        prof = self.sm.get_profiles().get(self.link().get("profile") or "")
+        return bottleneck.configured_caps(state_payload(state_from_profile(prof))) if isinstance(prof, dict) else {}
+
     def reload(self):
         if self.game is None:
             return
         w = self._win()
         env = w.collect_launch_payload().get("env", {}) if hasattr(w, "collect_launch_payload") else {}
-        wk = _CardWorker(self.game, env, self.link(), self)
+        wk = _CardWorker(self.game, env, self.link(), self, self._linked_caps())
         self._worker = wk
         self._threads = [t for t in self._threads if t.isRunning()] + [wk]
         TASKS.retain(wk)
@@ -823,7 +836,9 @@ class GameCardWidget(AdvisorMixin, SessionsMixin, PrefixMixin, ProtonDbMixin, QW
                 state, version = prefix.get(component, ('', ''))
                 record[key] = version if state == 'ok' else ''
             LINKS.add_perf(self.game.key, record)
-        self.t_ft.set(tr('{value_1} FPS avg').format(value_1=fmt(ft.get('avg'))), _rows_html(rows) + src + self._perf_history_html())
+        self.t_ft.set(tr('{value_1} FPS avg').format(value_1=fmt(ft.get('avg'))), _rows_html(rows)
+                      + ("<br>" + verdict_html(ft["bottleneck"]) if ft.get("bottleneck") else "")
+                      + src + self._perf_history_html())
 
     def _perf_history_html(self) -> str:
         """Captures grouped by the configuration that was written when they were recorded."""
@@ -990,7 +1005,7 @@ class GameCardWidget(AdvisorMixin, SessionsMixin, PrefixMixin, ProtonDbMixin, QW
         p = (self._info.get("ft") or {}).get("path")
         w = self._open_tool("Frametime")
         if p and hasattr(w, "_extra_tools"):
-            w._extra_tools.frametime.load_file(0, p)
+            w._extra_tools.frametime.load_file(0, p, self._linked_caps())
 
     def _open_log(self):
         p = (self._info.get("log") or {}).get("path")

@@ -262,7 +262,7 @@ class PerformanceHistoryTests(unittest.TestCase):
             self.assertNotIn('sorted', plot)
             self.assertEqual(plot['scale_sample'], full['sorted'][int(len(full['ft']) * .999)])
             self.assertEqual(plot['total_ms'], sum(full['ft']))
-            self.assertEqual(plot['sensors'].keys(), {'VRAM'})
+            self.assertEqual(plot['sensors'].keys(), {'VRAM', 'GPU load %'})
             self.assertEqual(len(plot['sensors']['VRAM']), len(plot['ft']))
             self.assertTrue(math.isnan(plot['sensors']['VRAM'][-1]))
             self.assertEqual((plot['stats'], plot['extra']), (full['stats'], full['extra']))

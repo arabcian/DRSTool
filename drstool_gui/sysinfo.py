@@ -50,6 +50,7 @@ class SysInfo:
     nv_driver: str = ""               # "595.58.03" or ""
     nv_kernel_flavor: str = ""        # "Open Kernel Module" / "proprietary" / ""
     nv_gpus: List[str] = field(default_factory=list)
+    nv_vram_mib: List[int] = field(default_factory=list)    # one per nv_gpus entry, 0 = unknown
     vk_ok: bool = False               # vulkaninfo ran and produced devices
     vk_gpus: List[VkGpu] = field(default_factory=list)
     vk_instance_exts: set = field(default_factory=set)
@@ -72,6 +73,12 @@ class SysInfo:
     def nvidia_known_absent(self) -> bool:
         """Probe finished and positively found no NVIDIA anything."""
         return self.probed and self.vk_ok and not self.has_nvidia
+
+    @property
+    def vram_total_gib(self) -> Optional[float]:
+        """Capacity of the NVIDIA card; None when unknown or when several cards differ."""
+        sizes = set(self.nv_vram_mib)
+        return sizes.pop() / 1024 if len(sizes) == 1 and 0 not in sizes else None
 
     def device_exts(self, nvidia_first: bool = True) -> set:
         """Extensions of the NVIDIA device if there is one, else the union."""
@@ -172,11 +179,12 @@ def probe_system(use_cache: bool = True) -> SysInfo:
         pass
     smi = shutil.which("nvidia-smi")
     if smi:
-        out = _run([smi, "--query-gpu=driver_version,name", "--format=csv,noheader"], 8)
+        out = _run([smi, "--query-gpu=driver_version,name,memory.total", "--format=csv,noheader,nounits"], 8)
         for ln in out.splitlines():
             if "," in ln:
-                ver, name = [x.strip() for x in ln.split(",", 1)]
+                ver, name, mem = [x.strip() for x in (ln + ",").split(",")[:3]]
                 si.nv_gpus.append(name)
+                si.nv_vram_mib.append(int(mem) if mem.isdigit() else 0)
                 if not si.nv_driver and re.match(r"\d+\.\d+", ver):
                     si.nv_driver = ver
     # --- Vulkan -------------------------------------------------------------

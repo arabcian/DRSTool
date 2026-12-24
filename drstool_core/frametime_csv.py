@@ -242,9 +242,13 @@ def _parse_frametimes(path: str, head: List[str], rest, *,
         # GPU sensor columns MangoHud logs next to the frametime (sample cadence may differ from frame cadence)
         sx = {}
         if include_samples:
-            sensor_columns = (("GPU load %", "gpu_load"), ("VRAM", "gpu_vram_used"), ("GPU temp °C", "gpu_temp"))
+            # Column names as written by MangoHud's src/logging.cpp; older versions have fewer of them.
+            sensor_columns = (("GPU load %", "gpu_load"), ("VRAM", "gpu_vram_used"), ("GPU temp °C", "gpu_temp"),
+                              ("CPU load %", "cpu_load"), ("GPU clock MHz", "gpu_core_clock"),
+                              ("GPU power W", "gpu_power"))
             sx = {label: cols.index(column) for label, column in sensor_columns if column in cols}
-        sensors = {lab: array("d") if for_plot else [] for lab in sx if not for_plot or lab == "VRAM"}
+        sensors = {lab: array("d") if for_plot else [] for lab in sx
+                   if not for_plot or lab in ("VRAM", "GPU load %")}
         sensor_columns = tuple((lab, index, sensors.get(lab)) for lab, index in sx.items())
         for v, p in _capture_rows(body, ix, 1.0):
             ft.append(v)
@@ -377,7 +381,8 @@ def _parse_frametimes(path: str, head: List[str], rest, *,
 def _sensor_summary(ft: Sequence[float], frame_metrics: dict,
                     peaks: dict, vram_samples: Sequence[float]) -> dict:
     """Peaks of the logged GPU sensors and how many stutters happened with VRAM near its peak."""
-    out = {f"max {label}": f"{peak:.0f}" for label, peak in peaks.items() if peak is not None}
+    out = {f"max {label}": f"{peak:.0f}" for label, peak in peaks.items()
+           if peak}                    # MangoHud logs 0 for a sensor it cannot read
     vram_peak = peaks.get("VRAM")
     if vram_peak is not None and frame_metrics["stutters"]:
         threshold = 2 * frame_metrics["median_ms"]

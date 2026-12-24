@@ -84,7 +84,7 @@ class PlotCaptureTests(unittest.TestCase):
             self.assertEqual(plot["stats"], full["stats"])
             self.assertEqual(plot["extra"], full["extra"])
             self.assertEqual(plot["extra"]["stutters at ≥95% observed VRAM peak (not capacity)"], "1/1")
-            self.assertEqual(list(plot["sensors"]), ["VRAM"])
+            self.assertEqual(set(plot["sensors"]), {"VRAM", "GPU load %"})
             self.assertNotEqual(plot["sensors"]["VRAM"][-1], plot["sensors"]["VRAM"][-1])
 
 

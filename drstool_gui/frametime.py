@@ -1,5 +1,6 @@
 """Frametime analysis (MangoHud CSV / FLM dumps)."""
 
+import html
 from concurrent.futures import CancelledError
 from pathlib import Path
 from typing import List, Optional, Sequence
@@ -11,12 +12,15 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
+from drstool_core import bottleneck
 from drstool_core.benchmark import CaptureSummary, compare_summaries, compare_repeat_summaries
 from drstool_core.frame_statistics import RunTiming
 from drstool_core.frametime_csv import load_plot_capture, load_run_timing
 
 from .base import APP_ID
 from .i18n import tr
+from .lookup import drs_lookup, env_def
+from .sysinfo import SYSHUB
 from .tasks import TASKS
 from .theme import T
 from .tool_ui import _tool_btn
@@ -29,6 +33,28 @@ from .widgets import _desc_label, _LINEEDIT_QSS, _table_qss, _title_label
 
 
 from drstool_core.frametime_csv import load_frametimes, _parse_frametimes, frame_stats  # noqa: F401 (re-exported)
+
+
+def verdict_html(result: dict) -> str:
+    """What limited the frame rate, what that is based on, and a link to the related setting."""
+    text, evidence = bottleneck.describe(result, tr)
+    out = f'<b>{html.escape(text)}</b><br><span style="color:{T["muted"]}">{html.escape(" · ".join(evidence))}</span>'
+    target = bottleneck.related_setting(result)
+    if target:
+        found = env_def(target["key"]) if target["kind"] == "env" else drs_lookup(target["key"])
+        if target["kind"] == "gamescope" or found is not None:
+            out += (f'  <a style="color:{T["accent"]}" href="{target["kind"]}:{target["key"]}">'
+                    + html.escape(tr("Open {setting}").format(setting=getattr(found, "name", None) or target["key"]))
+                    + "</a>")
+    return out
+
+
+def open_verdict_link(widget: QWidget, href: str):
+    """linkActivated handler of a label that shows verdict_html()."""
+    kind, _, key = href.partition(":")
+    w = widget.window()
+    if hasattr(w, "navigate_to"):
+        w.navigate_to({"kind": kind, "key": key})
 
 
 # ----------------------------------------------------------------------------
@@ -120,8 +146,9 @@ class FrametimePlot(QWidget):
 class _FrametimeLoadThread(QThread):
     """Parse a capture off the UI thread."""
 
-    def __init__(self, k: int, path: str):
+    def __init__(self, k: int, path: str, caps: Optional[dict] = None):
         super().__init__()
+        self._caps, self._vram_total = dict(caps or {}), SYSHUB.info.vram_total_gib
         self.slot, self.path = k, path
         self.data = None
         self.error = ""
@@ -134,6 +161,8 @@ class _FrametimeLoadThread(QThread):
     def run(self):
         try:
             self.data = load_plot_capture(self.path, cancelled=self.isInterruptionRequested)
+            self.data["bottleneck"] = bottleneck.analyse_capture(
+                self.data, vram_total_gib=self._vram_total, caps=self._caps)
         except CancelledError:
             pass
         except Exception as ex:
@@ -181,7 +210,7 @@ class FrametimeWidget(QWidget):
         self._data: List[Optional[dict]] = [None, None]
         self._loaders: List[QThread] = []
         self._capture_loader: Optional[_FrametimeLoadThread] = None
-        self._pending_captures: dict[int, str] = {}
+        self._pending_captures: dict[int, tuple] = {}
         lay = QVBoxLayout(self)
         lay.setContentsMargins(4, 8, 4, 4)
         lay.setSpacing(8)
@@ -220,6 +249,14 @@ class FrametimeWidget(QWidget):
         lay.addLayout(rep)
         self._plot = FrametimePlot()
         lay.addWidget(self._plot)
+        self._verdict = QLabel("")
+        self._verdict.setWordWrap(True)
+        self._verdict.setTextFormat(Qt.RichText)
+        self._verdict.setTextInteractionFlags(Qt.TextBrowserInteraction)
+        self._verdict.setStyleSheet(f"color:{T['text']}; font-size:12px;")
+        self._verdict.linkActivated.connect(lambda href: open_verdict_link(self, href))
+        self._verdict.hide()
+        lay.addWidget(self._verdict)
         self._table = QTableWidget(0, 4)
         self._table.setHorizontalHeaderLabels([tr("Metric"), "A", "B", tr("B vs A")])
         self._table.verticalHeader().setVisible(False)
@@ -267,9 +304,13 @@ class FrametimeWidget(QWidget):
         th.wait()
         self._loaders.remove(th)
 
-    def load_file(self, k: int, p: str):
-        """Load a capture as run A (k=0) or B (k=1) — also used by the game card."""
-        self._pending_captures[k] = p
+    def load_file(self, k: int, p: str, caps: Optional[dict] = None):
+        """Load a capture as run A (k=0) or B (k=1). `caps`: the FPS limits it was recorded with; the
+        game card passes those of the game's profile, otherwise the editor's are assumed."""
+        if caps is None:
+            w = self.window()
+            caps = bottleneck.configured_caps(w.collect_launch_payload()) if hasattr(w, "collect_launch_payload") else {}
+        self._pending_captures[k] = (p, caps)
         self._discard_active_capture(k)
         self._start_capture_load()
 
@@ -291,8 +332,8 @@ class FrametimeWidget(QWidget):
         if self._capture_loader is not None or not self._pending_captures:
             return
         k = next(iter(self._pending_captures))
-        p = self._pending_captures.pop(k)
-        th = _FrametimeLoadThread(k, p)
+        p, caps = self._pending_captures.pop(k)
+        th = _FrametimeLoadThread(k, p, caps)
         self._capture_loader = TASKS.retain(th)
         self._status.setText(tr("Loading {name}…").format(name=Path(p).name))
         th.finished.connect(self._finish_capture_load)
@@ -321,6 +362,10 @@ class FrametimeWidget(QWidget):
         self._plot.set_series([(d["name"], d["ft"], d["scale_sample"], d["total_ms"]) for d in ds if d],
                               [d["sensors"].get("VRAM") for d in ds if d],
                               [k for k, d in enumerate(ds) if d])
+        self._verdict.setText("<br>".join(
+            (f"{name}: " if ds[0] and ds[1] else "") + verdict_html(d["bottleneck"])
+            for name, d in zip("AB", ds) if d and d.get("bottleneck")))
+        self._verdict.setVisible(bool(self._verdict.text()))
         stats = [d["stats"] if d else None for d in ds]
         ref = next((s for s in stats if s), None)
         t = self._table

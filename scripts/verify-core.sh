@@ -19,6 +19,7 @@ python -m unittest discover -s tests -p test_feature_ideas.py -v
 python -m unittest discover -s tests -p test_review_fixes.py -v
 python -m unittest discover -s tests -p test_quality_of_life.py -v
 python -m unittest discover -s tests -p test_driver_modernize.py -v
+python -m unittest discover -s tests -p test_bottleneck.py -v
 python -m unittest discover -s tests -p test_properties_core.py -v   # needs hypothesis; skips otherwise
 python -m unittest discover -s tests -p test_lutris_config.py -v
 python -m unittest discover -s tests -p test_profile_store.py -v
