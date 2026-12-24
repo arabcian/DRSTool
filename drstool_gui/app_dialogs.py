@@ -8,14 +8,16 @@ from PySide6.QtCore import QEvent, QObject, QProcess, QSettings, Qt
 from PySide6.QtGui import QColor, QIcon, QPixmap
 from PySide6.QtWidgets import (
     QAbstractButton, QAbstractItemView, QAbstractSlider, QAbstractSpinBox, QCheckBox, QComboBox,
-    QDialog, QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
+    QDialog, QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
     QPlainTextEdit, QPushButton, QSpinBox, QTabBar, QTextEdit, QVBoxLayout, QWidget,
 )
 
 from .base import APP_ID
 from .i18n import tr, current_language
 from drstool_core.i18n import translate
-from .theme import ACCENT_PRESETS, APPEARANCE, btn_ss, T
+from .theme import (
+    ACCENT_PRESETS, APPEARANCE, btn_ss, HEADING_SS, HINT_SS, LABEL_SS, PATH_SS, TITLE_SS,
+)
 from .widgets import NavTab
 
 _log = logging.getLogger(__name__)
@@ -27,10 +29,10 @@ _log = logging.getLogger(__name__)
 
 SHORTCUT_SHEET = [
     ("Navigate", [
-        ("Ctrl+K", "Command palette — settings, variables, architectures, tools, actions"),
+        ("Ctrl+K", "Search everything: settings, variables, GPU generations, tools, actions"),
         ("Ctrl+F", "Filter the current list"),
         ("Esc", "Clear the filter"),
-        ("Ctrl+1 … 6", "Switch the top tabs"),
+        ("Ctrl+1 … 7", "Switch the page"),
         ("F1  /  Ctrl+/", "This sheet"),
         ("Ctrl+,", "Appearance (theme, accent, density, scale)"),
         ("Tab / Shift+Tab", "Move between controls"),
@@ -38,7 +40,7 @@ SHORTCUT_SHEET = [
     ("Edit", [
         ("Ctrl+Z", "Undo"),
         ("Ctrl+Shift+Z  /  Ctrl+Y", "Redo"),
-        ("Ctrl+D", "Star / unstar the selected entry"),
+        ("Ctrl+D", "Add or remove the selected entry as a favorite"),
         ("Ctrl+R", "Recipes"),
         ("Ctrl+Shift+V", "Import a launch line or a DRSTOOL1: share code"),
     ]),
@@ -54,29 +56,29 @@ class ShortcutsDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle(tr("Keyboard shortcuts"))
         self.setModal(True)
-        self.setMinimumWidth(560)
+        self.setMinimumWidth(640)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(22, 18, 22, 16)
         lay.setSpacing(6)
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(24)
+        grid.setVerticalSpacing(7)
+        grid.setColumnStretch(1, 1)
+        r = 0
         for sec, rows in SHORTCUT_SHEET:
-            h = QLabel(sec.upper())
-            h.setStyleSheet(f"color:{T['muted']};font-size:10px;font-weight:700;letter-spacing:1.2px;"
-                            "margin-top:8px;")
-            lay.addWidget(h)
-            grid = QGridLayout()
-            grid.setHorizontalSpacing(16)
-            grid.setVerticalSpacing(5)
-            for r, (keys, what) in enumerate(rows):
-                k = QLabel(keys)
-                k.setStyleSheet(f"background:{T['sunken']};border:1px solid {T['border_hi']};border-radius:5px;"
-                                f"padding:2px 8px;font-family:{T['mono']};font-size:11px;color:{T['text']};")
-                k.setAlignment(Qt.AlignCenter)
-                d = QLabel(what)
-                d.setStyleSheet(f"color:{T['text2']};font-size:12px;")
-                grid.addWidget(k, r, 0, Qt.AlignLeft)
+            h = QLabel(tr(sec))
+            h.setStyleSheet(HEADING_SS + ("padding-top:10px;" if r else ""))
+            grid.addWidget(h, r, 0, 1, 2)
+            r += 1
+            for keys, what in rows:
+                k = QLabel(tr(keys))
+                k.setStyleSheet(PATH_SS)
+                d = QLabel(tr(what))
+                d.setStyleSheet(LABEL_SS)
+                grid.addWidget(k, r, 0)
                 grid.addWidget(d, r, 1)
-            grid.setColumnStretch(1, 1)
-            lay.addLayout(grid)
+                r += 1
+        lay.addLayout(grid)
         close = QPushButton(tr("Close"))
         close.setStyleSheet(btn_ss("default", "md"))
         close.clicked.connect(self.accept)
@@ -104,7 +106,7 @@ class AppearanceDialog(QDialog):
         lay.setContentsMargins(22, 18, 22, 16)
         lay.setSpacing(12)
         title = QLabel(tr("Appearance"))
-        title.setStyleSheet(f"color:{T['text']};font-size:16px;font-weight:700;")
+        title.setStyleSheet(TITLE_SS)
         lay.addWidget(title)
         form = QFormLayout()
         form.setHorizontalSpacing(18)
@@ -147,7 +149,7 @@ class AppearanceDialog(QDialog):
         note = QLabel(tr("Theme, accent, density and scale are read at start-up, so they apply after a restart. "
                       "The accent also colours “ok” states, which are green by default."))
         note.setWordWrap(True)
-        note.setStyleSheet(f"color:{T['muted']};font-size:11px;")
+        note.setStyleSheet(HINT_SS)
         lay.addWidget(note)
         row = QHBoxLayout()
         reset = QPushButton(tr("Reset"))
@@ -257,6 +259,8 @@ class UXFilter(QObject):
         contents, tab IDs (used for routing), or environment/technical values.
         The exact-match catalog makes this idempotent across repeated shows.
         """
+        if isinstance(w, QHeaderView) and w.orientation() == Qt.Horizontal:
+            w.setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)      # over the cells; QSS cannot set it
         if self._language != 'tr':
             return
         def mapped(source):

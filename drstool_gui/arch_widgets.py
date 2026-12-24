@@ -4,7 +4,7 @@ from typing import List, Optional
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QFrame, QHBoxLayout, QLabel, QListWidget, QPushButton, QVBoxLayout, QWidget,
+    QHBoxLayout, QLabel, QListWidget, QPushButton, QVBoxLayout, QWidget,
 )
 
 from drstool_core.models import GPUArch
@@ -12,9 +12,9 @@ from drstool_core.models import GPUArch
 from .i18n import tr
 from .favorites import FAVS
 from .lookup import arch_by_code, arch_rank, detect_real_arch
-from .setting_editor import EDITOR_CRUMB_SS, EDITOR_DESC_SS, EDITOR_TITLE_SS
-from .theme import btn_ss, T
-from .widgets import make_header_item, make_list_item, setup_sidebar_list
+from .setting_editor import EDITOR_TITLE_SS
+from .theme import BODY_SS, btn_ss, HINT_SS, LABEL_SS, PATH_SS
+from .widgets import make_header_item, make_list_item, Notice, setup_sidebar_list
 
 
 # ============================================================================
@@ -43,7 +43,7 @@ class ArchListWidget(QListWidget):
         # spurious selection-changed signals we don't want driving navigation.
         self.blockSignals(True)
         self.clear()
-        self.addItem(make_header_item("GPU architectures", 1 if selected_arch else 0))
+        self.addItem(make_header_item(tr("GPU architectures"), 1 if selected_arch else 0))
         real = detect_real_arch()
         for arch in archs:
             is_sel = bool(selected_arch and arch.code == selected_arch.code)
@@ -52,7 +52,7 @@ class ArchListWidget(QListWidget):
             if only_fav and not FAVS.is_fav("arch", arch.code):
                 continue
             mine = arch.code == real
-            item = make_list_item(f"{arch.name}  ·  {arch.arch}" + ("   ◆ your GPU" if mine else ""), arch,
+            item = make_list_item(f"{arch.name}  ·  {arch.arch}" + (tr("  (your GPU)") if mine else ""), arch,
                                   is_set=is_sel, value=arch.code,
                                   fav=FAVS.is_fav("arch", arch.code))
             if mine:
@@ -83,8 +83,8 @@ class ArchDetailWidget(QWidget):
         layout.setSpacing(10)
         layout.setContentsMargins(0, 0, 0, 0)
 
-        crumb = QLabel(tr("GPU ARCH  \u203a  DXVK_NVAPI_GPU_ARCH"))
-        crumb.setStyleSheet(EDITOR_CRUMB_SS)
+        crumb = QLabel(tr("GPU Arch") + "  \u203a  DXVK_NVAPI_GPU_ARCH")
+        crumb.setStyleSheet(HINT_SS)
         layout.addWidget(crumb)
 
         head = QHBoxLayout()
@@ -100,22 +100,18 @@ class ArchDetailWidget(QWidget):
         head.addWidget(self._clear_btn, 0, Qt.AlignVCenter)
         layout.addLayout(head)
 
-        spec = QFrame()
-        spec.setObjectName("archSpec")
-        spec.setStyleSheet(f"#archSpec {{ background:{T['surface']}; border:1px solid {T['border']};"
-                           " border-radius:10px; }")
-        sl = QVBoxLayout(spec)
-        sl.setContentsMargins(16, 12, 16, 12)
-        sl.setSpacing(6)
+        spec = QHBoxLayout()
+        spec.setSpacing(16)
         self._arch_label = QLabel()
-        self._arch_label.setStyleSheet(f"color:{T['text']}; font-size:14px; font-weight:600;")
-        self._arch_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        sl.addWidget(self._arch_label)
+        self._arch_label.setStyleSheet(LABEL_SS)
         self._code_label = QLabel()
-        self._code_label.setStyleSheet(f"font-family:{T['mono']}; font-size:12px; color:{T['accent_hi']};")
-        self._code_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        sl.addWidget(self._code_label)
-        layout.addWidget(spec)
+        self._code_label.setStyleSheet(PATH_SS)
+        for lab in (self._arch_label, self._code_label):
+            lab.setTextInteractionFlags(Qt.TextSelectableByMouse)
+            spec.addWidget(lab)
+        spec.addStretch(1)
+        layout.addLayout(spec)
+        layout.addSpacing(4)
 
         self._desc_label = QLabel(
             tr("Makes DXVK-NVAPI report this architecture instead of your real "
@@ -124,16 +120,14 @@ class ArchDetailWidget(QWidget):
             "generation — leave it unset to report the real card.")
         )
         self._desc_label.setWordWrap(True)
-        self._desc_label.setStyleSheet(EDITOR_DESC_SS)
+        self._desc_label.setStyleSheet(BODY_SS)
         layout.addWidget(self._desc_label)
 
-        self._rel_label = QLabel()
-        self._rel_label.setWordWrap(True)
-        self._rel_label.setTextFormat(Qt.RichText)
-        self._rel_label.setStyleSheet(f"font-size:13px; background:{T['raised']}; border:1px solid "
-                                      f"{T['border_hi']}; border-radius:8px; padding:10px 12px;")
-        self._rel_label.hide()
-        layout.addWidget(self._rel_label)
+        # how the spoof compares with the card in this machine
+        self._rel = Notice()
+        self._rel.hide()
+        layout.addSpacing(4)
+        layout.addWidget(self._rel)
 
         layout.addStretch()
 
@@ -148,24 +142,24 @@ class ArchDetailWidget(QWidget):
             real = detect_real_arch()
             ra = arch_by_code(real)
             if ra is None:
-                self._rel_label.hide()
+                self._rel.hide()
             else:
+                card = f"{ra.name} ({ra.arch})"
                 if real == arch.code:
-                    col, txt = T["muted"], (f"◆ Your card is {ra.name} ({ra.arch}) — this spoof is "
-                                            "identical to what dxvk-nvapi already reports.")
+                    self._rel.set_notice("info", tr("Your card is {card}: this spoof is identical to what "
+                                                    "dxvk-nvapi already reports.").format(card=card))
                 elif arch_rank(arch.code) > arch_rank(real):
-                    col, txt = T["warn"], (f"▲ Newer than your {ra.name} ({ra.arch}). Games may "
-                                           "switch on features this hardware lacks (frame generation, "
-                                           "newer DLSS paths) and crash or render black.")
+                    self._rel.set_notice("warn", tr("Newer than your {card}. Games may switch on features this "
+                                                    "hardware lacks (frame generation, newer DLSS paths) and "
+                                                    "crash or render black.").format(card=card))
                 else:
-                    col, txt = T["text2"], (f"▼ Older than your {ra.name} ({ra.arch}). Games may hide "
-                                            "DLSS / Frame Generation / Reflex — use it as a workaround "
-                                            "for titles that misbehave on new generations.")
-                self._rel_label.setText(f'<span style="color:{col}">{txt}</span>')
-                self._rel_label.show()
+                    self._rel.set_notice("info", tr("Older than your {card}. Games may hide DLSS / Frame "
+                                                    "Generation / Reflex: a workaround for titles that misbehave "
+                                                    "on new generations.").format(card=card))
+                self._rel.show()
         else:
             self._name_label.setText("")
             self._arch_label.setText("")
             self._code_label.setText("")
             self._clear_btn.hide()
-            self._rel_label.hide()
+            self._rel.hide()

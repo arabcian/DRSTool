@@ -22,14 +22,13 @@ from PySide6.QtWidgets import (
 
 from .i18n import tr
 from .base import _fmt_bytes
-from .extra_tools import ExtraToolsWidget
 from .lookup import _SETTING_BY_ID
 from .lutris_sync import LutrisSyncWidget
 from .settings_manager import SettingsManager
 from .state import diff_profiles
-from .theme import T
+from .theme import HINT_SS, T
 from .tool_ui import _tool_btn
-from .widgets import _fmt_drs_value, _LAUNCHER_QSS, _pack2_table_ss, _pack2_title, FlowLayout
+from .widgets import _fmt_drs_value, _pack2_title, FlowLayout
 
 _log = logging.getLogger(__name__)
 
@@ -46,7 +45,6 @@ class ProfileDiffTable(QTableWidget):
         hh.setSectionResizeMode(1, QHeaderView.Stretch)
         hh.setSectionResizeMode(2, QHeaderView.ResizeToContents)
         hh.setSectionResizeMode(3, QHeaderView.ResizeToContents)
-        self.setStyleSheet(_pack2_table_ss())
 
     @staticmethod
     def _label(section: str, key: str, val):
@@ -114,7 +112,6 @@ class HistoryWidget(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(4, 8, 4, 4)
         tabs = QTabWidget()
-        tabs.setStyleSheet(ExtraToolsWidget._TAB_SS)
         lay.addWidget(tabs)      # before the pages: a reparent re-styles the whole subtree
         tabs.addTab(self._build_snapshots(), tr("Profile history"))
         tabs.addTab(self._build_files(), tr("Config backups"))
@@ -138,12 +135,10 @@ class HistoryWidget(QWidget):
         lv.setContentsMargins(0, 0, 0, 0)
         lv.addWidget(QLabel(tr("Snapshots (newest first)")))
         self._snap_list = QListWidget()
-        self._snap_list.setStyleSheet(_LAUNCHER_QSS)
         self._snap_list.currentRowChanged.connect(self._snap_selected)
         lv.addWidget(self._snap_list, 1)
         lv.addWidget(QLabel(tr("Profiles in snapshot   (= same · ≠ differs · ＋ deleted since)")))
         self._snap_profiles = QListWidget()
-        self._snap_profiles.setStyleSheet(_LAUNCHER_QSS)
         self._snap_profiles.currentRowChanged.connect(self._snap_profile_selected)
         lv.addWidget(self._snap_profiles, 1)
         split.addWidget(left)
@@ -151,7 +146,7 @@ class HistoryWidget(QWidget):
         rv = QVBoxLayout(right)
         rv.setContentsMargins(0, 0, 0, 0)
         self._snap_summary = QLabel("")
-        self._snap_summary.setStyleSheet(f"color:{T['muted']};font-size:12px;")
+        self._snap_summary.setStyleSheet(HINT_SS)
         rv.addWidget(self._snap_summary)
         self._snap_diff = ProfileDiffTable()
         rv.addWidget(self._snap_diff, 1)
@@ -319,7 +314,6 @@ class HistoryWidget(QWidget):
         split = QSplitter(Qt.Horizontal)
         self._bak_list = QListWidget()
         self._bak_list.setSelectionMode(QListWidget.ExtendedSelection)
-        self._bak_list.setStyleSheet(_LAUNCHER_QSS)
         self._bak_list.itemSelectionChanged.connect(self._bak_selection)
         split.addWidget(self._bak_list)
         self._bak_diff = QTextEdit()
@@ -336,7 +330,7 @@ class HistoryWidget(QWidget):
         self._btn_bak_restore.clicked.connect(self._restore_backup)
         r2.addWidget(self._btn_bak_restore)
         self._bak_status = QLabel("")
-        self._bak_status.setStyleSheet(f"color:{T['muted']};font-size:12px;")
+        self._bak_status.setStyleSheet(HINT_SS)
         r2.addWidget(self._bak_status, 1)
         v.addLayout(r2)
         return w
@@ -492,7 +486,7 @@ class HistoryWidget(QWidget):
         row.addWidget(self._cmp_b, 1)
         v.addLayout(row)
         self._cmp_summary = QLabel("")
-        self._cmp_summary.setStyleSheet(f"color:{T['muted']};font-size:12px;")
+        self._cmp_summary.setStyleSheet(HINT_SS)
         v.addWidget(self._cmp_summary)
         self._cmp_table = ProfileDiffTable()
         v.addWidget(self._cmp_table, 1)

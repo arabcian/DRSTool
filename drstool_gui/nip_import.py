@@ -14,9 +14,9 @@ from PySide6.QtWidgets import (
 
 from .i18n import tr
 from .lookup import canonical_drs_key, canonical_drs_value, drs_lookup
-from .theme import T
+from .theme import HINT_SS, T
 from .tool_ui import _tool_btn
-from .widgets import _fmt_drs_value, _pack2_table_ss, _pack2_title
+from .widgets import _fmt_drs_value, _pack2_title
 
 if TYPE_CHECKING:
     from .settings_manager import SettingsManager
@@ -88,7 +88,7 @@ class NipImportWidget(QWidget):
         lay.addLayout(row)
         self._info = QLabel("")
         self._info.setWordWrap(True)
-        self._info.setStyleSheet(f"color:{T['muted']};font-size:12px;")
+        self._info.setStyleSheet(HINT_SS)
         lay.addWidget(self._info)
         self._table = QTableWidget(0, 5)
         self._table.setHorizontalHeaderLabels([tr("Use"), tr("Setting"), tr("ID"), tr("Value"), tr("Status")])
@@ -98,7 +98,6 @@ class NipImportWidget(QWidget):
         hh.setSectionResizeMode(self.COL_NAME, QHeaderView.Stretch)
         for c in (self.COL_USE, self.COL_ID, self.COL_VAL, self.COL_STATUS):
             hh.setSectionResizeMode(c, QHeaderView.ResizeToContents)
-        self._table.setStyleSheet(_pack2_table_ss())
         self._table.itemChanged.connect(lambda _i: self._update_preview())
         lay.addWidget(self._table, 1)
         self._preview = QLineEdit()

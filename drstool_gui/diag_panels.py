@@ -5,7 +5,6 @@ import sys
 from typing import List
 
 from PySide6.QtCore import QProcess, QSignalBlocker, QTimer, Qt, Signal
-from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QHBoxLayout, QHeaderView, QLabel, QPlainTextEdit, QTableWidget, QTableWidgetItem,
     QVBoxLayout, QWidget,
@@ -16,7 +15,8 @@ from drstool_core import wayland_probe
 from .i18n import tr
 from .lint import LintIssue
 from .sysinfo import SYSHUB, SysInfo
-from .theme import T
+from .icons import icon
+from .theme import HINT_SS, T, TITLE_SS
 from .tool_ui import _tool_btn
 from .widgets import _MONO_BOX_QSS
 
@@ -25,7 +25,7 @@ from .widgets import _MONO_BOX_QSS
 # Linter / System panels
 # ============================================================================
 
-_SEV_STYLE = {"error": ("●", "#d05050"), "warn": ("▲", "#d2a03c"), "info": ("ℹ", "#7d8597")}
+_SEV_ICON = {"error": ("error", "danger"), "warn": ("alert", "warn"), "info": ("info", "muted")}
 
 
 class LinterWidget(QWidget):
@@ -38,21 +38,21 @@ class LinterWidget(QWidget):
         lay.setSpacing(8)
         head = QHBoxLayout()
         self._summary = QLabel(tr("Consistency check"))
-        self._summary.setStyleSheet(f"color:{T['text']}; font-size:15px; font-weight:700;")
+        self._summary.setStyleSheet(TITLE_SS)
         head.addWidget(self._summary, 1)
         b = _tool_btn(tr("Re-run"))
         b.clicked.connect(lambda: hasattr(self.window(), "_run_lint") and self.window()._run_lint())
         head.addWidget(b)
         lay.addLayout(head)
         self._risk = QLabel(tr("Profile risk: not evaluated"))
-        self._risk.setStyleSheet(f"color:{T['muted']}; font-size:12px;")
+        self._risk.setStyleSheet(HINT_SS)
         self._risk.setWordWrap(True)
         lay.addWidget(self._risk)
         d = QLabel(tr("Looks for combinations that contradict each other or can't work on this "
                    "system (PROTON_NVIDIA_LIBS + WoW64, FSR4 on NVIDIA, ENABLE_HDR_WSI on drivers ≥ 595, "
                    "double latency stacks, …). Runs automatically whenever the configuration changes."))
         d.setWordWrap(True)
-        d.setStyleSheet(f"color:{T['muted']}; font-size:12px;")
+        d.setStyleSheet(HINT_SS)
         lay.addWidget(d)
         self._table = QTableWidget(0, 3)
         self._table.setHorizontalHeaderLabels(["", tr("Finding"), ""])
@@ -63,17 +63,13 @@ class LinterWidget(QWidget):
         hh = self._table.horizontalHeader()
         hh.setSectionResizeMode(0, QHeaderView.ResizeToContents)
         hh.setSectionResizeMode(1, QHeaderView.Stretch)
-        hh.setSectionResizeMode(2, QHeaderView.ResizeToContents)
-        self._table.setStyleSheet(
-            f"QTableWidget{{background:{T['surface']};border:1px solid {T['border']};color:{T['text2']};"
-            f"gridline-color:{T['border']};}}QHeaderView::section{{background:{T['raised']};"
-            f"color:{T['muted']};border:none;padding:4px;}}")
+        hh.setSectionResizeMode(2, QHeaderView.Fixed)      # sized to the buttons in set_issues
         lay.addWidget(self._table, 1)
 
     def set_risk(self, level, findings):
         details = "; ".join(f"{f.key}: {tr(f.reason)}" for f in findings[:5])
         tail = tr(" (+{count} more)").format(count=len(findings)-5) if len(findings) > 5 else ""
-        self._risk.setText(tr("Profile risk: {level}").format(level=tr(level).upper()) +
+        self._risk.setText(tr("Profile risk: {level}").format(level=tr(level)) +
                            (f" — {details}{tail}" if details else
                             tr(" — no special risk indicators found; not a safety guarantee")))
 
@@ -84,23 +80,26 @@ class LinterWidget(QWidget):
         n_w = sum(1 for i in issues if i.sev == "warn")
         n_i = len(issues) - n_e - n_w
         self._summary.setText(tr("Consistency check — {result}").format(result=(
-            tr("all clear ✔") if not issues else
+            tr("all clear") if not issues else
             tr("{errors} error(s), {warnings} warning(s), {notes} note(s)").format(
                 errors=n_e, warnings=n_w, notes=n_i))))
+        fix_w = 0
         for row, iss in enumerate(issues):
             t.insertRow(row)
-            sym, col = _SEV_STYLE.get(iss.sev, ("•", T["muted"]))
-            s = QTableWidgetItem(sym)
-            s.setForeground(QColor(col))
-            s.setTextAlignment(Qt.AlignCenter)
+            name, col = _SEV_ICON.get(iss.sev, ("dot", "muted"))
+            s = QTableWidgetItem()
+            s.setIcon(icon(name, T[col]))
             t.setItem(row, 0, s)
             txt = iss.msg + (f"\n  → {', '.join(iss.involved)}" if iss.involved else "")
             m = QTableWidgetItem(txt)
             t.setItem(row, 1, m)
             if iss.fixes:
-                b = _tool_btn(iss.fix_label or "Fix")
+                b = _tool_btn(tr(iss.fix_label or "Fix"))
                 b.clicked.connect(lambda _c=False, i=iss: self.fix_requested.emit(i))
                 t.setCellWidget(row, 2, b)
+                b.ensurePolished()
+                fix_w = max(fix_w, b.sizeHint().width())
+        t.setColumnWidth(2, fix_w + 16)      # item padding from the application sheet
         t.resizeRowsToContents()
 
 
@@ -202,11 +201,10 @@ class SystemInfoWidget(QWidget):
         lay.setContentsMargins(4, 8, 4, 4)
         lay.setSpacing(8)
         t = QLabel(tr("System"))
-        t.setStyleSheet(f"color:{T['text']}; font-size:15px; font-weight:700;")
+        t.setStyleSheet(TITLE_SS)
         lay.addWidget(t)
         self._grey = QCheckBox(tr("Grey out options this system can't run (you can still force them with “Edit anyway”)"))
         self._grey.setChecked(SYSHUB.enabled)
-        self._grey.setStyleSheet(f"color:{T['text2']};")
         self._grey.toggled.connect(SYSHUB.set_enabled)
         lay.addWidget(self._grey)
         row = QHBoxLayout()

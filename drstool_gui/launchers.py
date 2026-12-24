@@ -30,11 +30,11 @@ from .steam_utils import (
     UMU_STORES, vdf_get_app_value, vdf_get_launch_options, vdf_remove_app_block,
     vdf_set_app_value, vdf_set_launch_options,
 )
-from .theme import T
+from .theme import HINT_SS, T, TITLE_SS
 from .tasks import TASKS, _NAV
 from .toasts import offer_undo, toast
 from .tool_ui import _tool_btn
-from .widgets import _COMBO_QSS, _LAUNCHER_QSS, _LINEEDIT_QSS, _MONO_BOX_QSS, FlowLayout
+from .widgets import _LINEEDIT_QSS, _MONO_BOX_QSS, FlowLayout
 
 _log = logging.getLogger(__name__)
 
@@ -475,9 +475,9 @@ class LauncherSyncWidget(QWidget):
         lay.setContentsMargins(4, 8, 4, 4)
         lay.setSpacing(8)
 
-        info = QLabel(backend.blurb)
+        info = QLabel(tr(backend.blurb))
         info.setWordWrap(True)
-        info.setStyleSheet(f"color:{T['muted']}; font-size:12px;")
+        info.setStyleSheet(HINT_SS)
         lay.addWidget(info)
 
         row = QHBoxLayout()
@@ -496,7 +496,6 @@ class LauncherSyncWidget(QWidget):
         lay.addLayout(row)
 
         self._list = QListWidget()
-        self._list.setStyleSheet(_LAUNCHER_QSS)
         self._list.setMinimumHeight(150)
         self._list.currentItemChanged.connect(lambda *_: self.refresh_preview())
         lay.addWidget(self._list, 1)
@@ -505,12 +504,10 @@ class LauncherSyncWidget(QWidget):
         self._use_env.setChecked(True)
         self._use_env.setVisible(backend.name == "Steam")
         self._use_env.toggled.connect(lambda _c: self.refresh_preview())
-        self._use_env.setStyleSheet(f"color:{T['text2']};")
         lay.addWidget(self._use_env)
 
         self._compat_root = None
         self._compat = QComboBox()
-        self._compat.setStyleSheet(_COMBO_QSS)
         self._compat.setVisible(backend.name == "Steam")
         self._compat.setToolTip(tr("Writes the per-game compatibility tool (CompatToolMapping in "
                                 "config.vdf) together with the launch options."))
@@ -535,7 +532,7 @@ class LauncherSyncWidget(QWidget):
         lay.addLayout(btns)
         self._status = QLabel("")
         self._status.setWordWrap(True)
-        self._status.setStyleSheet(f"color:{T['muted']}; font-size:12px;")
+        self._status.setStyleSheet(HINT_SS)
         lay.addWidget(self._status)
 
         un = backend.unavailable()
@@ -738,18 +735,17 @@ class LaunchLineWidget(QWidget):
         lay.setContentsMargins(4, 8, 4, 4)
         lay.setSpacing(8)
         t = QLabel(tr("Runnable launch line"))
-        t.setStyleSheet(f"color:{T['text']}; font-size:15px; font-weight:700;")
+        t.setStyleSheet(TITLE_SS)
         lay.addWidget(t)
         d = QLabel(tr("Built from everything currently set (arch, DRS settings, environment, "
                    "gamescope, MangoHud). Use %command% for Steam, or type your own command to "
                    "get a line you can paste into a terminal or save as a launcher script."))
         d.setWordWrap(True)
-        d.setStyleSheet(f"color:{T['muted']}; font-size:12px;")
+        d.setStyleSheet(HINT_SS)
         lay.addWidget(d)
 
         form = QHBoxLayout()
         _cl = QLabel(tr("Command:"))
-        _cl.setStyleSheet(f"color:{T['text2']};")
         form.addWidget(_cl)
         self._cmd = QLineEdit("%command%")
         self._cmd.setStyleSheet(f"QLineEdit{{background:{T['surface']};border:1px solid {T['border']};"
@@ -759,7 +755,6 @@ class LaunchLineWidget(QWidget):
         form.addWidget(self._cmd, 1)
         self._use_env = QCheckBox(tr("use  env  prefix"))
         self._use_env.setChecked(True)
-        self._use_env.setStyleSheet(f"color:{T['text2']};")
         self._use_env.toggled.connect(lambda _c: self.refresh())
         form.addWidget(self._use_env)
         lay.addLayout(form)
@@ -769,12 +764,10 @@ class LaunchLineWidget(QWidget):
         self._umu = QCheckBox(tr("umu-run"))
         self._umu.setToolTip(tr("Wrap the command with umu-launcher (command = path to the .exe). "
                              "Adds PROTONPATH, GAMEID, STORE and WINEPREFIX."))
-        self._umu.setStyleSheet(f"color:{T['text2']};")
         self._umu.toggled.connect(lambda _c: self.refresh())
         urow.addWidget(self._umu)
         self._umu_proton = QComboBox()
         self._umu_proton.setEditable(True)
-        self._umu_proton.setStyleSheet(_COMBO_QSS)
         self._umu_proton.setToolTip(tr("PROTONPATH: GE-Proton / UMU-Latest (umu downloads it) or an installed Proton directory"))
         self._umu_proton.addItem("GE-Proton")
         self._umu_proton.addItem("UMU-Latest")
@@ -789,7 +782,6 @@ class LaunchLineWidget(QWidget):
         self._umu_gid.textChanged.connect(lambda _t: self.refresh())
         urow.addWidget(self._umu_gid)
         self._umu_store = QComboBox()
-        self._umu_store.setStyleSheet(_COMBO_QSS)
         self._umu_store.setToolTip("STORE")
         for st in UMU_STORES:
             self._umu_store.addItem(st or "(no STORE)", st)
@@ -827,7 +819,7 @@ class LaunchLineWidget(QWidget):
         row.addWidget(b4)
         lay.addLayout(row)
         self._status = QLabel("")
-        self._status.setStyleSheet(f"color:{T['muted']}; font-size:12px;")
+        self._status.setStyleSheet(HINT_SS)
         lay.addWidget(self._status)
         lay.addStretch(0)
 

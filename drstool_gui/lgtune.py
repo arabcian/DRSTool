@@ -17,9 +17,9 @@ from PySide6.QtWidgets import (
 
 from .base import find_bundled_dir, pkexec_auth_failed
 from .i18n import tr
-from .theme import SCROLLABLE_CONTROL_QSS
-from .tool_ui import _tool_btn, _TOOL_GROUP_SS, FLM_FIELD_SS
-from .widgets import _NO_SCROLL_FILTER, ElidedLabel, FlowLayout
+from .tool_ui import _tool_btn
+from .widgets import ElidedLabel, FlowLayout, _LINEEDIT_QSS, _MONO_BOX_QSS, _NO_SCROLL_FILTER
+from .theme import HINT_SS, LABEL_SS, PATH_SS, state_ss, TITLE_SS
 
 
 # ============================================================================
@@ -538,7 +538,6 @@ class LgtuneWidget(QWidget):
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
-        scroll.setStyleSheet(SCROLLABLE_CONTROL_QSS)
         inner = QWidget()
         layout = QVBoxLayout(inner)
         layout.setContentsMargins(4, 4, 4, 4)
@@ -547,12 +546,11 @@ class LgtuneWidget(QWidget):
         root.addWidget(scroll, 1)
 
         header = QLabel(tr("lutris-game-tune — System-wide Game Tuner"))
-        header.setStyleSheet("color:#eceff4; font-size:18px; font-weight:700;")
+        header.setStyleSheet(TITLE_SS)
         layout.addWidget(header)
 
         # ── How it works / usage ─────────────────────────────────────────────
         usage_group = QGroupBox(tr("How lutris-game-tune works"))
-        usage_group.setStyleSheet(_TOOL_GROUP_SS)
         usage_layout = QVBoxLayout(usage_group)
         usage_layout.setSpacing(8)
 
@@ -602,16 +600,12 @@ class LgtuneWidget(QWidget):
         ))
         usage_text.setWordWrap(True)
         usage_text.setTextFormat(Qt.RichText)
-        usage_text.setStyleSheet(
-            "color:#b3bac7; font-size:12px; line-height:155%; "
-            "background:transparent;"
-        )
+        usage_text.setStyleSheet(LABEL_SS)
         usage_layout.addWidget(usage_text)
         layout.addWidget(usage_group)
 
         # ── Installation status + installer ──────────────────────────────────
         install_group = QGroupBox(tr("Installation"))
-        install_group.setStyleSheet(_TOOL_GROUP_SS)
         install_layout = QVBoxLayout(install_group)
         install_layout.setSpacing(8)
 
@@ -623,19 +617,14 @@ class LgtuneWidget(QWidget):
         # Bundled source path banner (read-only)
         src_row = QHBoxLayout()
         src_row.setSpacing(6)
-        src_lbl = QLabel(tr("📁 Source:"))
-        src_lbl.setStyleSheet("color:#8f9bb0; font-size:12px; font-weight:600;")
+        src_lbl = QLabel(tr("Source:"))
+        src_lbl.setStyleSheet(LABEL_SS)
         # A pipx / distro path is long: elide it instead of widening the page.
         self._lgt_src_lbl = ElidedLabel(str(self._BUNDLED_SRC), elide=Qt.ElideMiddle)
-        self._lgt_src_lbl.setStyleSheet(
-            "color:#76b900; font-size:12px; font-family:monospace;"
-        )
+        self._lgt_src_lbl.setStyleSheet(PATH_SS)
         lgt_src_ok = (self._BUNDLED_SRC / "install.sh").is_file()
-        self._lgt_src_status = QLabel(tr("✔ found") if lgt_src_ok else tr("✘ not found"))
-        self._lgt_src_status.setStyleSheet(
-            f"color:{'#76b900' if lgt_src_ok else '#c04040'}; "
-            "font-size:12px; font-weight:700;"
-        )
+        self._lgt_src_status = QLabel(tr("found") if lgt_src_ok else tr("not found"))
+        self._lgt_src_status.setStyleSheet(state_ss(lgt_src_ok))
         src_row.addWidget(src_lbl)
         src_row.addWidget(self._lgt_src_lbl, 1)
         src_row.addWidget(self._lgt_src_status)
@@ -666,7 +655,7 @@ class LgtuneWidget(QWidget):
             "password, remote and inactive sessions need an admin password. RUN gets only CAP_SYS_NICE "
             "from a file capability instead of full root. Lutris configs written by DRSTool are switched "
             "to the matching command on the next Apply."))
-        self._polkit_chk.setStyleSheet("color:#b3bac7; font-size:12px;")
+        self._polkit_chk.setStyleSheet(LABEL_SS)
         install_layout.addWidget(self._polkit_chk)
 
         install_note = QLabel(tr(
@@ -678,7 +667,7 @@ class LgtuneWidget(QWidget):
         ))
         install_note.setWordWrap(True)
         install_note.setTextFormat(Qt.RichText)
-        install_note.setStyleSheet("color:#7b8496; font-size:13px; font-style:italic;")
+        install_note.setStyleSheet(HINT_SS)
         install_layout.addWidget(install_note)
 
         layout.addWidget(install_group)
@@ -687,7 +676,6 @@ class LgtuneWidget(QWidget):
         self._settings_group = QGroupBox(
             tr("System-wide Settings  —  /etc/lutris-game-tune.conf  (root-owned)")
         )
-        self._settings_group.setStyleSheet(_TOOL_GROUP_SS)
         # Into the tree before it is filled: a widget moved in later is re-styled with all its children.
         layout.addWidget(self._settings_group)
         settings_layout = QVBoxLayout(self._settings_group)
@@ -709,7 +697,7 @@ class LgtuneWidget(QWidget):
             # Breakable after each "_" (zero-width space), so on a narrow window a long key wraps
             # instead of widening the whole settings grid; on a wide one it stays on one line.
             key_lbl = _KeyLabel(key)
-            key_lbl.setStyleSheet("color:#c8cdd8; font-size:13px;")
+            key_lbl.setStyleSheet(LABEL_SS)
             key_lbl.setToolTip(tr(desc))
             grid.addWidget(key_lbl, row_idx * 2, 0, Qt.AlignTop)
 
@@ -717,24 +705,12 @@ class LgtuneWidget(QWidget):
             if wtype == "check":
                 ctrl = QCheckBox(tr(label))
                 ctrl.setChecked(default == "1")
-                ctrl.setStyleSheet(
-                    "QCheckBox{ color:#dfe3ea; font-size:13px; spacing:6px; }"
-                    "QCheckBox::indicator{ width:14px; height:14px; "
-                    "border:1px solid #2a313d; border-radius:3px; background:#181c24; }"
-                    "QCheckBox::indicator:checked{ background:#76b900; border:1px solid #76b900; }"
-                )
 
             elif wtype == "combo":
                 ctrl = QComboBox()
                 ctrl.addItems(opts_or_range or [])
                 idx_default = opts_or_range.index(default) if opts_or_range and default in opts_or_range else 0
                 ctrl.setCurrentIndex(idx_default)
-                ctrl.setStyleSheet("""
-QComboBox{ background:#181c24; border:1px solid #2a313d; border-radius:4px;
-           color:#dfe3ea; font-size:13px; padding:3px 8px; min-height:26px; }
-QComboBox:hover{ border:1px solid #76b900; }
-QComboBox QAbstractItemView{ background:#12151b; color:#dfe3ea; selection-background-color:#1d222c; }
-""")
                 ctrl.installEventFilter(_NO_SCROLL_FILTER)
 
             elif wtype == "spin":
@@ -742,23 +718,17 @@ QComboBox QAbstractItemView{ background:#12151b; color:#dfe3ea; selection-backgr
                 lo, hi = opts_or_range if opts_or_range else (0, 9999)
                 ctrl.setRange(lo, hi)
                 ctrl.setValue(int(default))
-                ctrl.setStyleSheet("""
-QSpinBox{ background:#181c24; border:1px solid #2a313d; border-radius:4px;
-          color:#dfe3ea; font-size:13px; padding:3px 6px; }
-QSpinBox:hover{ border:1px solid #76b900; }
-QSpinBox::up-button, QSpinBox::down-button{ width:16px; }
-""")
                 ctrl.installEventFilter(_NO_SCROLL_FILTER)
 
             elif wtype in ("line", "line_space"):
                 ctrl = QLineEdit(default)
-                ctrl.setStyleSheet(FLM_FIELD_SS)
+                ctrl.setStyleSheet(_LINEEDIT_QSS)
                 if wtype == "line_space":
                     ctrl.setPlaceholderText(tr("space-separated names"))
 
             else:
                 ctrl = QLineEdit(default)
-                ctrl.setStyleSheet(FLM_FIELD_SS)
+                ctrl.setStyleSheet(_LINEEDIT_QSS)
 
             ctrl.setToolTip(tr(desc))
             grid.addWidget(ctrl, row_idx * 2, 1)
@@ -767,9 +737,7 @@ QSpinBox::up-button, QSpinBox::down-button{ width:16px; }
             # Description (smaller, muted, spans full row)
             desc_lbl = QLabel(tr(desc))
             desc_lbl.setWordWrap(True)
-            desc_lbl.setStyleSheet(
-                "color:#b4bcc9; font-size:13px; line-height:150%; padding:1px 0 6px 0;"
-            )
+            desc_lbl.setStyleSheet(LABEL_SS)
             grid.addWidget(desc_lbl, row_idx * 2 + 1, 0, 1, 2)
             desc_labels[key] = desc_lbl
 
@@ -827,12 +795,12 @@ QSpinBox::up-button, QSpinBox::down-button{ width:16px; }
         # Save / status / log button row
         action_row = FlowLayout()           # wraps on narrow windows instead of widening the page
         self._save_btn = _tool_btn(
-            tr("💾  Save to /etc/ (pkexec)"), "#76b900", "#76b900", "#0c0e12", bold=True
+            tr("Save to /etc/ (pkexec)"), "#76b900", "#76b900", "#0c0e12", bold=True
         )
         self._save_btn.clicked.connect(self._on_save)
-        self._status_btn = _tool_btn(tr("▶  Run STATUS"))
+        self._status_btn = _tool_btn(tr("Run STATUS"))
         self._status_btn.clicked.connect(self._on_run_status)
-        self._log_btn = _tool_btn(tr("📄  View Log"))
+        self._log_btn = _tool_btn(tr("View Log"))
         self._log_btn.clicked.connect(self._on_view_log)
         action_row.addWidget(self._save_btn)
         action_row.addWidget(self._status_btn)
@@ -851,13 +819,13 @@ QSpinBox::up-button, QSpinBox::down-button{ width:16px; }
         ))
         save_note.setWordWrap(True)
         save_note.setTextFormat(Qt.RichText)
-        save_note.setStyleSheet("color:#7b8496; font-size:13px; font-style:italic;")
+        save_note.setStyleSheet(HINT_SS)
         settings_layout.addWidget(save_note)
 
         # ── Console ───────────────────────────────────────────────────────────
         console_hdr = QHBoxLayout()
         console_lbl = QLabel(tr("Output"))
-        console_lbl.setStyleSheet("color:#8f9bb0; font-size:12px; font-weight:700;")
+        console_lbl.setStyleSheet(LABEL_SS)
         clear_btn = _tool_btn(tr("Clear"))
         clear_btn.clicked.connect(lambda: self._console.clear())
         console_hdr.addWidget(console_lbl)
@@ -868,12 +836,7 @@ QSpinBox::up-button, QSpinBox::down-button{ width:16px; }
         self._console = QPlainTextEdit()
         self._console.setReadOnly(True)
         self._console.setFixedHeight(160)
-        self._console.setStyleSheet("""
-QPlainTextEdit{
-    background:#08090c; border:1px solid #1d222c; border-radius:6px;
-    color:#9be238; font-family:monospace; font-size:13px; padding:6px;
-}
-""")
+        self._console.setStyleSheet(_MONO_BOX_QSS)
         layout.addWidget(self._console)
         layout.addStretch()
 
@@ -894,20 +857,15 @@ QPlainTextEdit{
 
     def _refresh_install_state(self):
         src_ok = (self._BUNDLED_SRC / "install.sh").is_file()
-        self._lgt_src_status.setText(tr("✔ found") if src_ok else tr("✘ not found"))
-        self._lgt_src_status.setStyleSheet(
-            f"color:{'#76b900' if src_ok else '#c04040'}; "
-            "font-size:12px; font-weight:700;"
-        )
+        self._lgt_src_status.setText(tr("found") if src_ok else tr("not found"))
+        self._lgt_src_status.setStyleSheet(state_ss(src_ok))
         if self._is_installed():
             mode = lgtune_mode()
             how = {"setuid": "setuid root", "polkit": "polkit + cap_sys_nice, no setuid"}.get(
                 mode, "neither setuid nor polkit — PRE/POST will fail; re-install")
-            self._status_banner.setText(tr('✔  Installed ({value_1})  —  {value_2}').format(value_1=how,
+            self._status_banner.setText(tr('Installed ({value_1}): {value_2}').format(value_1=how,
                                            value_2=LGTUNE_WRAPPER))
-            self._status_banner.setStyleSheet(
-                f"color:{'#76b900' if mode else '#e3a73f'}; font-size:12px; font-weight:700; padding:4px;"
-            )
+            self._status_banner.setStyleSheet(state_ss(bool(mode)))
             self._install_btn.hide()
             self._uninstall_btn.show()
             self._switch_btn.show()
@@ -919,11 +877,9 @@ QPlainTextEdit{
             self._switch_btn.hide()
             self._polkit_chk.show()
             self._status_banner.setText(
-                tr('✘  Not installed  —  wrapper not found at {value_1}.  Click Install to build and install from the bundled source.').format(value_1=LGTUNE_WRAPPER)
+                tr('Not installed: wrapper not found at {value_1}. Click Install to build and install from the bundled source.').format(value_1=LGTUNE_WRAPPER)
             )
-            self._status_banner.setStyleSheet(
-                "color:#c04040; font-size:12px; font-weight:700; padding:4px;"
-            )
+            self._status_banner.setStyleSheet(state_ss(False))
             self._install_btn.show()
             self._uninstall_btn.hide()
             self._settings_group.setEnabled(False)

@@ -17,7 +17,8 @@ from .profile_io import import_flags, parse_profile_import, profile_export_text,
 from .settings_manager import SettingsManager
 from .state import state_as_profile
 from .toasts import toast
-from .widgets import _slugify, make_list_item, SidebarDelegate
+from .widgets import make_list_item, SidebarDelegate, _slugify
+from .theme import btn_ss
 
 
 # ============================================================================
@@ -32,7 +33,7 @@ class ProfileManagerWidget(QWidget):
         self.settings_manager = settings_manager
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setContentsMargins(6, 0, 8, 0)
         layout.setSpacing(6)
 
         create_layout = QHBoxLayout()
@@ -40,40 +41,12 @@ class ProfileManagerWidget(QWidget):
 
         self._profile_name = QLineEdit()
         self._profile_name.setPlaceholderText(tr("Profile name"))
-        self._profile_name.setStyleSheet("""
-            QLineEdit {
-                background: #12151b;
-                border: 1px solid #1d222c;
-                color: #e8eaf0;
-                font-size: 12px;
-                padding: 3px 8px;
-                border-radius: 3px;
-                min-height: 26px;
-            }
-            QLineEdit:focus {
-                border-color: #4a7300;
-            }
-        """)
         self._profile_name.returnPressed.connect(self._create_profile)
         create_layout.addWidget(self._profile_name)
 
         save_btn = QPushButton(tr("Save Profile"))
         save_btn.clicked.connect(self._create_profile)
-        save_btn.setStyleSheet("""
-            QPushButton {
-                background: #76b900;
-                color: #000;
-                border: 1px solid #76b900;
-                border-radius: 3px;
-                padding: 3px 12px;
-                font-size: 12px;
-                font-weight: 700;
-                min-height: 26px;
-            }
-            QPushButton:hover {
-                background: #8fd400;
-            }
-        """)
+        save_btn.setStyleSheet(btn_ss("primary"))
         create_layout.addWidget(save_btn)
         layout.addLayout(create_layout)
 
@@ -82,26 +55,6 @@ class ProfileManagerWidget(QWidget):
         self._profile_list.setMouseTracking(True)
         self._profile_list.viewport().setAttribute(Qt.WA_Hover, True)
         self._profile_list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self._profile_list.setStyleSheet("""
-            QListWidget {
-                background: #12151b;
-                border: 1px solid #1d222c;
-                border-radius: 3px;
-                color: #c8cdd8;
-                font-size: 12px;
-            }
-            QListWidget::item {
-                padding: 5px 10px;
-                border-bottom: 1px solid #1d222c;
-            }
-            QListWidget::item:selected {
-                background: rgba(118, 185, 0, 0.08);
-                border-color: #76b900;
-            }
-            QListWidget::item:hover {
-                background: #0c0e12;
-            }
-        """)
         self._profile_list.itemDoubleClicked.connect(self._load_selected)
         layout.addWidget(self._profile_list)
 
@@ -110,48 +63,17 @@ class ProfileManagerWidget(QWidget):
 
         load_btn = QPushButton(tr("Load"))
         load_btn.clicked.connect(self._load_selected)
-        load_btn.setStyleSheet("""
-            QPushButton {
-                border: 1px solid #1d222c;
-                border-radius: 3px;
-                padding: 3px 10px;
-                background: #12151b;
-                color: #c8cdd8;
-                font-size: 11px;
-                min-height: 24px;
-            }
-            QPushButton:hover {
-                border-color: #4a7300;
-            }
-        """)
         btn_layout.addWidget(load_btn)
 
         del_btn = QPushButton(tr("Delete"))
         del_btn.clicked.connect(self._delete_selected)
-        del_btn.setStyleSheet("""
-            QPushButton {
-                border: 1px solid #1d222c;
-                border-radius: 3px;
-                padding: 3px 10px;
-                background: #12151b;
-                color: #e84545;
-                font-size: 11px;
-                min-height: 24px;
-            }
-            QPushButton:hover {
-                border-color: #e84545;
-            }
-        """)
+        del_btn.setStyleSheet(btn_ss("danger"))
         btn_layout.addWidget(del_btn)
 
         more_btn = QToolButton()
-        more_btn.setText(tr("More ▾"))
+        more_btn.setText(tr("More"))
         more_btn.setPopupMode(QToolButton.InstantPopup)
-        more_btn.setStyleSheet("""
-            QToolButton { border:1px solid #1d222c; border-radius:3px; padding:3px 10px;
-                          background:#12151b; color:#c8cdd8; font-size:11px; min-height:18px; }
-            QToolButton:hover { border-color:#4a7300; }
-            QToolButton::menu-indicator { image:none; width:0; }""")
+        more_btn.setStyleSheet(btn_ss())
         self._more_menu = QMenu(more_btn)
         self._more_menu.aboutToShow.connect(lambda: self._fill_menu(self._more_menu))
         more_btn.setMenu(self._more_menu)
@@ -243,7 +165,7 @@ class ProfileManagerWidget(QWidget):
             if label is None:
                 menu.addSeparator()
                 continue
-            a = menu.addAction(label)
+            a = menu.addAction(tr(label))
             a.setEnabled(bool(name) and (label != "Copy share code" or not _CORE_ERR))
             a.triggered.connect(fn)
         menu.addSeparator()
@@ -414,7 +336,7 @@ class ProfileManagerWidget(QWidget):
         current = self.settings_manager.get_current_profile()
 
         if not profiles:
-            hint = make_list_item("No profiles yet — name one above and save", None)
+            hint = make_list_item(tr("No profiles yet: name one above and save"), None)
             hint.setFlags(Qt.NoItemFlags)
             self._profile_list.addItem(hint)
             return

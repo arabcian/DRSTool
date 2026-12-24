@@ -17,9 +17,10 @@ from drstool_core.fsutil import atomic_write
 from .base import (
     default_flm_conf_path, detect_libdir, find_bundled_dir, pkexec_auth_failed, user_cache_dir,
 )
-from .tool_ui import _tool_btn, FLM_FIELD_SS
+from .tool_ui import _tool_btn
 from .i18n import tr
-from .widgets import ElidedLabel
+from .widgets import ElidedLabel, _LINEEDIT_QSS, _MONO_BOX_QSS
+from .theme import HINT_SS, LABEL_SS, PATH_SS, state_ss, TITLE_SS
 
 
 # FLM v2.x variables removed in v3.0 (mirrors k_legacy_keys in
@@ -68,7 +69,7 @@ class FlmInstallWidget(QWidget):
         layout.setSpacing(10)
 
         header = QLabel(tr("vk_flip_meter — Build & Install"))
-        header.setStyleSheet("color:#eceff4; font-size:18px; font-weight:700;")
+        header.setStyleSheet(TITLE_SS)
         layout.addWidget(header)
 
         desc = QLabel(tr(
@@ -79,26 +80,20 @@ class FlmInstallWidget(QWidget):
         ))
         desc.setWordWrap(True)
         desc.setTextFormat(Qt.RichText)
-        desc.setStyleSheet("color:#b3bac7; font-size:13px; line-height:140%;")
+        desc.setStyleSheet(LABEL_SS)
         layout.addWidget(desc)
 
         # Source path banner (read-only, bundled)
         src_row = QHBoxLayout()
         src_row.setSpacing(6)
-        src_icon = QLabel("📁")
         src_lbl = QLabel(tr("Source:"))
-        src_lbl.setStyleSheet("color:#8f9bb0; font-size:12px; font-weight:600;")
+        src_lbl.setStyleSheet(LABEL_SS)
         # A pipx / distro path is long: elide it instead of widening the page.
         self._src_path_lbl = ElidedLabel(str(self._BUNDLED_SRC), elide=Qt.ElideMiddle)
-        self._src_path_lbl.setStyleSheet(
-            "color:#76b900; font-size:12px; font-family:monospace;"
-        )
+        self._src_path_lbl.setStyleSheet(PATH_SS)
         src_ok = (self._BUNDLED_SRC / "CMakeLists.txt").is_file()
-        self._src_status = QLabel(tr("✔ found") if src_ok else tr("✘ not found"))
-        self._src_status.setStyleSheet(
-            f"color:{'#76b900' if src_ok else '#c04040'}; font-size:12px; font-weight:700;"
-        )
-        src_row.addWidget(src_icon)
+        self._src_status = QLabel(tr("found") if src_ok else tr("not found"))
+        self._src_status.setStyleSheet(state_ss(src_ok))
         src_row.addWidget(src_lbl)
         src_row.addWidget(self._src_path_lbl, 1)
         src_row.addWidget(self._src_status)
@@ -108,29 +103,25 @@ class FlmInstallWidget(QWidget):
         form.setSpacing(8)
 
         prefix_lbl = QLabel(tr("Install prefix:"))
-        prefix_lbl.setStyleSheet("color:#8f9bb0; font-size:12px; font-weight:600;")
+        prefix_lbl.setStyleSheet(LABEL_SS)
         self._prefix_edit = QLineEdit("/usr/local")
-        self._prefix_edit.setStyleSheet(FLM_FIELD_SS)
+        self._prefix_edit.setStyleSheet(_LINEEDIT_QSS)
         form.addWidget(prefix_lbl, 0, 0)
         form.addWidget(self._prefix_edit, 0, 1)
 
         layout.addLayout(form)
 
         self._native_chk = QCheckBox(
-            tr("FLM_NATIVE_BUILD  (-O3 -march=native -mtune=native -flto — specific to this machine, not portable)")
+            tr("Optimise for this machine (FLM_NATIVE_BUILD)")
         )
-        self._native_chk.setStyleSheet("""
-QCheckBox{ color:#dfe3ea; font-size:12px; spacing:8px; }
-QCheckBox::indicator{ width:14px; height:14px; border:1px solid #2a313d; border-radius:3px; background:#181c24; }
-QCheckBox::indicator:checked{ background:#76b900; border:1px solid #76b900; }
-""")
+        self._native_chk.setToolTip("-O3 -march=native -mtune=native -flto")
         layout.addWidget(self._native_chk)
 
         native_warn = QLabel(
             tr("If enabled: the .so is tuned for this computer's CPU and may not run on a different CPU (another machine).")
         )
         native_warn.setWordWrap(True)
-        native_warn.setStyleSheet("color:#7b8496; font-size:13px; font-style:italic;")
+        native_warn.setStyleSheet(HINT_SS)
         layout.addWidget(native_warn)
 
         btn_row = QHBoxLayout()
@@ -150,23 +141,17 @@ QCheckBox::indicator:checked{ background:#76b900; border:1px solid #76b900; }
         layout.addLayout(btn_row)
 
         self._status_lbl = QLabel(tr("Ready."))
-        self._status_lbl.setStyleSheet("color:#7b8496; font-size:13px;")
+        self._status_lbl.setStyleSheet(HINT_SS)
         layout.addWidget(self._status_lbl)
 
         live_group = QGroupBox(tr("FLM Configuration"))
-        live_group.setStyleSheet("""
-QGroupBox{ color:#8f9bb0; font-size:12px; font-weight:700;
-    border:1px solid #1d222c; border-radius:6px;
-    margin-top:8px; padding-top:12px; }
-QGroupBox::title{ subcontrol-origin: margin; left:8px; padding:0 4px; }
-""")
         live_layout = QGridLayout(live_group)
         live_layout.setSpacing(6)
 
         conf_lbl = QLabel(tr("Config file:"))
-        conf_lbl.setStyleSheet("color:#8f9bb0; font-size:13px; font-weight:600;")
+        conf_lbl.setStyleSheet(LABEL_SS)
         self._conf_edit = QLineEdit(str(default_flm_conf_path()))
-        self._conf_edit.setStyleSheet(FLM_FIELD_SS)
+        self._conf_edit.setStyleSheet(_LINEEDIT_QSS)
         self._write_conf_btn = _tool_btn(tr("Write .conf"))
         self._write_conf_btn.clicked.connect(self._on_write_conf)
         live_layout.addWidget(conf_lbl, 0, 0)
@@ -181,24 +166,14 @@ QGroupBox::title{ subcontrol-origin: margin; left:8px; padding:0 4px; }
             "thread settings apply at the next launch."
         ))
         live_hint.setWordWrap(True)
-        live_hint.setStyleSheet("color:#7b8496; font-size:13px; font-style:italic;")
+        live_hint.setStyleSheet(HINT_SS)
         live_layout.addWidget(live_hint, 1, 0, 1, 3)
 
         layout.addWidget(live_group)
 
         self._console = QPlainTextEdit()
         self._console.setReadOnly(True)
-        self._console.setStyleSheet("""
-QPlainTextEdit{
-    background:#08090c;
-    border:1px solid #1d222c;
-    border-radius:6px;
-    color:#9be238;
-    font-family:monospace;
-    font-size:13px;
-    padding:6px;
-}
-""")
+        self._console.setStyleSheet(_MONO_BOX_QSS)
         layout.addWidget(self._console, 1)
 
         self._autocheck_src()
@@ -208,10 +183,8 @@ QPlainTextEdit{
     def _autocheck_src(self):
         """Update the source status banner for the bundled path."""
         src_ok = (self._BUNDLED_SRC / "CMakeLists.txt").is_file()
-        self._src_status.setText(tr("✔ found") if src_ok else tr("✘ not found"))
-        self._src_status.setStyleSheet(
-            f"color:{'#76b900' if src_ok else '#c04040'}; font-size:12px; font-weight:700;"
-        )
+        self._src_status.setText(tr("found") if src_ok else tr("not found"))
+        self._src_status.setStyleSheet(state_ss(src_ok))
 
     # ── console ──────────────────────────────────────────────────────────────
 

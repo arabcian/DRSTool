@@ -17,8 +17,8 @@ from .field_check import watch
 from .lookup import _parse_int_any
 from .settings_manager import SettingsManager
 from .sysinfo import drs_unavailable, unavail_banner
-from .theme import btn_ss, caption, SCROLLABLE_CONTROL_QSS, T
-from .widgets import _set_layout_enabled
+from .theme import BODY_SS, btn_ss, caption, HINT_SS, PATH_SS, T
+from .widgets import _LINEEDIT_QSS, _set_layout_enabled, FlowLayout
 
 
 # ============================================================================
@@ -28,29 +28,41 @@ from .widgets import _set_layout_enabled
 
 OPTION_BTN_SS = f"""
 QPushButton{{
-    background:{T['surface']}; border:1px solid {T['border_hi']}; border-radius:7px;
-    color:{T['text2']}; padding:7px 10px; font-size:12px; font-weight:600; min-height:18px;
+    background:{T['raised']}; border:1px solid {T['border_hi']}; border-radius:6px;
+    color:{T['text']}; padding:5px 12px; font-size:12px; font-weight:500; min-height:20px;
 }}
-QPushButton:hover{{ background:{T['hover']}; border-color:{T['accent_dim']}; color:{T['text']}; }}
-QPushButton:checked{{
-    background:qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 rgba(118,185,0,0.22), stop:1 rgba(118,185,0,0.08));
-    border:1px solid {T['accent']}; color:{T['accent_hi']};
-}}
-QPushButton:disabled{{ color:{T['faint']}; border-color:{T['border']}; }}
+QPushButton:hover{{ background:{T['hover']}; border-color:{T['scroll']}; }}
+QPushButton:focus{{ border-color:{T['accent_dim']}; }}
+QPushButton:checked{{ background:{T['accent_bg']}; border-color:{T['accent']}; color:{T['ok']}; }}
+QPushButton:disabled{{ color:{T['faint']}; border-color:{T['border']}; background:transparent; }}
 """
-FLAG_BTN_SS = OPTION_BTN_SS + "QPushButton{ text-align:left; padding:6px 12px; }"
+FLAG_BTN_SS = OPTION_BTN_SS + f"QPushButton{{ text-align:left; font-family:{T['mono']}; }}"
 
-EDITOR_TITLE_SS = f"QLabel{{ color:{T['text']}; font-size:21px; font-weight:700; background:transparent; }}"
-EDITOR_CRUMB_SS = (f"QLabel{{ color:{T['muted']}; font-size:10px; font-weight:700; letter-spacing:1.4px;"
-                   " background:transparent; }")
-EDITOR_ID_SS = (f"QLabel{{ background:{T['sunken']}; border:1px solid {T['border_hi']}; border-radius:6px;"
-                f" padding:4px 10px; color:{T['muted']}; font-family:{T['mono']}; font-size:11px; }}")
-EDITOR_VALUE_SS = (f"QLabel{{ background:rgba(118,185,0,0.12); border:1px solid {T['accent_dim']};"
-                   f" border-radius:6px; padding:4px 10px; color:{T['accent_hi']}; font-family:{T['mono']};"
-                   " font-size:11px; font-weight:700; }")
-EDITOR_DESC_SS = (f"QLabel{{ color:{T['text2']}; font-size:13px; background:{T['surface']};"
-                  f" border:1px solid {T['border']}; border-left:3px solid {T['accent_dim']};"
-                  " border-radius:8px; padding:12px 14px; }")
+EDITOR_TITLE_SS = f"QLabel{{ color:{T['text']}; font-size:20px; font-weight:600; background:transparent; }}"
+EDITOR_ID_SS = (f"QLabel{{ color:{T['muted']}; font-family:{T['mono']}; font-size:12px;"
+                " background:transparent; padding:0 4px; }")
+EDITOR_VALUE_SS = (f"QLabel{{ background:{T['accent_bg']}; border-radius:6px; padding:5px 10px;"
+                   f" color:{T['ok']}; font-family:{T['mono']}; font-size:12px; }}")
+OPTION_MAX_W = 240
+
+
+def option_flow(buttons, qss: str = OPTION_BTN_SS) -> QWidget:
+    """Option buttons in equal-width columns that wrap with the window. A grid stretched over the
+    whole pane made two options 450 px wide each and squeezed forty into unreadable slivers."""
+    host = QWidget()
+    host.setStyleSheet(qss)                # once for all of them, not per button
+    flow = FlowLayout(host, spacing=6)
+    for b in buttons:
+        b.setCursor(Qt.PointingHandCursor)
+        flow.addWidget(b)
+    if buttons:
+        for b in sorted(buttons, key=lambda x: len(x.text()))[-3:]:     # the widest is among the longest
+            b.ensurePolished()
+        width = max(b.sizeHint().width() for b in sorted(buttons, key=lambda x: len(x.text()))[-3:])
+        for b in buttons:
+            b.setMinimumWidth(max(96, min(width, OPTION_MAX_W)))
+    return host
+
 
 def _make_scrollable_control_area():
     """
@@ -74,7 +86,6 @@ def _make_scrollable_control_area():
     scroll.setWidgetResizable(True)
     scroll.setWidget(control_widget)
     scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-    scroll.setStyleSheet(SCROLLABLE_CONTROL_QSS)
     return control_widget, control_layout, scroll
 
 
@@ -101,7 +112,7 @@ class SettingEditorWidget(QWidget):
         layout.setSpacing(10)
 
         self._crumb = QLabel()
-        self._crumb.setStyleSheet(EDITOR_CRUMB_SS)
+        self._crumb.setStyleSheet(HINT_SS)
         layout.addWidget(self._crumb)
 
         header = QHBoxLayout()
@@ -134,7 +145,7 @@ class SettingEditorWidget(QWidget):
         layout.addLayout(header)
 
         self._desc_label = QLabel()
-        self._desc_label.setStyleSheet(EDITOR_DESC_SS)
+        self._desc_label.setStyleSheet(BODY_SS)
         self._desc_label.setWordWrap(True)
         self._desc_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
         # Minimum vertical policy so long word-wrapped descriptions reserve
@@ -164,9 +175,9 @@ class SettingEditorWidget(QWidget):
         cur = self._current_value
 
         self._name_label.setText(tr(s.name))
-        self._crumb.setText(f"{tr('DRS Settings').upper()}  \u203a  {tr(s.cat).upper()}")
-        self._value_caption.setText({"enum": "CHOOSE ONE", "hex-preset": "PRESETS",
-                                     "bitfield": "FLAGS", "numeric": "VALUE"}.get(s.type, "VALUE"))
+        self._crumb.setText(f"{tr('DRS Settings')}  \u203a  {tr(s.cat)}")
+        self._value_caption.setText({"enum": tr("Choose one"), "hex-preset": tr("Presets"),
+                                     "bitfield": tr("Flags")}.get(s.type, tr("Value")))
         self._id_label.setText(s.id)
         if cur is not None:
             self._value_label.setText(f"= {cur}")
@@ -228,17 +239,6 @@ class SettingEditorWidget(QWidget):
                 self._clear_layout(child.layout())
 
     def _build_enum_control(self, s: Setting, cur: Optional[str]):
-        num_options = len(s.values)
-        if num_options <= 2:
-            cols = 2
-        elif num_options <= 4:
-            cols = 4
-        else:
-            cols = 5
-
-        grid = QGridLayout()
-        grid.setSpacing(4)
-
         # Enum settings accept exactly one value. Group the buttons so Qt
         # enforces single-selection (checking one unchecks the others) instead
         # of letting every button toggle independently — which previously left
@@ -251,7 +251,7 @@ class SettingEditorWidget(QWidget):
         self._enum_setting_id = s.id
         group.setExclusive(True)
 
-        row, col = 0, 0
+        buttons = []
         for val in s.values:
             btn = QPushButton(val.name)
             btn.setCheckable(True)
@@ -259,9 +259,7 @@ class SettingEditorWidget(QWidget):
             if val.val == cur:
                 btn.setChecked(True)
             if val.val == s.default:
-                btn.setText(f"* {val.name}")
-
-            btn.setStyleSheet(OPTION_BTN_SS)
+                btn.setText(tr("{name}  (default)").format(name=val.name))
 
             group.addButton(btn)
             # `checked` reflects the button's state *after* the click. When the
@@ -272,64 +270,18 @@ class SettingEditorWidget(QWidget):
             btn.clicked.connect(
                 lambda checked, bid=s.id, bval=val.val: self._toggle_enum_value(bid, bval)
             )
-            grid.addWidget(btn, row, col)
-
-            col += 1
-            if col >= cols:
-                col = 0
-                row += 1
-
-        self._control_layout.addLayout(grid)
+            buttons.append(btn)
+        self._control_layout.addWidget(option_flow(buttons))
 
     def _build_preset_control(self, s: Setting, cur: Optional[str]):
-        grid = QGridLayout()
-        grid.setSpacing(4)
-
-        row, col = 0, 0
+        buttons = []
         for preset in s.presets:
             btn = QPushButton(preset.name)
+            btn.setCheckable(True)
+            btn.setChecked(preset.val == cur)
             btn.clicked.connect(lambda checked, bid=s.id, bval=preset.val: self._toggle_enum_value(bid, bval))
-
-            if preset.val == cur:
-                btn.setStyleSheet("""
-QPushButton{
-    background:rgba(118, 185, 0, 0.12);
-    border:1px solid #76b900;
-    border-radius:6px;
-    color:#76b900;
-    padding:5px;
-    font-size:11px;
-    font-weight:600;
-}
-QPushButton:hover{
-    background:#1f2430;
-    border:1px solid #76b900;
-}
-""")
-            else:
-                btn.setStyleSheet("""
-QPushButton{
-    background:#181c24;
-    border:1px solid #2a313d;
-    border-radius:6px;
-    color:#dfe3ea;
-    padding:5px;
-    font-size:11px;
-    font-weight:600;
-}
-QPushButton:hover{
-    background:#1f2430;
-    border:1px solid #76b900;
-}
-""")
-            grid.addWidget(btn, row, col)
-
-            col += 1
-            if col >= 5:
-                col = 0
-                row += 1
-
-        self._control_layout.addLayout(grid)
+            buttons.append(btn)
+        self._control_layout.addWidget(option_flow(buttons))
 
     def _build_numeric_control(self, s: Setting, cur: Optional[str]):
         hbox = QHBoxLayout()
@@ -343,29 +295,13 @@ QPushButton:hover{
         if iv is None:
             iv = _parse_int_any(s.default)
         spin.setValue(iv if iv is not None else s.min)
-        spin.setFixedHeight(30)
-        spin.setStyleSheet("""
-QSpinBox{
-    background:#181c24;
-    border:1px solid #2a313d;
-    border-radius:6px;
-    color:#dfe3ea;
-    padding:3px 8px;
-    font-size:12px;
-}
-QSpinBox:focus{
-    border:1px solid #76b900;
-}
-QSpinBox:hover{
-    background:#1f2430;
-}
-""")
+        spin.setMinimumWidth(130)
         spin.valueChanged.connect(lambda v: self._set_numeric(s.id, v))
         hbox.addWidget(spin)
 
         range_label = QLabel(tr('Range: {value_1}–{value_2}').format(value_1=s.min,
                                 value_2=s.max))
-        range_label.setStyleSheet("font-family: monospace; font-size: 11px; color: #7b8496;")
+        range_label.setStyleSheet(HINT_SS)
         hbox.addWidget(range_label)
 
         hbox.addStretch()
@@ -373,8 +309,7 @@ QSpinBox:hover{
 
         # Optional one-click values (e.g. common refresh rates, "Auto").
         if s.presets:
-            quick = QHBoxLayout()
-            quick.setSpacing(4)
+            buttons = []
             cur_int = spin.value() if cur is not None else None
             for pr in s.presets:
                 try:
@@ -384,24 +319,16 @@ QSpinBox:hover{
                 b = QPushButton(pr.name)
                 b.setCheckable(True)
                 b.setChecked(cur_int is not None and pv == cur_int)
-                b.setFixedHeight(28)
-                b.setStyleSheet(f"""
-QPushButton{{background:{T['raised']};border:1px solid {T['border_hi']};border-radius:6px;
-    color:{T['text2']};padding:0 12px;font-size:11px;font-weight:600;}}
-QPushButton:hover{{border-color:{T['accent']};}}
-QPushButton:checked{{background:rgba(118,185,0,0.12);border-color:{T['accent']};color:{T['accent']};}}
-""")
                 b.clicked.connect(lambda _c=False, v=pv, sid=s.id: self._apply_numeric_preset(sid, v))
-                quick.addWidget(b)
-            quick.addStretch()
-            self._control_layout.addLayout(quick)
+                buttons.append(b)
+            self._control_layout.addWidget(option_flow(buttons))
 
     def _build_dec_hex_control(self, s: Setting, cur: Optional[str]):
         grid = QGridLayout()
         grid.setSpacing(6)
 
         dec_label = QLabel(tr("Decimal:"))
-        dec_label.setStyleSheet("font-size: 11px; color: #7b8496;")
+        dec_label.setStyleSheet(HINT_SS)
         grid.addWidget(dec_label, 0, 0)
 
         dec_spin = QSpinBox()
@@ -412,29 +339,13 @@ QPushButton:checked{{background:rgba(118,185,0,0.12);border-color:{T['accent']};
         # instead of QSpinBox.
         dec_spin.setRange(0, 0x7FFFFFFF)
         if cur is not None:
-            dec_spin.setValue(int(cur, 16))
-        dec_spin.setFixedHeight(30)
-        dec_spin.setStyleSheet("""
-QSpinBox{
-    background:#181c24;
-    border:1px solid #2a313d;
-    border-radius:6px;
-    color:#dfe3ea;
-    padding:3px 8px;
-    font-size:12px;
-}
-QSpinBox:focus{
-    border:1px solid #76b900;
-}
-QSpinBox:hover{
-    background:#1f2430;
-}
-""")
+            dec_spin.setValue(min(_parse_int_any(cur) or 0, 0x7FFFFFFF))
+        dec_spin.setMinimumWidth(130)
         dec_spin.valueChanged.connect(lambda v: self._set_dec_hex(s.id, v))
         grid.addWidget(dec_spin, 0, 1)
 
         hex_label = QLabel(tr("Hex: 0x"))
-        hex_label.setStyleSheet("font-size: 11px; color: #7b8496;")
+        hex_label.setStyleSheet(HINT_SS)
         grid.addWidget(hex_label, 0, 2)
 
         hex_edit = QLineEdit()
@@ -442,24 +353,7 @@ QSpinBox:hover{
             hex_edit.setText(cur.replace("0x", "").upper())
         else:
             hex_edit.setText("0")
-        hex_edit.setFixedHeight(30)
-        hex_edit.setStyleSheet("""
-QLineEdit{
-    background:#181c24;
-    border:1px solid #2a313d;
-    border-radius:6px;
-    color:#9be238;
-    font-family:monospace;
-    font-size:12px;
-    padding:3px 8px;
-}
-QLineEdit:focus{
-    border:1px solid #76b900;
-}
-QLineEdit:hover{
-    background:#1f2430;
-}
-""")
+        hex_edit.setStyleSheet(_LINEEDIT_QSS)
         watch(hex_edit, check_hex)
         hex_edit.textChanged.connect(lambda t: self._set_hex_from_edit(s.id, t))
         grid.addWidget(hex_edit, 0, 3)
@@ -469,11 +363,7 @@ QLineEdit:hover{
     def _build_bitfield_control(self, s: Setting, cur: Optional[str]):
         cur_val = (_parse_int_any(cur) or 0) if cur else 0
 
-        grid = QGridLayout()
-        grid.setSpacing(3)
-
-        row, col = 0, 0
-
+        buttons = []
         for bit in s.bits:
             # A bit is "active" if it's the value currently stored in its
             # sub-field. For a masked multi-bit field (mask != 0), that means
@@ -489,65 +379,25 @@ QLineEdit:hover{
             else:
                 active = bool(cur_val & bit.val)
 
-            btn = QPushButton(f"{bit.name}\n0x{bit.val:08X}")
+            btn = QPushButton(bit.name)
+            btn.setToolTip(f"0x{bit.val:08X}")
             btn.setCheckable(True)
             btn.setChecked(active)
             btn.setProperty("bit_value", bit.val)
             btn.clicked.connect(lambda checked, bid=s.id, bval=bit.val, bmask=bit.mask: self._toggle_bitfield(bid, bval, bmask))
 
-            if active:
-                btn.setStyleSheet("""
-QPushButton{
-    background:rgba(118, 185, 0, 0.12);
-    border:1px solid #76b900;
-    border-radius:6px;
-    color:#76b900;
-    padding:3px 5px;
-    font-size:10px;
-    font-family:monospace;
-    min-height:30px;
-}
-QPushButton:hover{
-    background:#1f2430;
-    border:1px solid #76b900;
-}
-""")
-            else:
-                btn.setStyleSheet("""
-QPushButton{
-    background:#181c24;
-    border:1px solid #2a313d;
-    border-radius:6px;
-    color:#dfe3ea;
-    padding:3px 5px;
-    font-size:10px;
-    font-family:monospace;
-    min-height:30px;
-}
-QPushButton:hover{
-    background:#1f2430;
-    border:1px solid #76b900;
-}
-""")
-
-            grid.addWidget(btn, row, col)
-
-            col += 1
-            if col >= 3:
-                col = 0
-                row += 1
-
-        self._control_layout.addLayout(grid)
+            buttons.append(btn)
+        self._control_layout.addWidget(option_flow(buttons))
 
         val_layout = QHBoxLayout()
         val_layout.setSpacing(8)
 
         calc_label = QLabel(tr("Combined Value:"))
-        calc_label.setStyleSheet("font-size: 11px; color: #7b8496; font-family: monospace;")
+        calc_label.setStyleSheet(HINT_SS)
         val_layout.addWidget(calc_label)
 
         calc_value = QLabel(f"0x{cur_val:08X}" if cur_val else "0x0")
-        calc_value.setStyleSheet("font-size: 12px; color: #9be238; font-family: monospace;")
+        calc_value.setStyleSheet(PATH_SS)
         calc_value.setTextInteractionFlags(Qt.TextSelectableByMouse)
         val_layout.addWidget(calc_value)
 
@@ -559,7 +409,7 @@ QPushButton:hover{
         hbox.setSpacing(8)
 
         hex_label = QLabel("0x")
-        hex_label.setStyleSheet("font-size: 11px; color: #7b8496;")
+        hex_label.setStyleSheet(HINT_SS)
         hbox.addWidget(hex_label)
 
         hex_edit = QLineEdit()
@@ -567,24 +417,7 @@ QPushButton:hover{
             hex_edit.setText(cur.replace("0x", "").upper())
         else:
             hex_edit.setText("0")
-        hex_edit.setFixedHeight(30)
-        hex_edit.setStyleSheet("""
-QLineEdit{
-    background:#181c24;
-    border:1px solid #2a313d;
-    border-radius:6px;
-    color:#9be238;
-    font-family:monospace;
-    font-size:12px;
-    padding:3px 8px;
-}
-QLineEdit:focus{
-    border:1px solid #76b900;
-}
-QLineEdit:hover{
-    background:#1f2430;
-}
-""")
+        hex_edit.setStyleSheet(_LINEEDIT_QSS)
         watch(hex_edit, check_hex)
         hex_edit.textChanged.connect(lambda t: self._set_hex_from_edit(s.id, t))
         hbox.addWidget(hex_edit)

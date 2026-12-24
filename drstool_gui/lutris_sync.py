@@ -20,7 +20,7 @@ from typing import Dict, List, Optional
 from PySide6.QtCore import QThread, QTimer, Signal
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QFileDialog, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
-    QPlainTextEdit, QPushButton, QSizePolicy, QSpinBox, QVBoxLayout, QWidget,
+    QPlainTextEdit, QPushButton, QSpinBox, QVBoxLayout, QWidget,
 )
 
 from drstool_core.models import GamescopeFlagDef
@@ -36,6 +36,8 @@ from .lookup import arch_by_code
 from .settings_manager import SettingsManager
 from .toasts import offer_undo
 from .tasks import TASKS, _NAV
+from .theme import btn_ss, HINT_SS, LABEL_SS, state_ss, TITLE_SS
+from .widgets import _LINEEDIT_QSS, _MONO_BOX_QSS
 
 _log = logging.getLogger(__name__)
 
@@ -211,7 +213,7 @@ class LutrisSyncWidget(QWidget):
         layout.setSpacing(6)
 
         header = QLabel(tr("Lutris Game Sync"))
-        header.setStyleSheet("color:#e8eaf0; font-size:13px; font-weight:700;")
+        header.setStyleSheet(TITLE_SS)
         layout.addWidget(header)
 
         if not _HAVE_YAML:
@@ -221,7 +223,7 @@ class LutrisSyncWidget(QWidget):
                 "to enable Lutris sync.")
             )
             warn.setWordWrap(True)
-            warn.setStyleSheet("color:#e84545; font-size:12px;")
+            warn.setStyleSheet(state_ss(False))
             layout.addWidget(warn)
             layout.addStretch()
             return
@@ -234,7 +236,7 @@ class LutrisSyncWidget(QWidget):
             "into system.* — the rest go into system.env as plain env vars.")
         )
         desc.setWordWrap(True)
-        desc.setStyleSheet("color:#a8adb8; font-size:11px;")
+        desc.setStyleSheet(HINT_SS)
         layout.addWidget(desc)
 
         # ── Games folder + rescan ─────────────────────────────────────────────
@@ -242,28 +244,12 @@ class LutrisSyncWidget(QWidget):
         scan_row.setSpacing(4)
         self._path_label = QLineEdit()
         self._path_label.setReadOnly(True)
-        self._path_label.setStyleSheet("""
-            QLineEdit {
-                background: #12151b; border: 1px solid #1d222c;
-                color: #a8adb8; font-size: 11px; font-family: monospace;
-                padding: 3px 8px; border-radius: 3px; min-height: 26px;
-            }
-        """)
+        self._path_label.setStyleSheet(_LINEEDIT_QSS)
         scan_row.addWidget(self._path_label, stretch=1)
-        _btn_ss = """
-            QPushButton {
-                border: 1px solid #1d222c; border-radius: 3px; padding: 3px 8px;
-                background: #12151b; color: #c8cdd8; font-size: 11px; min-height: 26px;
-            }
-            QPushButton:hover { border-color: #4a7300; }
-        """
-        browse_btn = QPushButton("...")
-        browse_btn.setFixedWidth(28)
+        browse_btn = QPushButton(tr("Browse…"))
         browse_btn.clicked.connect(self._browse_games_dir)
-        browse_btn.setStyleSheet(_btn_ss)
         rescan_btn = QPushButton(tr("Rescan"))
         rescan_btn.clicked.connect(self._scan_games)
-        rescan_btn.setStyleSheet(_btn_ss)
         scan_row.addWidget(browse_btn)
         scan_row.addWidget(rescan_btn)
         layout.addLayout(scan_row)
@@ -273,13 +259,6 @@ class LutrisSyncWidget(QWidget):
 
         # ── Game picker ───────────────────────────────────────────────────────
         self._game_combo = QComboBox()
-        self._game_combo.setStyleSheet("""
-            QComboBox {
-                background: #12151b; border: 1px solid #1d222c; color: #e8eaf0;
-                font-size: 12px; padding: 3px 8px; border-radius: 3px; min-height: 28px;
-            }
-            QComboBox:hover { border-color: #4a7300; }
-        """)
         self._game_combo.currentIndexChanged.connect(self._on_game_selected)
         layout.addWidget(self._game_combo)
 
@@ -288,53 +267,25 @@ class LutrisSyncWidget(QWidget):
         # env vars from whichever tabs/profile are active) is always synced —
         # there's no opt-out here anymore. This box only holds the handful of
         # settings that aren't already tracked elsewhere in the GUI.
-        _grp_ss = """
-            QGroupBox {
-                color: #a8adb8; font-size: 11px; font-weight: 700;
-                border: 1px solid #1d222c; border-radius: 3px;
-                margin-top: 8px; padding-top: 14px;
-            }
-            QGroupBox::title { subcontrol-origin: margin; left: 6px; padding: 0 4px; }
-        """
         # Explicit indicator styling — the default Qt checkbox indicator is
         # nearly invisible against this dark theme, so give it a real
         # border + a bright checked state.
-        _chk_ss = """
-            QCheckBox { color:#c8cdd8; font-size:13px; }
-            QCheckBox::indicator {
-                width:15px; height:15px; border:1px solid #5a6478;
-                border-radius:3px; background:#181c24;
-            }
-            QCheckBox::indicator:hover { border-color:#76b900; }
-            QCheckBox::indicator:checked { background:#76b900; border:1px solid #76b900; }
-        """
         lgtune_group = QGroupBox(tr("Lutris Game Tune"))
-        lgtune_group.setStyleSheet(_grp_ss)
-        lgtune_group.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
         lgtune_layout = QVBoxLayout(lgtune_group)
         lgtune_layout.setSpacing(10)
 
         self._chk_lgtune = QCheckBox(
             tr("Wire Lutris Game Tune (per-launch supervisor)")
         )
-        self._chk_lgtune.setStyleSheet(_chk_ss)
         lgtune_layout.addWidget(self._chk_lgtune)
 
         nice_row = QHBoxLayout()
         nice_row.setSpacing(6)
         nice_lbl = QLabel(tr("RUN nice value:"))
-        nice_lbl.setStyleSheet("color:#c8cdd8; font-size:13px;")
+        nice_lbl.setStyleSheet(LABEL_SS)
         self._lgtune_nice = QSpinBox()
         self._lgtune_nice.setRange(-20, -1)
         self._lgtune_nice.setValue(-10)
-        self._lgtune_nice.setStyleSheet("""
-            QSpinBox {
-                background: #12151b; border: 1px solid #1d222c; color: #e8eaf0;
-                font-size: 13px; font-family: monospace; padding: 2px 4px;
-                border-radius: 3px; min-height: 24px;
-            }
-            QSpinBox:hover { border-color: #4a7300; }
-        """)
         nice_row.addWidget(nice_lbl)
         nice_row.addWidget(self._lgtune_nice)
         nice_row.addStretch()
@@ -350,9 +301,7 @@ class LutrisSyncWidget(QWidget):
             tr("When enabled, writes:\n  prefix_command: {value_1} --nice <nice> --\nA unique PRE/POST session is managed for each launch.\ndirectly into system.* — no separate prompt, same 'Write to Lutris config' confirmation as everything else.").format(value_1=self._LGTUNE_SESSION_PATH)
         )
         lgtune_note.setWordWrap(True)
-        lgtune_note.setStyleSheet(
-            "color:#7b8496; font-size:13px; font-family:monospace;"
-        )
+        lgtune_note.setStyleSheet(HINT_SS)
         lgtune_layout.addWidget(lgtune_note)
 
         layout.addWidget(lgtune_group)
@@ -360,12 +309,7 @@ class LutrisSyncWidget(QWidget):
         # ── Preview ───────────────────────────────────────────────────────────
         self._preview = QPlainTextEdit()
         self._preview.setReadOnly(True)
-        self._preview.setStyleSheet("""
-            QPlainTextEdit {
-                background: #0c0e12; border: 1px solid #1d222c;
-                color: #9fd63a; font-family: monospace; font-size: 11px; border-radius: 3px;
-            }
-        """)
+        self._preview.setStyleSheet(_MONO_BOX_QSS)
         self._preview.setPlaceholderText(tr("Select a game to preview the resulting YAML changes..."))
         layout.addWidget(self._preview, stretch=1)
 
@@ -374,15 +318,7 @@ class LutrisSyncWidget(QWidget):
         btn_row.setSpacing(4)
         self._apply_btn = QPushButton(tr("Write to Lutris config"))
         self._apply_btn.clicked.connect(self._apply_to_game)
-        self._apply_btn.setStyleSheet("""
-            QPushButton {
-                background: #76b900; color: #000; border: 1px solid #76b900;
-                border-radius: 3px; padding: 4px 12px; font-size: 12px;
-                font-weight: 700; min-height: 28px;
-            }
-            QPushButton:hover { background: #8fd400; }
-            QPushButton:disabled { background: #2a2f38; color: #7b8496; border-color: #1d222c; }
-        """)
+        self._apply_btn.setStyleSheet(btn_ss("primary"))
         btn_row.addWidget(self._apply_btn)
 
         # Read-back. Selecting a game used to load its YAML for the PREVIEW
@@ -397,22 +333,13 @@ class LutrisSyncWidget(QWidget):
             "want to keep it.")
         )
         self._import_btn.clicked.connect(self._import_from_yaml)
-        self._import_btn.setStyleSheet("""
-            QPushButton {
-                background: #181c24; color: #dfe3ea; border: 1px solid #2a313d;
-                border-radius: 3px; padding: 4px 12px; font-size: 12px;
-                font-weight: 600; min-height: 28px;
-            }
-            QPushButton:hover { background: #232a35; border-color: #4a7300; }
-            QPushButton:disabled { background: #14181f; color: #6a7080; }
-        """)
         btn_row.addWidget(self._import_btn)
         btn_row.addStretch()
         layout.addLayout(btn_row)
 
         self._status_label = QLabel("")
         self._status_label.setWordWrap(True)
-        self._status_label.setStyleSheet("color:#a8adb8; font-size:11px;")
+        self._status_label.setStyleSheet(HINT_SS)
         layout.addWidget(self._status_label)
 
         for w in (self._chk_lgtune,):
