@@ -128,7 +128,7 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         self._qsettings = QSettings(APP_ID, APP_ID)
         self._restart_pending = False
         self._closing_for_tasks = False
-        self._closing_poll_started = 0.0
+        self._closing_polls = 0
 
         self.setWindowTitle(APP_TITLE)
         if QApplication.windowIcon().isNull() and ICON_PATH.is_file():      # app.main() sets it for all windows
@@ -1518,7 +1518,7 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
             if TASKS.running():
                 # Keep the event loop processing while QThreads finish.
                 self._closing_for_tasks = True
-                self._closing_poll_started = time.monotonic()
+                self._closing_polls = 0
                 event.ignore()
                 self.hide()
                 QTimer.singleShot(150, self._poll_pending_close)
@@ -1539,7 +1539,9 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         if not TASKS.running():
             self.close()
             return
-        if time.monotonic() - self._closing_poll_started > 12:
+        # Counted, not timed: a suspended computer or a blocked event loop gives the task no time to stop.
+        self._closing_polls += 1
+        if self._closing_polls > 80:                  # about 12 seconds
             # Refuse to destroy still-running QThreads, but let the user retry.
             self._closing_for_tasks = False
             self._restart_pending = False

@@ -2,6 +2,7 @@
 import os
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -316,6 +317,12 @@ class MainWindowTabTests(unittest.TestCase):
             self.assertEqual(win._right_stack.currentIndex(), win.PAGE_CRASH)
         finally:
             win.close()
+            # Without this the hidden window waits for its tasks through all later tests.
+            end = time.monotonic() + 10
+            while win._closing_for_tasks and time.monotonic() < end:
+                QApplication.processEvents()
+                time.sleep(0.01)
+            self.assertFalse(win._closing_for_tasks)
             app.processEvents()
 
 

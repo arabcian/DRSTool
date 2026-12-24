@@ -31,6 +31,11 @@ class Badge(unittest.TestCase):
     def setUpClass(cls):
         cls.w = MainWindow()
 
+    def setUp(self):
+        # A probe that an earlier test started may have found that this machine has no NVIDIA driver.
+        for name in ("drs_unavailable", "env_unavailable"):
+            self.enterContext(mock.patch.object(eb, name, return_value=""))
+
     def state(self, env=None, settings=None):
         self.w.apply_state({**empty_state(), "env": dict(env or {}), "settings": dict(settings or {})})
 
