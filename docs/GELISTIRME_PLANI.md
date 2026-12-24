@@ -24,7 +24,7 @@ bölüneceğidir.
 |---|---|---|---|---|---|---|---|
 | 1 | 29 | Rastgele girdiyle ayrıştırıcı testleri | 0 | S | 1 | yok | Bitti |
 | 2 | 20 | Profil dosyasına şema sürümü | 0 | S | 1 | 29 | Bitti |
-| 3 | 24 | Sürüm yayın hattı | 0 | S | 1 | yok | Başlamadı |
+| 3 | 24 | Sürüm yayın hattı | 0 | S | 1 | yok | Bitti (ilk etiket onayını bekliyor) |
 | 4 | 30a | Canlı süreç mantığını çekirdeğe taşıma | 1 | S | 1 | yok | Başlamadı |
 | 5 | 1 | Profili kendisi bulan başlatma | 1 | S | 1 | yok | Başlamadı |
 | 6 | 7 | Başlatma sonrası otomatik doğrulama | 1 | M | 1 | 30a, 1 | Başlamadı |
@@ -157,7 +157,9 @@ Zarf kullanılsaydı eski sürüm hiçbir profili göremezdi.
 `--version` seçeneği yok. `main`, `experimental` dalının 20 commit gerisinde.
 
 **Yapılacaklar**
-- Var olan tarih biçimli sürüm numarasını koru: `YYYY.M.D[.N]`. Tek kaynak `pyproject.toml` olsun.
+- Var olan tarih biçimli sürüm numarasını koru: `YYYY.M.D[.N]`. Tek kaynak `drstool_core/version.py`
+  olsun, `pyproject.toml` oradan okusun. (İlk planda tek kaynak `pyproject.toml` idi. ebuild ve `install.sh`
+  kurulumunda o dosya bulunmadığı için değişti.)
 - `drstool --version` ve arayüzde sürüm satırı ekle. Git kopyasından çalışırken commit de görünsün.
 - `CHANGELOG.md` aç, ilk kayıt son büyük değişiklikleri özetlesin.
 - `.github/workflows/release.yml`: `v*` etiketi gelince CI'ı çalıştır, etiketin `pyproject.toml` ile aynı olduğunu

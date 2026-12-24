@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 from drstool_core import draft, support_bundle
 from drstool_core.risk import assess_profile, risk_level
 from drstool_core.models import GPUArch
+from drstool_core.version import VERSION, version_text
 
 from .i18n import tr
 from .main_games import GameLinksMixin
@@ -312,8 +313,17 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         _mm.addSeparator()
         _mm.addAction(tr("Crash triage\tCtrl+7")).triggered.connect(self._open_crash_triage)
         _mm.addAction(tr("Find the breaking setting")).triggered.connect(self._open_bisect)
+        _mm.addSeparator()
+        about = _mm.addAction(f"DRSTool {VERSION}")
+        about.setToolTip(tr("Copy the version"))
+        about.triggered.connect(self._copy_version)
         self._menu_btn.setMenu(_mm)
         nav_layout.addWidget(self._menu_btn)
+
+    def _copy_version(self):
+        text = f"DRSTool {version_text()}"
+        QApplication.clipboard().setText(text)
+        toast(tr("Copied: {value_1}").format(value_1=text), "ok")
 
     def _build_sidebar(self, splitter: QSplitter):
         sidebar = self._sidebar = QWidget()

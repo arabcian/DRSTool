@@ -269,6 +269,12 @@ bash lutris-game-tune-main/tests/run-tests.sh                   # lutris-game-tu
 scripts/test-flm-runtime.sh                                     # FLM, gerçek Vulkan yükleyicisiyle (lavapipe, vkcube, Xvfb)
 ```
 
+`tests/test_properties_*.py` için `pip install hypothesis` gerekir, yoksa atlanırlar. `DRSTOOL_HYPOTHESIS=deep` onları çok daha fazla örnekle çalıştırır.
+
+### Sürümler
+
+`drstool --version` ve *Menü*'nün en altı sürümü gösterir (git kopyasında commit de görünür). Yayımlamak için: `drstool_core/version.py` içinde `VERSION` değerini yaz, `CHANGELOG.md` dosyasına kaydını ekle ve `v<sürüm>` etiketini gönder. Üçü farklıysa yayın durur; aynıysa bütün CI çalışır, ardından wheel, kaynak paketi ve `SHA256SUMS` yayımlanır.
+
 ## Gentoo'ya kurulum
 
 Dahil olan ebuild (`drstool-9999.ebuild`) git'ten çeken bir live ebuild'dir.
@@ -309,6 +315,7 @@ data/drstool.desktop       masaüstü girdisi (pip / Arch)
 drstool-9999.ebuild        Gentoo ebuild
 packaging/arch/PKGBUILD    Arch Linux paketi (drstool-git)
 pyproject.toml             pip / pipx kurulumu
+CHANGELOG.md               sürüm başına değişiklikler
 vk-flip-meter-main/        FLM Vulkan katmanı (C++, CMake)
 lutris-game-tune-main/     Lutris ayarlayıcı (Bash + C sarmalayıcı: setuid ya da polkit)
 DISCLAIMER.md              risk bildirimi

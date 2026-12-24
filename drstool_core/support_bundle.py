@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 
 from . import applog
+from .version import version_text
 
 _log = logging.getLogger(__name__)
 
@@ -68,6 +69,7 @@ def _redact_obj(obj: Any) -> Any:
 def system_lines(si: Optional[Any] = None) -> List[str]:
     """Plain-text system summary. `si` is a drstool_gui.sysinfo.SysInfo (or None)."""
     lines = [
+        f"drstool: {version_text()}",
         f"created: {time.strftime('%Y-%m-%d %H:%M:%S %z')}",
         f"python: {platform.python_version()} ({platform.python_implementation()})",
         f"platform: {platform.platform()}",

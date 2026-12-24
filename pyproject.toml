@@ -15,7 +15,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "drstool"
-version = "2026.11.19.3"
+dynamic = ["version"]        # drstool_core/version.py
 description = "dxvk-nvapi / NVIDIA DRS profile editor with Proton, DXVK, VKD3D and gamescope tooling"
 readme = "README.md"
 license = "MIT"
@@ -48,6 +48,9 @@ drstool = "DRSTool:main"
 py-modules = ["DRSTool"]
 packages = ["drstool_core", "drstool_gui"]
 include-package-data = false
+
+[tool.setuptools.dynamic]
+version = { attr = "drstool_core.version.VERSION" }
 
 [tool.setuptools.package-data]
 drstool_core = ["data/*.json"]

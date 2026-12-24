@@ -1,0 +1,52 @@
+# A tag vYYYY.M.D[.N] runs the whole CI, builds the packages and publishes a GitHub release.
+# Before tagging: set VERSION in drstool_core/version.py and add its entry to CHANGELOG.md.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Tag, package version and changelog agree
+        run: python scripts/release_check.py "$GITHUB_REF_NAME"
+
+  ci:
+    needs: check
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Build wheel and source package
+        run: |
+          pip install build
+          python -m build
+      - name: Libraries for offscreen Qt
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
+      - name: The wheel starts in a clean environment
+        run: bash scripts/wheel-smoke.sh dist/drstool-*.whl
+      - name: Checksums and release notes
+        run: |
+          (cd dist && sha256sum -- * > SHA256SUMS && sha256sum -c SHA256SUMS)
+          python scripts/release_check.py "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "DRSTool ${GITHUB_REF_NAME#v}" --notes-file "$RUNNER_TEMP/notes.md"

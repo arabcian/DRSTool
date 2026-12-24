@@ -1,0 +1,25 @@
+# Changelog
+
+Versions are release dates (`YYYY.M.D`, with `.N` for another release on the same day).
+A release is made by pushing the tag `v<version>`; its text comes from this file.
+
+## 2026.12.24
+
+First numbered release. It sums up the work since November 2026.
+
+### Added
+- Driver check and *modernize*: which settings the installed driver and current releases no longer read.
+- Session recording, performance history, crash triage, setting search and Xid analysis.
+- Restore preview, prefix map, trial profiles, archive health and storage budget.
+- Turkish interface.
+- `drstool --version`, and the version in the menu.
+- `profiles.json` carries a format number. The first save keeps the old file as `profiles.v1.json`.
+
+### Changed
+- Faster start, page switches, library scans and game starts.
+- Unsaved edits are kept, and profiles are saved in one step.
+
+### Fixed
+- Share codes keep paths that only contain the home folder, and quoted or listed paths.
+- Text such as `NO` in a Lutris system key is quoted, so Lutris does not read it as *false*.
+- `shortcuts.vdf` end markers and odd float values are written back unchanged.

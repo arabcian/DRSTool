@@ -5,6 +5,7 @@ on:
     branches: [main, experimental]
   pull_request:
     branches: [main, experimental]
+  workflow_call:          # release.yml runs the same jobs for a tag
 
 jobs:
   core:
@@ -101,3 +102,7 @@ jobs:
                                'drstool_gui/recovery_center_ui.py'):
                   assert required in members, f'missing from wheel: {required}'
           PY
+      - name: Libraries for offscreen Qt
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
+      - name: The wheel starts in a clean environment
+        run: bash scripts/wheel-smoke.sh dist/drstool-*.whl

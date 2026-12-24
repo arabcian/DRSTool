@@ -12,6 +12,7 @@ from PySide6.QtCore import QEventLoop, QTimer
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from drstool_core import catalog, driver_advisor, modernize
+from drstool_core.version import version_text
 
 from .i18n import tr
 from . import base as _base
@@ -118,10 +119,14 @@ def _cli_parse(argv):
     g.add_argument("--run", metavar="PROFILE", help=tr("run a command with a saved profile applied: "
                                                     "drstool --run PROFILE [--env NAME=VALUE]… -- COMMAND [ARG…] "
                                                     "(e.g. as Steam launch options: drstool --run NAME -- %%command%%)"))
+    ap.add_argument("--version", action="store_true", help=tr("show the version and exit"))
     ap.add_argument("--profile", metavar="PROFILE", help=tr("GUI: start with this profile loaded"))
     a, rest = ap.parse_known_args(argv)
     if a.run:                                     # the valid form never gets here (cli_exec ran first)
         ap.error(tr(_RUN_USAGE))
+    if a.version:
+        print(f"DRSTool {version_text()}")
+        ap.exit()
     return a, rest
 
 

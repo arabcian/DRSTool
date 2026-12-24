@@ -274,6 +274,12 @@ bash lutris-game-tune-main/tests/run-tests.sh                   # lutris-game-tu
 scripts/test-flm-runtime.sh                                     # FLM under the real Vulkan loader (lavapipe, vkcube, Xvfb)
 ```
 
+`tests/test_properties_*.py` need `pip install hypothesis` and are skipped without it. `DRSTOOL_HYPOTHESIS=deep` runs them with many more examples.
+
+### Releases
+
+`drstool --version` and the bottom of the *Menu* show the version (from a git checkout also the commit). To publish one: set `VERSION` in `drstool_core/version.py`, add its entry to `CHANGELOG.md`, and push the tag `v<version>`. The release workflow stops if the three differ, runs the whole CI, and publishes the wheel, the source package and `SHA256SUMS`.
+
 ## Installing on Gentoo
 
 The included ebuild (`drstool-9999.ebuild`) is a live ebuild that pulls from git.
@@ -314,6 +320,7 @@ data/drstool.desktop       desktop entry (pip / Arch)
 drstool-9999.ebuild        Gentoo ebuild
 packaging/arch/PKGBUILD    Arch Linux package (drstool-git)
 pyproject.toml             pip / pipx install
+CHANGELOG.md               changes per release
 vk-flip-meter-main/        FLM Vulkan layer (C++, CMake)
 lutris-game-tune-main/     Lutris tuner (Bash + C wrapper: setuid or polkit)
 DISCLAIMER.md              risk notice
