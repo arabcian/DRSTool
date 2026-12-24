@@ -24,6 +24,7 @@ jobs:
 
   qt-gui:
     runs-on: ubuntu-latest
+    timeout-minutes: 15   # takes about two; a hung test should fail, not hold a release for hours
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7

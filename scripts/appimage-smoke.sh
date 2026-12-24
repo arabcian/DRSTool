@@ -46,11 +46,20 @@ if command -v xvfb-run >/dev/null; then window xcb xvfb-run -a; fi
 if command -v weston >/dev/null; then
     export XDG_RUNTIME_DIR="$work/run"
     mkdir -m 700 "$XDG_RUNTIME_DIR"
-    weston --backend=headless --socket=smoke > "$work/weston.log" 2>&1 &
-    weston=$!
-    for _ in $(seq 50); do [[ -S "$XDG_RUNTIME_DIR/smoke" ]] && break; sleep 0.1; done
-    WAYLAND_DISPLAY=smoke window wayland
-    kill "$weston"
+    # The headless weston of Ubuntu 26.04 sometimes crashes by itself. Only then the check starts again
+    # with a new one; a window that fails while weston lives is a failure at once.
+    for try in 1 2 3 4 5; do
+        weston --backend=headless --socket="smoke$try" > "$work/weston.log" 2>&1 &
+        weston=$!
+        for _ in $(seq 50); do [[ -S "$XDG_RUNTIME_DIR/smoke$try" ]] && break; sleep 0.1; done
+        result=0
+        (WAYLAND_DISPLAY="smoke$try" window wayland) || result=$?
+        sleep 1                                      # a crash that writes a core file takes a moment
+        if kill "$weston" 2>/dev/null; then break; fi
+        wait "$weston" || echo "weston ended by itself (exit status $?), attempt $try"
+        result=1
+    done
+    [[ $result -eq 0 ]] || fail 'no window on wayland'
 fi
 # The sources that are built or installed as root are there, outside the image.
 [[ -f "$HOME/.cache/drstool/appimage/vk-flip-meter-main/CMakeLists.txt" ]] || fail 'vk_flip_meter sources'
