@@ -177,7 +177,7 @@ class ListEmptyHint(QWidget):
         self.set_text(title, sub)
         m = lw.model()
         for sig in (m.rowsInserted, m.rowsRemoved, m.modelReset):
-            sig.connect(self._sync)
+            sig.connect(self._on_rows)
         lw.viewport().installEventFilter(self)
         self._sync()
 
@@ -185,6 +185,11 @@ class ListEmptyHint(QWidget):
         self._title.setText(title)
         self._sub.setText(sub)
         self._sub.setVisible(bool(sub))
+
+    def _on_rows(self, *_):
+        # once per inserted row: a rebuild adds more than a hundred of them
+        if (self._lw.count() == 0) == self.isHidden():
+            self._sync()
 
     def _sync(self, *_):
         vp = self._lw.viewport()

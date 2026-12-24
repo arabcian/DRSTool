@@ -12,7 +12,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from PySide6.QtCore import Qt, QUrl
+from PySide6.QtCore import Qt, QTimer, QUrl
 from PySide6.QtGui import QColor, QDesktopServices
 from PySide6.QtWidgets import (
     QComboBox, QFileDialog, QHBoxLayout, QHeaderView, QLabel, QListWidget, QListWidgetItem,
@@ -109,6 +109,8 @@ class HistoryWidget(QWidget):
         super().__init__()
         self.sm = settings_manager
         self._snap_data: Dict = {}
+        self._snap_counts: Dict[tuple, int] = {}       # (path, mtime, size) -> profiles in it, -1 = unreadable
+        self._stale = True                             # nothing is read before the page is shown
         lay = QVBoxLayout(self)
         lay.setContentsMargins(4, 8, 4, 4)
         tabs = QTabWidget()
@@ -117,8 +119,6 @@ class HistoryWidget(QWidget):
         tabs.addTab(self._build_files(), tr("Config backups"))
         tabs.addTab(self._build_compare(), tr("Compare profiles"))
         self.sm.profiles_changed.connect(self._on_profiles_changed)
-        self._reload_snapshots()
-        self._scan_lutris()
 
     # ── Profile history ───────────────────────────────────────────────────
     def _build_snapshots(self) -> QWidget:
@@ -168,13 +168,20 @@ class HistoryWidget(QWidget):
         return w
 
     def refresh(self):
+        if self._stale:
+            self._stale = False
+            self._refresh_compare_combos()
         self._reload_snapshots()
         self._scan_lutris()
 
     def showEvent(self, ev):               # noqa: N802
         super().showEvent(ev)
-        if getattr(self, "_stale", False):
-            self._on_profiles_changed()
+        # Opening the tab also calls refresh(), right after this event: load only if it did not.
+        QTimer.singleShot(0, self._load_if_stale)
+
+    def _load_if_stale(self):
+        if self._stale and self.isVisible():
+            self.refresh()
 
     def _on_profiles_changed(self):
         # Every profile save re-read and JSON-parsed up to 60 snapshot files on
@@ -192,13 +199,8 @@ class HistoryWidget(QWidget):
         self._snap_list.blockSignals(True)
         self._snap_list.clear()
         for p in self.sm.list_snapshots():
-            n = ""
-            try:
-                data = json.loads(p.read_text(encoding="utf-8"))
-                n = " · " + (tr("{value_1} profile(s)").format(value_1=len(data)) if isinstance(data, dict) else tr("unreadable"))
-            except Exception:
-                _log.debug("ignored error", exc_info=True)
-                n = " · " + tr("unreadable")
+            count = self._profile_count(p)
+            n = " · " + (tr("{value_1} profile(s)").format(value_1=count) if count >= 0 else tr("unreadable"))
             it = QListWidgetItem(f"{self._stamp_of(p)}{n}")
             it.setData(Qt.UserRole, p)
             self._snap_list.addItem(it)
@@ -213,6 +215,20 @@ class HistoryWidget(QWidget):
             self._snap_list.setCurrentRow(0)
         else:
             self._snap_selected(self._snap_list.currentRow())
+
+    def _profile_count(self, p: Path) -> int:
+        """Profiles in a snapshot, -1 when it cannot be read. Snapshots are never rewritten, so each
+        one is parsed once instead of all sixty on every visit and every save."""
+        try:
+            st = p.stat()
+            key = (str(p), st.st_mtime_ns, st.st_size)
+            if key not in self._snap_counts:
+                data = json.loads(p.read_text(encoding="utf-8"))
+                self._snap_counts[key] = len(data) if isinstance(data, dict) else -1
+            return self._snap_counts[key]
+        except (OSError, ValueError, RecursionError):
+            _log.debug("ignored error", exc_info=True)
+            return -1
 
     @staticmethod
     def _stamp_of(p: Path) -> str:
@@ -491,7 +507,6 @@ class HistoryWidget(QWidget):
         v.addWidget(self._cmp_summary)
         self._cmp_table = ProfileDiffTable()
         v.addWidget(self._cmp_table, 1)
-        self._refresh_compare_combos()
         return w
 
     def _refresh_compare_combos(self):

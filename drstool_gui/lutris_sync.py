@@ -346,8 +346,12 @@ class LutrisSyncWidget(QWidget):
             w.stateChanged.connect(self._update_preview)
         self._lgtune_nice.valueChanged.connect(self._update_preview)
         self._lgtune_profile.textChanged.connect(self._update_preview)
-        self.settings_manager.settings_changed.connect(self._update_preview)
-        self.settings_manager.arch_changed.connect(self._update_preview)
+        self._preview_timer = QTimer(self)
+        self._preview_timer.setSingleShot(True)
+        self._preview_timer.setInterval(0)
+        self._preview_timer.timeout.connect(self._update_preview)
+        self.settings_manager.settings_changed.connect(self.schedule_preview)
+        self.settings_manager.arch_changed.connect(self.schedule_preview)
 
         self._scan_games()
 
@@ -810,6 +814,16 @@ class LutrisSyncWidget(QWidget):
         super().showEvent(ev)
         if getattr(self, "_preview_stale", False):
             self._update_preview()
+
+    def schedule_preview(self, *_):
+        """Preview once after the current change. Loading a profile emits four change signals, and
+        each one used to run the whole YAML merge."""
+        if not _HAVE_YAML:                # the page has no preview then
+            return
+        if self.isVisible():
+            self._preview_timer.start()
+        else:
+            self._preview_stale = True
 
     def _update_preview(self):
         # Connected to every DRS / env / gamescope edit, and each run parses the

@@ -46,10 +46,10 @@ EDITOR_VALUE_SS = (f"QLabel{{ background:{T['accent_bg']}; border-radius:6px; pa
 OPTION_MAX_W = 240
 
 
-def option_flow(buttons, qss: str = OPTION_BTN_SS) -> QWidget:
+def option_flow(buttons, parent: QWidget, qss: str = OPTION_BTN_SS) -> QWidget:
     """Option buttons in equal-width columns that wrap with the window. A grid stretched over the
     whole pane made two options 450 px wide each and squeezed forty into unreadable slivers."""
-    host = QWidget()
+    host = QWidget(parent)                 # in the tree from the start: moving it there later styles all again
     host.setStyleSheet(qss)                # once for all of them, not per button
     flow = FlowLayout(host, spacing=6)
     for b in buttons:
@@ -271,7 +271,7 @@ class SettingEditorWidget(QWidget):
                 lambda checked, bid=s.id, bval=val.val: self._toggle_enum_value(bid, bval)
             )
             buttons.append(btn)
-        self._control_layout.addWidget(option_flow(buttons))
+        self._control_layout.addWidget(option_flow(buttons, self._control_widget))
 
     def _build_preset_control(self, s: Setting, cur: Optional[str]):
         buttons = []
@@ -281,7 +281,7 @@ class SettingEditorWidget(QWidget):
             btn.setChecked(preset.val == cur)
             btn.clicked.connect(lambda checked, bid=s.id, bval=preset.val: self._toggle_enum_value(bid, bval))
             buttons.append(btn)
-        self._control_layout.addWidget(option_flow(buttons))
+        self._control_layout.addWidget(option_flow(buttons, self._control_widget))
 
     def _build_numeric_control(self, s: Setting, cur: Optional[str]):
         hbox = QHBoxLayout()
@@ -321,7 +321,7 @@ class SettingEditorWidget(QWidget):
                 b.setChecked(cur_int is not None and pv == cur_int)
                 b.clicked.connect(lambda _c=False, v=pv, sid=s.id: self._apply_numeric_preset(sid, v))
                 buttons.append(b)
-            self._control_layout.addWidget(option_flow(buttons))
+            self._control_layout.addWidget(option_flow(buttons, self._control_widget))
 
     def _build_dec_hex_control(self, s: Setting, cur: Optional[str]):
         grid = QGridLayout()
@@ -387,7 +387,7 @@ class SettingEditorWidget(QWidget):
             btn.clicked.connect(lambda checked, bid=s.id, bval=bit.val, bmask=bit.mask: self._toggle_bitfield(bid, bval, bmask))
 
             buttons.append(btn)
-        self._control_layout.addWidget(option_flow(buttons))
+        self._control_layout.addWidget(option_flow(buttons, self._control_widget))
 
         val_layout = QHBoxLayout()
         val_layout.setSpacing(8)
