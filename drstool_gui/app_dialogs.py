@@ -169,6 +169,14 @@ class AppearanceDialog(QDialog):
         updates.addWidget(label)
         updates.addWidget(self._updates, 1)
         lay.addLayout(updates)
+        self._check = QCheckBox(tr("After Play, check whether the settings reached the game"))
+        self._check.setChecked(ap["launch_check"])
+        lay.addWidget(self._check)
+        self._check_ac = QCheckBox(tr("… also for games with anti-cheat (reads the running game's process)"))
+        self._check_ac.setChecked(ap["launch_check_ac"])
+        self._check_ac.setEnabled(ap["launch_check"])
+        self._check.toggled.connect(self._check_ac.setEnabled)
+        lay.addWidget(self._check_ac)
         note = QLabel(tr("Theme, accent, density and scale are read at start-up, so they apply after a restart. "
                       "The accent also colours “ok” states, which are green by default."))
         note.setWordWrap(True)
@@ -203,6 +211,8 @@ class AppearanceDialog(QDialog):
         self._animations.setChecked(True)
         self._review.setChecked(False)
         self._updates.setCurrentIndex(self._updates.findData(OFF))
+        self._check.setChecked(True)
+        self._check_ac.setChecked(False)
 
     def _save(self, restart: bool):
         ap = APPEARANCE
@@ -219,6 +229,8 @@ class AppearanceDialog(QDialog):
             qs.setValue("appearance/restore_session", self._restore.isChecked())
             qs.setValue("appearance/animations", self._animations.isChecked())
             qs.setValue("appearance/review_save", self._review.isChecked())
+            qs.setValue("appearance/launch_check", self._check.isChecked())
+            qs.setValue("appearance/launch_check_ac", self._check_ac.isChecked())
             qs.setValue("appearance/language", new_language)
             qs.setValue("updates/mode", self._updates.currentData())
             qs.sync()
@@ -226,6 +238,8 @@ class AppearanceDialog(QDialog):
             _log.debug("ignored error", exc_info=True)
         ap["animations"] = self._animations.isChecked()          # read live, no restart needed
         ap["review_save"] = self._review.isChecked()
+        ap["launch_check"] = self._check.isChecked()
+        ap["launch_check_ac"] = self._check_ac.isChecked()
         self.restart_requested = restart and self.needs_restart
         self.accept()
 

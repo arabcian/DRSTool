@@ -41,6 +41,7 @@ from .game_card_protondb import ProtonDbMixin
 from .game_card_sessions import SessionsMixin
 from .game_hints import _HINT_CACHE_VER, _hints_cache_path
 from .launchers import SteamBackend
+from .launch_verify import card_line
 from .links import LINKS, profile_fp
 from .logs import _log_analyse, _LOG_RULES, LogViewerWidget
 from .state import state_from_profile, state_payload
@@ -733,6 +734,9 @@ class GameCardWidget(AdvisorMixin, SessionsMixin, PrefixMixin, ProtonDbMixin, QW
             lines.append(tr("Last written {value_1}").format(value_1=_esc(_when(ln["applied_at"])))
                          + (f"<br><span style='color:{T['muted']}'>{_esc(Path(tgt.get('path', '')).name)}"
                             f" ({_esc(tgt.get('kind', ''))})</span>" if tgt else ""))
+        checked = card_line(ln)
+        if checked:
+            lines.append(checked)
         n_same = len(LINKS.games_for(prof)) - 1 if prof else 0
         if n_same > 0:
             lines.append(tr("{value_1} other game(s) use this profile").format(value_1=n_same))

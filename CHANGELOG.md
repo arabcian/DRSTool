@@ -18,8 +18,8 @@ First numbered release. It sums up the work since November 2026.
 - Optional check for new versions of DRSTool and of the installed Proton, Wine, DXVK and DLSS builds. Off by default.
 - *Move games…* in the Tool Manager and `drstool --migrate-runner`: switch many games to another Proton / Wine build in one step, with undo.
 - `--record … --telemetry`: GPU temperature, power, clocks, VRAM and slowdown reasons for a recorded session.
-
 - `drstool --run @game`: one launch line for every game that uses the profile linked to it, and a *Live line* option on the sync pages.
+- After ▶ Play, DRSTool checks whether the written profile reached the game and says so once.
 
 ### Changed
 - Faster start, page switches, library scans and game starts.

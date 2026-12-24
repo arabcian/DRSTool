@@ -26,6 +26,7 @@ python -m unittest discover -s tests -p test_lutris_config.py -v
 python -m unittest discover -s tests -p test_profile_store.py -v
 python -m unittest discover -s tests -p test_release.py -v
 python -m unittest discover -s tests -p test_live_process.py -v
+python -m unittest discover -s tests -p test_launch_check.py -v
 python -m unittest discover -s tests -p test_runner_migration.py -v
 python -m unittest discover -s tests -p test_run_target.py -v
 python -m unittest discover -s tests -p test_update_check.py -v

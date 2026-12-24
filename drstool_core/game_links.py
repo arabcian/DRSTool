@@ -209,8 +209,8 @@ class LinkStore:
             return True
         self._change(fn)
 
-    def set_field(self, key: str, field: str, value: str, *, name: str = "") -> None:
-        """Per-game extras the card remembers: "appid", "frametime"."""
+    def set_field(self, key: str, field: str, value, *, name: str = "") -> None:
+        """Per-game extras the card remembers: "appid", "frametime", "check" (last launch check)."""
         def fn(g):
             e = g.setdefault(key, {})
             if value:

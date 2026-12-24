@@ -17,6 +17,7 @@ from drstool_core.live_process import (  # noqa: F401  _is_game_process: used by
 from drstool_core.provenance import inspect_environment, source_chain
 
 from .catalog_data import ALL_ENV_VARS
+from .launch_verify import expected_env
 from .lint import _on
 from .i18n import tr
 from .theme import T
@@ -132,6 +133,7 @@ class LiveProcessWidget(QWidget):
             t.horizontalHeader().setStretchLastSection(True)
             lay.addWidget(t, stretch)
         self._first = True
+        self._written = (0, "")            # (pid, profile): opened from a launch check of that profile
 
     def showEvent(self, ev):               # noqa: N802
         super().showEvent(ev)
@@ -155,6 +157,24 @@ class LiveProcessWidget(QWidget):
             self._mod.setRowCount(0)
             self._sum.setText(tr("No matching process running."))
 
+    def show_process(self, pid: int, profile: str):
+        """Select a process and compare it with a saved profile instead of the editor."""
+        self._first = False
+        self._written = (pid, profile)
+        self.rescan()
+        for only in (True, False):                       # a native game is not in the Wine list
+            for i in range(self._plist.count()):
+                if self._plist.item(i).data(Qt.UserRole) == pid:
+                    self._plist.setCurrentRow(i)
+                    self.inspect()
+                    return
+            if only and self._only.isChecked():
+                self._only.setChecked(False)             # rescans
+        self._plist.setCurrentRow(-1)
+        self._env.setRowCount(0)
+        self._mod.setRowCount(0)
+        self._sum.setText(tr("Process {pid} has ended, so it cannot be inspected any more.").format(pid=pid))
+
     def _monitor_threads(self):
         item = self._plist.currentItem()
         if item is not None:
@@ -170,6 +190,12 @@ class LiveProcessWidget(QWidget):
         pid = it.data(Qt.UserRole)
         w = self.window()
         exp = w.collect_launch_payload().get("env", {}) if hasattr(w, "collect_launch_payload") else {}
+        sm = getattr(w, 'settings_manager', None)
+        profile = sm.get_current_profile() if sm is not None else None
+        written = ""
+        if pid == self._written[0] and sm is not None and isinstance(sm.get_profile(self._written[1]), dict):
+            profile = written = self._written[1]
+            exp = expected_env(sm.get_profile(profile))
         read_error = ''
         try:
             env = read_proc_environ(pid)
@@ -179,8 +205,6 @@ class LiveProcessWidget(QWidget):
             read_error = str(ex)
         t = self._env
         t.setRowCount(0)
-        sm = getattr(w, 'settings_manager', None)
-        profile = sm.get_current_profile() if sm is not None else None
         origins = source_chain(sm.get_raw_profiles(), profile) if profile else {}
         known = tuple(e.name for e in ALL_ENV_VARS)
         rows = inspect_environment(exp, env, sources=origins, known_keys=known)
@@ -214,7 +238,7 @@ class LiveProcessWidget(QWidget):
                 cell.setToolTip(path)
                 m.setItem(r, c, cell)
             found.setdefault(label, []).append(path)
-        notes = []
+        notes = [tr("Compared with the saved profile “{name}”, not with the editor.").format(name=written)] if written else []
         if "DXVK_NVAPI_DRS_SETTINGS" in exp and "dxvk-nvapi" not in found:
             notes.append(tr("⚠ DRS settings are configured but no nvapi DLL is mapped — they cannot take effect "
                             "(PROTON_ENABLE_NVAPI / DXVK_ENABLE_NVAPI missing, or the game has not loaded NVAPI yet)."))

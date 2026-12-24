@@ -1,6 +1,7 @@
 """Game card and profile ↔ game write flow of MainWindow."""
 
 import logging
+import time
 from typing import List, Optional
 
 from PySide6.QtWidgets import (
@@ -13,9 +14,11 @@ from drstool_core.game_launch import game_uri, launcher_argv, play_argv
 from .favorites import FAVS
 from .i18n import tr
 from .game_card import default_target, link_status, LinkedGamesDialog
+from .launch_verify import make_worker, result_text
 from .links import game_key_for_target, LINKS, plain_title, profile_fp, state_fp
 from .steam_process import CLOSED, free_steam, start_detached
-from .toasts import toast
+from .tasks import TASKS
+from .toasts import desktop_notify, toast
 
 _log = logging.getLogger(__name__)
 
@@ -78,12 +81,57 @@ class GameLinksMixin:
 
     def _start_game(self, game):
         argv = play_argv(game)
+        worker = self._launch_check_for(game) if argv else None
         if not argv:
             toast(tr("DRSTool can only start Steam, Lutris and Heroic games."), "warn", 5000)
         elif start_detached(argv):
+            if worker is not None:
+                self._run_launch_check(worker)
             toast(tr("Starting {game} through {launcher}…").format(game=game.name, launcher=game.launcher), "ok", 5000)
         else:
             toast(tr("Could not start {value_1}").format(value_1=argv[0]), "error", 6000)
+
+    # ===== After Play: did the settings arrive? =====
+    def _launch_check_for(self, game):
+        """The check for this start, or None. Only a profile that the game really was given is a
+        yardstick: after "Play without them" the saved one is not."""
+        ln = LINKS.get(game.key)
+        prof = self.settings_manager.get_profiles().get(ln.get("profile") or "")
+        if not isinstance(prof, dict):
+            return None
+        fp = profile_fp(prof)
+        if not is_live(ln) and ln.get("fp") != fp:
+            return None
+        return make_worker(game, ln, prof, fp)
+
+    def _run_launch_check(self, worker):
+        old = getattr(self, "_launch_checker", None)
+        if old is not None:
+            old.requestInterruption()                # the newest start is the one that counts
+        self._launch_checker = worker
+        worker.done.connect(lambda check, w=worker: self._on_launch_checked(w, check))
+        TASKS.retain(worker)
+        worker.start()
+
+    def _on_launch_checked(self, worker, check):
+        if self._launch_checker is worker:
+            self._launch_checker = None
+        game, text = worker.game, result_text(worker.game.name, check)
+        if not text:
+            return
+        LINKS.set_field(game.key, "check", {**check.summary(), "at": time.time(), "profile": worker.profile,
+                                            "fp": worker.fp}, name=game.name)
+        if check.status == "problem":
+            toast(text, "warn", 10 * 60_000,         # the user is in the game now
+                  (tr("Show"), lambda: self._show_live_process(check.pid, worker.profile)))
+        else:
+            toast(text, "warn" if check.no_nvapi else "ok" if check.status == "ok" else "info", 9000)
+        if not self.isActiveWindow():
+            desktop_notify("DRSTool", text)
+
+    def _show_live_process(self, pid: int, profile: str):
+        self.navigate_to({"kind": "tool", "key": "Live process"})
+        self._extra_tools.live.show_process(pid, profile)
 
     def _apply_target(self, target: dict) -> tuple:
         tab = {"lutris": "Lutris", "steam": "Steam", "heroic": "Heroic", "bottles": "Bottles"}.get(target.get("kind"))

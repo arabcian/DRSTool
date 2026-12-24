@@ -27,7 +27,7 @@ bölüneceğidir.
 | 3 | 24 | Sürüm yayın hattı | 0 | S | 1 | yok | Bitti (ilk etiket onayını bekliyor) |
 | 4 | 30a | Canlı süreç mantığını çekirdeğe taşıma | 1 | S | 1 | yok | Bitti |
 | 5 | 1 | Profili kendisi bulan başlatma | 1 | S | 1 | yok | Bitti (donanımda denenmedi) |
-| 6 | 7 | Başlatma sonrası otomatik doğrulama | 1 | M | 1 | 30a, 1 | Başlamadı |
+| 6 | 7 | Başlatma sonrası otomatik doğrulama | 1 | M | 1 | 30a, 1 | Bitti (gerçek donanımda denenmedi) |
 | 7 | 2 | Güvenli başlatma | 1 | M | 1 | 1 | Başlamadı |
 | 8 | 4 | Ayarın yanında etki rozeti | 1 | S | 1 | yok | Başlamadı |
 | 9 | 27 | FLM'i CI'da gerçek Vulkan yükleyicisiyle çalıştırma | 2 | M | 1 | yok | Tamamlandı (CI'da 20 temiz koşuya kadar engellemez) |
