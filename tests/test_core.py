@@ -569,10 +569,9 @@ class GuiLayoutTests(unittest.TestCase):
     def test_bottom_layers(self):
         graph = self._imports()
         self.assertEqual(graph["base"], set())
-        self.assertLessEqual(graph["theme"], {"base"})
+        self.assertLessEqual(graph["theme"], {"base", "i18n"})
         self.assertEqual(graph["i18n"], {"base"})
-        self.assertLessEqual(graph["icons"], {"base", "theme"})
-        self.assertLessEqual(graph["widgets"], {"base", "theme", "i18n", "icons"})
+        self.assertLessEqual(graph["widgets"], {"base", "theme", "i18n"})
 
 
 

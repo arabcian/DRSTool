@@ -29,8 +29,8 @@ from .i18n import tr
 from .state import bisect_items, bisect_state, copy_state
 from .tasks import TASKS
 from .theme import btn_ss, T
-from .tool_ui import make_tool_item, ROLE_ALERT, ToolNavDelegate
-from .widgets import FlowLayout, setup_sidebar_list
+from .tool_ui import ROLE_GLYPH, ROLE_SUB, ToolNavDelegate
+from .widgets import FlowLayout, make_list_item, setup_sidebar_list
 
 _KEY = "crashlab/search"
 _LIST_MAX = 12
@@ -278,8 +278,8 @@ class CrashSearchWidget(QWidget):
         self._start.setStyleSheet(btn_ss("primary"))
         self._resume = QPushButton(tr("Continue the saved search"))
         self._resume.setStyleSheet(btn_ss("primary"))
-        self._ok = QPushButton(tr("Works"))
-        self._bad = QPushButton(tr("Still crashes"))
+        self._ok = QPushButton(tr("✓ Works"))
+        self._bad = QPushButton(tr("✗ Still crashes"))
         self._bad.setStyleSheet(btn_ss("danger"))
         self._retest = QPushButton(tr("Inconclusive / Retest"))
         self._retest.clicked.connect(self._retest_current_step)
@@ -542,7 +542,7 @@ class CrashSearchWidget(QWidget):
                 + (tr("\nThe crashed run lasted {seconds} s; shorter “works” answers are questioned.").format(
                     seconds=self._crash_hint) if self._crash_hint else ""))
             self._text.clear()
-            self.status_changed.emit("")
+            self.status_changed.emit(tr("Not running"))
         elif mode == "paused":
             self._intro.setText(tr("A saved search was found."))
             self._text.setText(tr("{n} test(s) answered. “Continue” puts the pending "
@@ -699,10 +699,10 @@ class CrashSearchWidget(QWidget):
 class CrashLabWidget(QTabWidget):
     def __init__(self, win, parent=None):
         super().__init__(parent)
+        from .extra_tools import ExtraToolsWidget
+        self.setStyleSheet(ExtraToolsWidget._TAB_SS)
         self.triage = CrashTriageWidget()
         self.search = CrashSearchWidget(win)
-        self.tabBar().hide()                 # CrashLabSidebar switches the pages
-        self.setStyleSheet("QTabWidget::pane{border:none;padding:0;}")
         self.tabBar().setTabData(self.addTab(self.triage, tr(TRIAGE)), TRIAGE)
         self.tabBar().setTabData(self.addTab(self.search, tr(SEARCH)), SEARCH)
         self.triage.send_to_search.connect(self._hand_over)
@@ -720,8 +720,8 @@ class CrashLabWidget(QTabWidget):
 
 
 class CrashLabSidebar(QListWidget):
-    NAV = ((TRIAGE, "pulse", "What happened: signatures, Xid, run diff"),
-           (SEARCH, "search", "What causes it: guided test runs"))
+    NAV = ((TRIAGE, "⚕", "What happened: signatures, Xid, run diff"),
+           (SEARCH, "⌕", "What causes it: guided test runs"))
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -729,8 +729,11 @@ class CrashLabSidebar(QListWidget):
         self.setItemDelegate(ToolNavDelegate(self))
         self._lab = None
         self._items = {}
-        for title, icon, sub in self.NAV:
-            it = make_tool_item(title, icon, sub)
+        for title, glyph, sub in self.NAV:
+            it = make_list_item(tr(title), title)
+            it.setData(ROLE_GLYPH, glyph)
+            it.setData(ROLE_SUB, tr(sub))
+            it.setToolTip(tr(sub))
             self.addItem(it)
             self._items[title] = it
         self.currentItemChanged.connect(lambda cur, _p=None: cur and self._lab and self._lab.show_tab(cur.data(Qt.UserRole)))
@@ -739,14 +742,10 @@ class CrashLabSidebar(QListWidget):
         self._lab = lab
         # tab texts are translated, tab data is the stable key
         lab.currentChanged.connect(lambda i: self._select(lab.tabBar().tabData(i)))
-        lab.search.status_changed.connect(self._show_search_status)
-        self._show_search_status(tr("Paused — continue it here") if lab.search.running else "")
+        lab.search.status_changed.connect(lambda t: self._items[SEARCH].setData(ROLE_SUB, t))
+        self._items[SEARCH].setData(ROLE_SUB, tr("Paused — continue it here") if lab.search.running
+                                    else tr(self.NAV[1][2]))
         self._select(lab.tabBar().tabData(lab.currentIndex()))
-
-    def _show_search_status(self, text: str):
-        it = self._items[SEARCH]
-        it.setToolTip(text or tr(self.NAV[1][2]))
-        it.setData(ROLE_ALERT, bool(text))
 
     def _select(self, title):
         it = self._items.get(title)

@@ -301,7 +301,7 @@ class MainWindowTabTests(unittest.TestCase):
         from drstool_gui import main_window
         win = main_window.MainWindow()
         try:
-            self.assertTrue(win._menu_btn.accessibleName().startswith("Menu"))
+            self.assertIn("Menu", win._menu_btn.text())
             texts = [a.text() for a in win._menu_btn.menu().actions()]
             self.assertTrue(any(t.startswith("Crash triage") for t in texts))
             win._open_bisect()

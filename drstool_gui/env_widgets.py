@@ -14,7 +14,7 @@ from drstool_core.models import EnvVarDef
 
 from drstool_core.i18n import translate
 
-from .i18n import current_language, tr
+from .i18n import caps, current_language, tr
 from .catalog_data import (
     ALL_ENV_VARS, DXVK_CONFIG_KEY_NAMES, DXVK_CONFIG_KEYS, DXVK_KEY_GROUPS, ENV_CATEGORY_ORDER,
     grouped_names, LOG_ENV_OFF, LOG_ENV_ON, LOG_ENV_UNSET_OFF, LOG_VKD3D_CONFIG_FLAGS,
@@ -25,12 +25,13 @@ from .perf_trace import GuiPerfTimer
 from .field_check import watch
 from .lookup import _ENV_BY_NAME, _ENV_NAME_RX, CUSTOM_ENV_CAT, env_def
 from .setting_editor import (
-    _make_scrollable_control_area, EDITOR_TITLE_SS, EDITOR_VALUE_SS, FLAG_BTN_SS, option_flow,
+    _make_scrollable_control_area, EDITOR_CRUMB_SS, EDITOR_DESC_SS, EDITOR_TITLE_SS, EDITOR_VALUE_SS,
+    FLAG_BTN_SS, option_flow,
 )
 from .settings_manager import SettingsManager
 from drstool_core.validate import check_int
 from .sysinfo import dxvk_cfg_unavailable, env_unavailable, unavail_banner, vkd3d_flag_unavailable
-from .theme import BODY_SS, btn_ss, caption, HINT_SS, T
+from .theme import btn_ss, caption, HINT_SS, T
 from .widgets import (
     _LINEEDIT_QSS, _NO_SCROLL_FILTER, _set_layout_enabled, BadgeElidedLabel, make_header_item, make_list_item,
     setup_sidebar_list, update_list_item,
@@ -385,7 +386,7 @@ class EnvVarEditorWidget(QWidget):
         layout.setSpacing(10)
 
         self._crumb = QLabel()
-        self._crumb.setStyleSheet(HINT_SS)
+        self._crumb.setStyleSheet(EDITOR_CRUMB_SS)
         layout.addWidget(self._crumb)
 
         header = QHBoxLayout()
@@ -410,7 +411,7 @@ class EnvVarEditorWidget(QWidget):
         layout.addLayout(header)
 
         self._desc_label = QLabel()
-        self._desc_label.setStyleSheet(BODY_SS)
+        self._desc_label.setStyleSheet(EDITOR_DESC_SS)
         self._desc_label.setWordWrap(True)
         self._desc_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self._desc_label.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Minimum)
@@ -448,10 +449,10 @@ class EnvVarEditorWidget(QWidget):
         cur = self._list_widget.get_value(ev.name) if self._list_widget else ""
 
         self._name_label.setText(ev.name)
-        self._crumb.setText(f"{tr('Environment')}  \u203a  {tr(ev.cat)}")
-        self._value_caption.setText({"enum": tr("Choose one"), "flags": tr("Flags"),
+        self._crumb.setText(f"{caps(tr('Environment'))}  \u203a  {caps(tr(ev.cat))}")
+        self._value_caption.setText(caps({"enum": tr("Choose one"), "flags": tr("Flags"),
                                      "vkd3d_config": tr("Flags"), "dxvk_config": tr("dxvk.conf keys")}
-                                    .get(ev.vtype, tr("Value")))
+                                    .get(ev.vtype, tr("Value"))))
 
         if cur:
             self._value_label.setText(f"= {cur}")

@@ -35,11 +35,11 @@ from .base import _atomic_write, _backup_file, _proc_running
 from .ngx import ngx_human
 from .steam_utils import STEAM_COMPAT_PATH, vdf_get_app_value, vdf_set_app_value
 from .tasks import _NAV, TASKS
-from .theme import HINT_SS, T, TITLE_SS
+from .theme import T
 from .toasts import toast
 from .user_catalog import user_tm_tools
-from .tool_ui import _tool_btn
-from .widgets import _desc_label, _MONO_BOX_QSS, FlowLayout
+from .tool_ui import _tool_btn, _TOOL_GROUP_SS
+from .widgets import _COMBO_QSS, _desc_label, _MONO_BOX_QSS, FlowLayout
 
 _log = logging.getLogger(__name__)
 
@@ -951,7 +951,7 @@ class ToolManagerWidget(QWidget):
         lay.setContentsMargins(4, 8, 4, 4)
         lay.setSpacing(8)
         t = QLabel(tr("Tool Manager"))
-        t.setStyleSheet(TITLE_SS)
+        t.setStyleSheet(f"color:{T['text']}; font-size:15px; font-weight:700;")
         lay.addWidget(t)
         lay.addWidget(_desc_label(
             tr("Downloads Proton forks, Wine builds, DXVK and vkd3d straight into the right folder — "
@@ -961,10 +961,12 @@ class ToolManagerWidget(QWidget):
             "Folders are shared with protondl: tools installed by either are recognised by both.")))
 
         box = QGroupBox(tr("Install"))
+        box.setStyleSheet(_TOOL_GROUP_SS)
         g = QVBoxLayout(box)
         r = QHBoxLayout()
         r.addWidget(QLabel(tr("Install for")))
         self._lc = QComboBox()
+        self._lc.setStyleSheet(_COMBO_QSS)
         self._lc.setMinimumWidth(220)
         self._lc.activated.connect(self._on_launcher)
         r.addWidget(self._lc, 1)
@@ -978,6 +980,7 @@ class ToolManagerWidget(QWidget):
         r = QHBoxLayout()
         r.addWidget(QLabel(tr("Tool")))
         self._tc = QComboBox()
+        self._tc.setStyleSheet(_COMBO_QSS)
         self._tc.setMinimumWidth(200)
         self._tc.currentIndexChanged.connect(self._on_tool)
         r.addWidget(self._tc, 1)
@@ -988,11 +991,12 @@ class ToolManagerWidget(QWidget):
         self._info = QLabel("")
         self._info.setWordWrap(True)
         self._info.setOpenExternalLinks(True)
-        self._info.setStyleSheet(HINT_SS)
+        self._info.setStyleSheet(f"color:{T['muted']}; font-size:12px;")
         g.addWidget(self._info)
         r = QHBoxLayout()
         r.addWidget(QLabel(tr("Version")))
         self._vc = QComboBox()
+        self._vc.setStyleSheet(_COMBO_QSS)
         self._vc.setMinimumWidth(200)
         self._vc.currentIndexChanged.connect(lambda _i: self._sel_changed())
         r.addWidget(self._vc, 1)
@@ -1027,12 +1031,13 @@ class ToolManagerWidget(QWidget):
         pr.addWidget(self._bar, 1)
         self._stage = QLabel("")
         self._stage.setMinimumWidth(190)
-        self._stage.setStyleSheet(HINT_SS)
+        self._stage.setStyleSheet(f"color:{T['muted']}; font-size:12px;")
         pr.addWidget(self._stage)
         g.addLayout(pr)
         lay.addWidget(box)
 
         box = QGroupBox(tr("Installed"))
+        box.setStyleSheet(_TOOL_GROUP_SS)
         g = QVBoxLayout(box)
         self._table = QTableWidget(0, 6)
         self._table.setHorizontalHeaderLabels([tr("Tool"), tr("Version"), tr("Type"), tr("Folder"), tr("Installed"), tr("Status")])

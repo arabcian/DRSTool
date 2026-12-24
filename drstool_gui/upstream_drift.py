@@ -36,13 +36,13 @@ from .catalog_data import (
 )
 from .lookup import _SETTING_BY_ID
 from .tasks import _NAV, TASKS
-from .theme import HINT_SS, T
+from .theme import T
 from .tool_ui import _tool_btn
 from .user_catalog import (
     _UC_LABEL, _UC_LISTS, _uc_add, _uc_as_json, _uc_form, _uc_merge, _uc_record, _uc_validate,
     load_user_catalog, save_user_catalog, user_catalog_path,
 )
-from .widgets import _LINEEDIT_QSS, _pack2_title, _slugify, FlowLayout
+from .widgets import _COMBO_QSS, _LINEEDIT_QSS, _pack2_table_ss, _pack2_title, _slugify, FlowLayout
 
 _log = logging.getLogger(__name__)
 
@@ -574,13 +574,14 @@ class UpstreamDriftWidget(QWidget):
         self._filter.currentIndexChanged.connect(self._refill)
         self._hide_ack = QCheckBox(tr("Hide reviewed"))
         self._hide_ack.setChecked(True)
+        self._hide_ack.setStyleSheet(f"color:{T['text2']};")
         self._hide_ack.toggled.connect(self._refill)
         frow.addWidget(QLabel(tr("Show")))
         frow.addWidget(self._filter)
         frow.addWidget(self._hide_ack)
         frow.addStretch(1)
         self._status = QLabel(tr("Not checked yet."))
-        self._status.setStyleSheet(HINT_SS)
+        self._status.setStyleSheet(f"color:{T['muted']};font-size:12px;")
         frow.addWidget(self._status)
         lay.addLayout(frow)
         self._table = QTableWidget(0, 5)
@@ -594,6 +595,7 @@ class UpstreamDriftWidget(QWidget):
             hh.setSectionResizeMode(c, QHeaderView.ResizeToContents)
         hh.setSectionResizeMode(2, QHeaderView.Stretch)
         hh.setSectionResizeMode(4, QHeaderView.Stretch)
+        self._table.setStyleSheet(_pack2_table_ss())
         self._table.itemSelectionChanged.connect(self._sel_changed)
         self._table.cellDoubleClicked.connect(lambda *_: self._add_selected())
         lay.addWidget(self._table, 1)
@@ -618,6 +620,7 @@ class UpstreamDriftWidget(QWidget):
     def _add_src_check(self, s: dict):
         c = QCheckBox(s["title"])
         c.setChecked(s.get("kind") != "fork" and not s.get("optional"))
+        c.setStyleSheet(f"color:{T['text2']};")
         self._src_checks[s["key"]] = c
         fork = s.get("kind") == "fork"
         self._src_rows[fork].insertWidget(self._src_pos[fork], c)    # after the label, before the button
@@ -918,6 +921,8 @@ class DriftAddDialog(QDialog):
         self._ctx.setStyleSheet(f"font-family:{T['mono']};font-size:12px;")
         for le in (self._name, self._opts, self._default, self._ph):
             le.setStyleSheet(_LINEEDIT_QSS)
+        for cb in (self._target, self._cat, self._type, self._group):
+            cb.setStyleSheet(_COMBO_QSS)
         for label, w in (("Add as", self._target), ("Name", self._name), ("Category", self._cat),
                          ("Type", self._type), ("Options", self._opts), ("Default", self._default),
                          ("Placeholder", self._ph), ("Group", self._group), ("Description", self._desc)):
@@ -1026,7 +1031,7 @@ class UserCatalogDialog(QDialog):
         self._data = load_user_catalog()
         lay = QVBoxLayout(self)
         self._info = QLabel(tr('{value_1}  —  changes apply after restarting DRSTool.').format(value_1=user_catalog_path()))
-        self._info.setStyleSheet(HINT_SS)
+        self._info.setStyleSheet(f"color:{T['muted']};font-size:12px;")
         lay.addWidget(self._info)
         self._table = QTableWidget(0, 5)
         self._table.setHorizontalHeaderLabels([tr("Type"), tr("Name"), tr("Category"), tr("Source"), tr("Added")])
@@ -1035,6 +1040,7 @@ class UserCatalogDialog(QDialog):
         self._table.setSelectionBehavior(QTableWidget.SelectRows)
         self._table.setSelectionMode(QTableWidget.ExtendedSelection)
         self._table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
+        self._table.setStyleSheet(_pack2_table_ss())
         lay.addWidget(self._table, 1)
         brow = QHBoxLayout()
         for label, fn in (("Edit…", self._edit), ("Delete", self._delete), ("Export JSON…", self._export),

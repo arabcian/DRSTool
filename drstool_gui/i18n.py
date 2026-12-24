@@ -18,3 +18,11 @@ def current_language() -> str:
 
 def tr(s: str) -> str:
     return translate(s, current_language())
+
+
+@cache
+def caps(text: str) -> str:
+    """Upper case for captions. str.upper() turns the Turkish i into a dotless I."""
+    if current_language() == "tr":
+        text = text.replace("i", "İ")
+    return text.upper()

@@ -12,45 +12,71 @@ from PySide6.QtGui import QColor, QFont, QPalette
 from PySide6.QtWidgets import QApplication, QLabel, QWidget
 
 from .base import APP_ID
+from .i18n import caps
 
 _log = logging.getLogger(__name__)
+
+
+# Shared style for the scrollable control area added to SettingEditorWidget
+# and EnvVarEditorWidget (see _build_scrollable_control_area below). Matches
+# the dark scrollbar look already used by the sidebar list widgets.
+SCROLLABLE_CONTROL_QSS = """
+QScrollArea{ border:none; background:transparent; }
+QScrollArea > QWidget > QWidget{ background:transparent; }
+QScrollBar:vertical{
+    background:#0c0e12;
+    width:5px;
+}
+QScrollBar::handle:vertical{
+    background:#1d222c;
+    border-radius:3px;
+}
+QScrollBar::handle:vertical:hover{
+    background:#5a6070;
+}
+QScrollBar::add-line:vertical,
+QScrollBar::sub-line:vertical{
+    height:0px;
+}
+QScrollBar::add-page:vertical,
+QScrollBar::sub-page:vertical{
+    background:none;
+}
+"""
 
 
 # ============================================================================
 # Theme — one token set for the whole app
 # ----------------------------------------------------------------------------
-# These tokens + APP_QSS style every standard control. Pages only add a local
-# stylesheet for a role (primary button, monospace output, page title …) and take
-# it from the constants at the end of this module or in widgets.py, never from a
-# colour literal of their own.
+# Most widgets still carry their own local stylesheets (they predate this);
+# these tokens + APP_QSS cover everything those sheets never styled
+# (horizontal scrollbars, tooltips, menus, message boxes, combo popups) so
+# no default-Fusion light chrome leaks into the dark UI anymore.
 # ============================================================================
 
 T = {
-    # Neutral graphite: sunken < bg < surface < raised < overlay. The accent is kept for
-    # what is set, selected or the one primary action of a page.
-    "sunken":    "#0c0d0f",
-    "bg":        "#111214",
-    "surface":   "#17181b",
-    "raised":    "#1e2024",
-    "overlay":   "#212327",
-    "hover":     "#24262b",
-    "border":    "#26282d",
-    "border_hi": "#33363d",
-    "scroll":    "#3f434b",
-    "text":      "#edeef0",
-    "text2":     "#b9bdc5",
-    "muted":     "#8a8f99",
-    "faint":     "#5d626c",
+    # Layered graphite: sunken < bg < surface < raised < overlay
+    "sunken":    "#08090c",
+    "bg":        "#0c0e12",
+    "surface":   "#12151b",
+    "raised":    "#181c24",
+    "overlay":   "#1f2430",
+    "hover":     "#1c212b",
+    "border":    "#1d222c",
+    "border_hi": "#2a313d",
+    "text":      "#eceff4",
+    "text2":     "#b3bac7",
+    "muted":     "#717a8b",
+    "faint":     "#4a5262",
     "accent":    "#76b900",
-    "accent_hi": "#8fd016",
-    "accent_dim":"#4a7300",
-    "accent_bg": "rgba(118,185,0,0.12)",
-    "on_accent": "#0b1000",
-    "warn":      "#dfa53f",
-    "danger":    "#e8645b",
-    "info":      "#6aa9f0",
-    "ok":        "#8fd016",          # accent as text: readable on every surface
+    "accent_hi": "#93d81e",
+    "accent_dim":"#3f6200",
+    "accent_bg": "rgba(118,185,0,0.10)",
+    "warn":      "#e3a73f",
+    "danger":    "#ea5a50",
+    "info":      "#5aa7ff",
     "mono":      "'JetBrains Mono','Fira Code','DejaVu Sans Mono',monospace",
+    "radius":    "7px",
 }
 
 
@@ -69,7 +95,7 @@ ACCENT_PRESETS = {
     "orange": "#f08a24", "red": "#e5484d", "pink": "#e05297",
 }
 # density -> (list item height, list header height, Extra Tools navigation item height)
-DENSITY_ROWS = {"compact": (26, 30, 28), "default": (30, 36, 34), "spacious": (36, 42, 40)}
+DENSITY_ROWS = {"compact": (25, 30, 42), "default": (30, 34, 50), "spacious": (36, 40, 58)}
 
 
 def _load_appearance() -> dict:
@@ -130,11 +156,10 @@ def _rgb_hex(r: float, g: float, b: float) -> str:
 
 if _LIGHT:
     T.update({
-        "sunken": "#ffffff", "bg": "#f7f7f8", "surface": "#ffffff", "raised": "#f1f2f4",
-        "overlay": "#ffffff", "hover": "#e9ebee", "border": "#e0e2e6", "border_hi": "#cbced5",
-        "scroll": "#b4b8c1",
-        "text": "#17191d", "text2": "#40454e", "muted": "#666c77", "faint": "#9ba0aa",
-        "warn": "#9a5b06", "danger": "#c2362d", "info": "#2462b8",
+        "sunken": "#e8ebf0", "bg": "#f3f5f8", "surface": "#ffffff", "raised": "#eef1f5",
+        "overlay": "#ffffff", "hover": "#e5e9ef", "border": "#d6dbe4", "border_hi": "#bcc4d1",
+        "text": "#141a23", "text2": "#394252", "muted": "#667085", "faint": "#98a2b3",
+        "warn": "#b4690e", "danger": "#c93a31", "info": "#2563c9",
     })
 _ACC_H = colorsys.rgb_to_hls(*_hex_rgb(_ACC))[0]
 if _NEEDS_RESTYLE:
@@ -151,18 +176,6 @@ if _NEEDS_RESTYLE:
         T["accent_dim"] = _rgb_hex(*colorsys.hsv_to_rgb(_h, _s, _v * 0.55))
     ACCENT_RGB = tuple(round(c * 255) for c in _acc_rgb)
     T["accent_bg"] = "rgba(%d,%d,%d,%s)" % (*ACCENT_RGB, "0.12" if _LIGHT else "0.10")
-
-
-
-def _luma(h: str) -> float:
-    lin = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in _hex_rgb(h)]
-    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
-
-
-# Accent as text, and text on an accent-filled button: near-black, or white from about 4:1 up.
-if _NEEDS_RESTYLE:
-    T["ok"] = T["accent_hi"]
-    T["on_accent"] = "#0b1000" if _luma(T["accent"]) > 0.22 else "#ffffff"
 
 # Colours that are already themed (T values) must not be mapped a second time.
 _THEMED_HEX = {v.lower() for v in T.values() if isinstance(v, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", v)}
@@ -218,145 +231,96 @@ APP_QSS = f"""
 QWidget {{ color:{T['text2']}; selection-background-color:rgba(118,185,0,0.30); selection-color:{T['text']}; }}
 QToolTip {{
     background:{T['overlay']}; color:{T['text']};
-    border:1px solid {T['border_hi']}; padding:6px 8px;
+    border:1px solid {T['border_hi']}; padding:7px 9px; border-radius:6px;
 }}
-QScrollArea {{ border:none; background:transparent; }}
-QScrollArea > QWidget > QWidget {{ background:transparent; }}
-QScrollBar:vertical {{ background:transparent; width:10px; margin:0; }}
-QScrollBar::handle:vertical {{ background:{T['border_hi']}; border-radius:3px; min-height:32px; margin:2px; }}
-QScrollBar::handle:vertical:hover {{ background:{T['scroll']}; }}
-QScrollBar:horizontal {{ background:transparent; height:10px; margin:0; }}
-QScrollBar::handle:horizontal {{ background:{T['border_hi']}; border-radius:3px; min-width:32px; margin:2px; }}
-QScrollBar::handle:horizontal:hover {{ background:{T['scroll']}; }}
+QScrollBar:vertical {{ background:transparent; width:10px; margin:2px; }}
+QScrollBar::handle:vertical {{ background:{T['border_hi']}; border-radius:3px; min-height:32px; margin:0 2px; }}
+QScrollBar::handle:vertical:hover {{ background:#3c4555; margin:0 1px; }}
+QScrollBar:horizontal {{ background:transparent; height:10px; margin:2px; }}
+QScrollBar::handle:horizontal {{ background:{T['border_hi']}; border-radius:3px; min-width:32px; margin:2px 0; }}
+QScrollBar::handle:horizontal:hover {{ background:#3c4555; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ width:0; height:0; border:none; background:none; }}
 QScrollBar::add-page, QScrollBar::sub-page {{ background:none; }}
 QMenu {{
     background:{T['overlay']}; color:{T['text']};
-    border:1px solid {T['border_hi']}; padding:4px;
+    border:1px solid {T['border_hi']}; padding:5px; border-radius:8px;
 }}
-QMenu::item {{ padding:6px 20px 6px 12px; border-radius:4px; }}
-QMenu::item:selected {{ background:{T['hover']}; color:{T['text']}; }}
+QMenu::item {{ padding:7px 22px 7px 14px; border-radius:5px; }}
+QMenu::item:selected {{ background:rgba(118,185,0,0.16); color:{T['text']}; }}
 QMenu::item:disabled {{ color:{T['faint']}; }}
-QMenu::separator {{ height:1px; background:{T['border_hi']}; margin:4px 8px; }}
-QMessageBox, QDialog {{ background:{T['bg']}; }}
+QMenu::separator {{ height:1px; background:{T['border_hi']}; margin:5px 8px; }}
+QScrollArea {{ border:none; background:transparent; }}
+QScrollArea > QWidget > QWidget {{ background:transparent; }}
+QMessageBox, QDialog {{ background:{T['surface']}; }}
 QMessageBox QLabel {{ color:{T['text']}; }}
 QPushButton {{
     background:{T['raised']}; border:1px solid {T['border_hi']}; border-radius:6px;
-    color:{T['text']}; padding:4px 12px; min-height:20px; font-size:12px; font-weight:500;
+    color:{T['text']}; padding:5px 14px; min-height:20px;
 }}
-QPushButton:hover {{ background:{T['hover']}; }}
-QPushButton:pressed {{ background:{T['surface']}; }}
-QPushButton:focus {{ border-color:{T['accent_dim']}; }}
-QPushButton:checked {{ background:{T['accent_bg']}; border-color:{T['accent']}; }}
-QPushButton:disabled {{ color:{T['faint']}; border-color:{T['border']}; background:transparent; }}
-QLineEdit, QPlainTextEdit, QTextEdit, QAbstractSpinBox {{
+QPushButton:hover {{ background:{T['overlay']}; border-color:{T['accent_dim']}; }}
+QPushButton:pressed {{ background:{T['hover']}; }}
+QPushButton:checked {{ background:{T['accent_bg']}; border-color:{T['accent']}; color:{T['accent_hi']}; }}
+QPushButton:disabled {{ color:{T['faint']}; border-color:{T['border']}; background:{T['surface']}; }}
+QPushButton:default {{ border-color:{T['accent_dim']}; }}
+QLineEdit, QPlainTextEdit, QTextEdit, QSpinBox, QDoubleSpinBox {{
     background:{T['sunken']}; border:1px solid {T['border_hi']}; border-radius:6px;
-    color:{T['text']}; padding:4px 8px; font-size:12px;
+    color:{T['text']}; padding:4px 8px;
 }}
-QLineEdit, QAbstractSpinBox {{ min-height:20px; }}
-QLineEdit:hover, QAbstractSpinBox:hover {{ border-color:{T['scroll']}; }}
-QLineEdit:focus, QPlainTextEdit:focus, QTextEdit:focus, QAbstractSpinBox:focus {{ border-color:{T['accent']}; }}
-QLineEdit:disabled, QAbstractSpinBox:disabled {{ color:{T['faint']}; border-color:{T['border']}; background:transparent; }}
-QAbstractSpinBox::up-button, QAbstractSpinBox::down-button {{ border:none; background:transparent; width:18px; }}
-QAbstractSpinBox::up-button:hover, QAbstractSpinBox::down-button:hover {{ background:{T['hover']}; }}
+QLineEdit:focus, QPlainTextEdit:focus, QTextEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus {{
+    border-color:{T['accent']};
+}}
+QLineEdit:disabled, QSpinBox:disabled {{ color:{T['faint']}; }}
 QComboBox {{
     background:{T['raised']}; border:1px solid {T['border_hi']}; border-radius:6px;
-    color:{T['text']}; padding:4px 10px; min-height:20px; font-size:12px;
+    color:{T['text']}; padding:4px 10px; min-height:22px;
 }}
-QComboBox:hover {{ background:{T['hover']}; }}
-QComboBox:focus, QComboBox:on {{ border-color:{T['accent']}; }}
-QComboBox:disabled {{ color:{T['faint']}; border-color:{T['border']}; background:transparent; }}
-QComboBox::drop-down {{ border:none; width:24px; }}
+QComboBox:hover {{ border-color:{T['accent_dim']}; }}
+QComboBox:on {{ border-color:{T['accent']}; }}
 QComboBox QAbstractItemView {{
     background:{T['overlay']}; color:{T['text']}; border:1px solid {T['border_hi']};
-    selection-background-color:{T['hover']}; selection-color:{T['text']}; padding:4px;
+    selection-background-color:rgba(118,185,0,0.18); selection-color:{T['text']}; padding:4px;
 }}
-QCheckBox, QRadioButton {{ color:{T['text2']}; spacing:8px; font-size:12px; }}
-QCheckBox:hover, QRadioButton:hover {{ color:{T['text']}; }}
-QCheckBox:disabled, QRadioButton:disabled {{ color:{T['faint']}; }}
+QCheckBox, QRadioButton {{ color:{T['text2']}; spacing:8px; }}
 QCheckBox::indicator, QListView::indicator, QTreeView::indicator, QTableView::indicator {{
-    width:14px; height:14px; border:1px solid {T['scroll']}; border-radius:4px; background:{T['sunken']};
+    width:15px; height:15px; border:1px solid {T['faint']}; border-radius:4px; background:{T['sunken']};
 }}
 QCheckBox::indicator:hover, QListView::indicator:hover, QTreeView::indicator:hover {{ border-color:{T['accent']}; }}
 QCheckBox::indicator:checked, QListView::indicator:checked, QTreeView::indicator:checked,
 QTableView::indicator:checked {{ background:{T['accent']}; border-color:{T['accent']}; }}
-QCheckBox::indicator:disabled {{ background:transparent; border-color:{T['border_hi']}; }}
+QCheckBox::indicator:disabled {{ background:{T['surface']}; border-color:{T['border']}; }}
 QGroupBox {{
-    background:{T['surface']}; border:1px solid {T['border']}; border-radius:8px;
-    margin-top:26px; padding:12px; color:{T['text']}; font-size:13px; font-weight:600;
+    background:{T['surface']}; border:1px solid {T['border']}; border-radius:10px;
+    margin-top:14px; padding:14px 10px 10px 10px; color:{T['text2']}; font-weight:600;
 }}
-QGroupBox::title {{ subcontrol-origin:margin; left:0; padding:4px 0; color:{T['text']}; }}
-QTabWidget::pane {{ border:none; border-top:1px solid {T['border']}; top:-1px; padding-top:12px; }}
+QGroupBox::title {{
+    subcontrol-origin:margin; left:12px; padding:0 6px;
+    color:{T['muted']}; font-size:11px; letter-spacing:1px; text-transform:uppercase;
+}}
+QTabWidget::pane {{ border:none; border-top:1px solid {T['border']}; top:-1px; }}
 QTabBar {{ qproperty-drawBase:0; }}
 QTabBar::tab {{
-    background:transparent; color:{T['muted']}; border:none; font-size:12px; font-weight:500;
-    border-bottom:2px solid transparent; padding:7px 2px; margin-right:20px;
+    background:transparent; color:{T['muted']}; border:none;
+    border-bottom:2px solid transparent; padding:7px 14px; font-weight:600;
 }}
 QTabBar::tab:hover {{ color:{T['text']}; }}
 QTabBar::tab:selected {{ color:{T['text']}; border-bottom:2px solid {T['accent']}; }}
-QListWidget, QTableWidget, QTreeWidget, QTableView, QTreeView {{
-    background:{T['surface']}; alternate-background-color:{T['raised']}; font-size:12px;
+QTableWidget, QTreeWidget, QTableView, QTreeView {{
+    background:{T['surface']}; alternate-background-color:{T['raised']};
     border:1px solid {T['border']}; border-radius:8px; gridline-color:{T['border']}; color:{T['text2']};
 }}
-QListWidget::item {{ padding:5px 8px; }}
-QTableWidget::item, QTreeWidget::item {{ padding:4px 6px; }}
-QListWidget::item:selected, QTableWidget::item:selected, QTreeWidget::item:selected {{
-    background:{T['hover']}; color:{T['text']};
-}}
-QHeaderView {{ background:transparent; border:none; }}
+QTreeWidget::item {{ padding:4px 2px; }}
 QHeaderView::section {{
-    background:{T['surface']}; color:{T['muted']}; border:none; border-bottom:1px solid {T['border']};
-    padding:6px 8px; font-size:11px; font-weight:500; text-align:left;
+    background:{T['raised']}; color:{T['muted']}; border:none; border-bottom:1px solid {T['border']};
+    padding:6px 8px; font-weight:600;
 }}
-QTableCornerButton::section {{ background:{T['surface']}; border:none; }}
-QProgressBar {{ background:{T['raised']}; border:none; border-radius:3px; }}
+QProgressBar {{ background:{T['sunken']}; border:none; border-radius:3px; }}
 QProgressBar::chunk {{ background:{T['accent']}; border-radius:3px; }}
 QStatusBar QLabel {{ color:{T['muted']}; }}
 """
 
 
-# Reusable button looks. Local stylesheets beat APP_QSS, so widgets that need
-# a specific role (primary / ghost / danger) set one of these explicitly.
-def btn_ss(kind: str = "default", size: str = "md") -> str:
-    pad = {"sm": "3px 10px", "md": "4px 12px", "lg": "6px 18px"}[size]
-    base = f"border-radius:6px; padding:{pad}; font-weight:500; font-size:12px;"
-    no_menu = "QToolButton::menu-indicator{image:none;width:0;}"
-    if kind == "primary":
-        return (f"QPushButton,QToolButton{{background:{T['accent']};border:1px solid {T['accent']};"
-                f"color:{T['on_accent']};{base}font-weight:600;}}"
-                f"QPushButton:hover,QToolButton:hover{{background:{T['accent_hi']};border-color:{T['accent_hi']};}}"
-                f"QPushButton:disabled,QToolButton:disabled{{background:{T['raised']};color:{T['faint']};"
-                f"border-color:{T['border']};}}" + no_menu)
-    if kind == "danger":
-        return (f"QPushButton,QToolButton{{background:transparent;border:1px solid {T['border_hi']};"
-                f"color:{T['danger']};{base}}}"
-                f"QPushButton:hover,QToolButton:hover{{background:{T['hover']};border-color:{T['danger']};}}"
-                f"QPushButton:disabled{{color:{T['faint']};border-color:{T['border']};}}")
-    if kind == "warn":
-        return (f"QPushButton,QToolButton{{background:transparent;border:1px solid {T['warn']};"
-                f"color:{T['warn']};{base}}}"
-                f"QPushButton:hover,QToolButton:hover{{background:{T['hover']};}}"
-                f"QPushButton:disabled{{color:{T['faint']};border-color:{T['border']};}}")
-    if kind == "ghost":
-        return (f"QPushButton,QToolButton{{background:transparent;border:1px solid transparent;"
-                f"color:{T['text2']};{base}}}"
-                f"QPushButton:hover,QToolButton:hover{{background:{T['hover']};color:{T['text']};}}"
-                f"QPushButton:focus,QToolButton:focus{{border-color:{T['border_hi']};}}"
-                f"QPushButton:checked,QToolButton:checked{{background:{T['hover']};color:{T['text']};}}"
-                f"QPushButton:disabled,QToolButton:disabled{{color:{T['faint']};}}" + no_menu)
-    return (f"QPushButton,QToolButton{{background:{T['raised']};border:1px solid {T['border_hi']};"
-            f"color:{T['text']};{base}}}"
-            f"QPushButton:hover,QToolButton:hover{{background:{T['hover']};}}"
-            f"QPushButton:focus,QToolButton:focus{{border-color:{T['accent_dim']};}}"
-            f"QPushButton:checked,QToolButton:checked{{background:{T['accent_bg']};border-color:{T['accent']};}}"
-            f"QPushButton:disabled,QToolButton:disabled{{color:{T['faint']};border-color:{T['border']};"
-            f"background:transparent;}}" + no_menu)
-
-
-# Text roles
-TITLE_SS = f"color:{T['text']}; font-size:18px; font-weight:600; background:transparent;"
-HEADING_SS = f"color:{T['text']}; font-size:13px; font-weight:600; background:transparent;"
-BODY_SS = f"color:{T['text2']}; font-size:13px; background:transparent;"
+# Shared text roles, so pages do not each invent a size and a grey.
+TITLE_SS = f"color:{T['text']}; font-size:17px; font-weight:700; background:transparent;"
 LABEL_SS = f"color:{T['text2']}; font-size:12px; background:transparent;"
 HINT_SS = f"color:{T['muted']}; font-size:12px; background:transparent;"
 PATH_SS = f"color:{T['text2']}; font-size:12px; font-family:{T['mono']}; background:transparent;"
@@ -364,15 +328,59 @@ PATH_SS = f"color:{T['text2']}; font-size:12px; font-family:{T['mono']}; backgro
 
 def state_ss(ok: bool) -> str:
     """found / not found, installed / missing."""
-    return f"color:{T['ok'] if ok else T['danger']}; font-size:12px; font-weight:500;"
+    return f"color:{T['accent_hi'] if ok else T['danger']}; font-size:12px; font-weight:700;"
+
+
+# Reusable button looks. Local stylesheets beat APP_QSS, so widgets that need
+# a specific role (primary / ghost / danger) set one of these explicitly.
+def btn_ss(kind: str = "default", size: str = "md") -> str:
+    pad = {"sm": "3px 10px", "md": "5px 14px", "lg": "7px 20px"}[size]
+    base = (f"border-radius:6px; padding:{pad}; font-weight:600; font-size:12px;")
+    if kind == "primary":
+        return (f"QPushButton,QToolButton{{background:{T['accent']};border:1px solid {T['accent']};"
+                f"color:#0a0f02;{base}}}"
+                f"QPushButton:hover,QToolButton:hover{{background:{T['accent_hi']};border-color:{T['accent_hi']};}}"
+                f"QPushButton:pressed,QToolButton:pressed{{background:#68a300;}}"
+                f"QPushButton:disabled,QToolButton:disabled{{background:{T['raised']};color:{T['faint']};"
+                f"border-color:{T['border']};}}"
+                "QToolButton::menu-button{border-left:1px solid rgba(0,0,0,0.22);width:18px;}")
+    if kind == "danger":
+        return (f"QPushButton,QToolButton{{background:transparent;border:1px solid {T['border_hi']};"
+                f"color:{T['danger']};{base}}}"
+                f"QPushButton:hover,QToolButton:hover{{background:rgba(234,90,80,0.10);border-color:{T['danger']};}}"
+                f"QPushButton:disabled{{color:{T['faint']};border-color:{T['border']};}}")
+    if kind == "ghost":
+        return (f"QPushButton,QToolButton{{background:transparent;border:1px solid transparent;"
+                f"color:{T['text2']};{base}}}"
+                f"QPushButton:hover,QToolButton:hover{{background:{T['hover']};color:{T['text']};}}"
+                f"QPushButton:checked,QToolButton:checked{{background:{T['accent_bg']};color:{T['accent_hi']};}}"
+                f"QPushButton:disabled,QToolButton:disabled{{color:{T['faint']};}}"
+                "QToolButton::menu-button{width:14px;}")
+    return (f"QPushButton,QToolButton{{background:{T['raised']};border:1px solid {T['border_hi']};"
+            f"color:{T['text']};{base}}}"
+            f"QPushButton:hover,QToolButton:hover{{background:{T['overlay']};border-color:{T['accent_dim']};}}"
+            f"QPushButton:checked,QToolButton:checked{{background:{T['accent_bg']};border-color:{T['accent']};"
+            f"color:{T['accent_hi']};}}"
+            f"QPushButton:disabled,QToolButton:disabled{{color:{T['faint']};border-color:{T['border']};"
+            f"background:{T['surface']};}}"
+            "QToolButton::menu-button{width:16px;border-left:1px solid #2a313d;}")
 
 
 def caption(text: str, color: str = "") -> QLabel:
-    """Small section caption ("Value", "Launch string" ...). Written as given: uppercasing it
-    here turned the Turkish i into I."""
-    lbl = QLabel(text)
-    lbl.setStyleSheet(f"color:{color or T['muted']}; font-size:12px; font-weight:500; background:transparent;")
+    """Small uppercase section caption ("VALUE", "LAUNCH STRING" ...)."""
+    lbl = QLabel(caps(text))
+    lbl.setStyleSheet(f"color:{color or T['muted']}; font-size:10px; font-weight:700;"
+                      " letter-spacing:1.4px; background:transparent;")
     return lbl
+
+
+def pill_ss(col: str) -> str:
+    """Rounded, tinted status pill (logging / lint state)."""
+    c = QColor(col)
+    rgb = f"{c.red()},{c.green()},{c.blue()}"
+    return (f"QPushButton {{ color:{col}; background:rgba({rgb},0.10); border:1px solid rgba({rgb},0.45);"
+            " border-radius:14px; padding:0 12px; font-size:11px; font-weight:700; }"
+            f"QPushButton:hover {{ background:rgba({rgb},0.20); border-color:{col}; }}")
 
 
 def apply_theme(app: "QApplication") -> None:
@@ -395,11 +403,11 @@ def apply_theme(app: "QApplication") -> None:
     pal.setColor(QPalette.Button, QColor(T["raised"]))
     pal.setColor(QPalette.ButtonText, QColor(T["text2"]))
     pal.setColor(QPalette.Highlight, QColor(T["accent"]))
-    pal.setColor(QPalette.HighlightedText, QColor(T["on_accent"]))
+    pal.setColor(QPalette.HighlightedText, QColor(0, 0, 0))
     pal.setColor(QPalette.ToolTipBase, QColor(T["overlay"]))
     pal.setColor(QPalette.ToolTipText, QColor(T["text"]))
     pal.setColor(QPalette.PlaceholderText, QColor(T["faint"]))
     pal.setColor(QPalette.Link, QColor(T["accent"]))
     app.setPalette(pal)
-    from .icons import indicator_qss            # icons.py imports the tokens from here
+    from .indicators import indicator_qss      # it takes the tokens from here
     app.setStyleSheet(APP_QSS + indicator_qss())

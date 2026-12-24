@@ -409,6 +409,8 @@ TR.update({
     'Keep DRS settings on (test only env vars, VKD3D_CONFIG flags and gamescope)': "DRS ayarlarını açık tut (yalnızca ortam değişkenlerini, VKD3D_CONFIG bayraklarını ve gamescope'u sına)",
     "Start with the editor's configuration": 'Düzenleyicideki yapılandırmayla başla',
     'Continue the saved search': 'Kayıtlı aramaya devam et',
+    '✓ Works': '✓ Çalışıyor',
+    '✗ Still crashes': '✗ Hâlâ çöküyor',
     'Works': 'Çalışıyor',
     'Still crashes': 'Hâlâ çöküyor',
     'Check kernel log': 'Çekirdek günlüğünü denetle',

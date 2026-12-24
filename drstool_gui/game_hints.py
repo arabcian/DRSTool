@@ -33,10 +33,10 @@ from .links import LINKS
 from .steam_utils import steam_compat_tools, steam_install_dirs
 from .sysinfo import SYSHUB
 from .tasks import _NAV, TASKS
-from .theme import HINT_SS, T
+from .theme import T
 from .tool_ui import _tool_btn
 from .widgets import (
-    _desc_label, _LINEEDIT_QSS, _title_label, _xdg,
+    _COMBO_QSS, _desc_label, _LAUNCHER_QSS, _LINEEDIT_QSS, _table_qss, _title_label, _xdg,
 )
 
 _log = logging.getLogger(__name__)
@@ -829,6 +829,7 @@ class GameHintsWidget(QWidget):
         self._games = QComboBox()
         self._games.setEditable(True)
         self._games.setInsertPolicy(QComboBox.NoInsert)
+        self._games.setStyleSheet(_COMBO_QSS)
         self._games.lineEdit().setPlaceholderText(tr("1 · pick your game — or type to search the list"))
         comp = QCompleter(self._games.model(), self._games)
         comp.setFilterMode(Qt.MatchContains)
@@ -858,6 +859,7 @@ class GameHintsWidget(QWidget):
 
         # only shown when a name matches several Steam apps
         self._matches = QListWidget()
+        self._matches.setStyleSheet(_LAUNCHER_QSS)
         self._matches.setMaximumHeight(120)
         self._matches.hide()
         self._matches.itemDoubleClicked.connect(lambda _i: self._use_match(False))
@@ -881,7 +883,7 @@ class GameHintsWidget(QWidget):
 
         self._status = QLabel("")
         self._status.setWordWrap(True)
-        self._status.setStyleSheet(HINT_SS)
+        self._status.setStyleSheet(f"color:{T['muted']}; font-size:12px;")
         lay.addWidget(self._status)
 
         # 2 ── verdict and what to try
@@ -910,6 +912,7 @@ class GameHintsWidget(QWidget):
         hh.setSectionResizeMode(_C_VAL, QHeaderView.ResizeToContents)
         hh.setSectionResizeMode(_C_WHY, QHeaderView.Stretch)
         hh.setSectionResizeMode(_C_SRC, QHeaderView.ResizeToContents)
+        self._table.setStyleSheet(_table_qss())
         self._table.itemChanged.connect(lambda _i: self._sync_apply())
         self._table.hide()
         lay.addWidget(self._table)

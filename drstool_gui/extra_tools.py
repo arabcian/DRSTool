@@ -17,6 +17,7 @@ from .live_process import LiveProcessWidget
 from .logs import LogViewerWidget
 from .overlay_builders import MangoHudBuilder, VkBasaltBuilder
 from .recovery_center_ui import RecoveryCenterWidget
+from .theme import SCROLLABLE_CONTROL_QSS, T
 from .tool_manager import ToolManagerWidget
 from .upstream_drift import UpstreamDriftWidget
 
@@ -27,6 +28,17 @@ class ExtraToolsWidget(QWidget):
     lutris-game-tune settings/installer) as QTabWidget sub-tabs inside the
     Extra Tools top-level tab.
     """
+    # Shared QTabWidget stylesheet (same look as the Profiles subtabs)
+    _TAB_SS = f"""
+QTabWidget::pane {{ border:none; border-top:1px solid {T['border']}; top:-1px; padding-top:10px; }}
+QTabBar::tab {{
+    background:transparent; color:{T['muted']}; border:none; border-bottom:2px solid transparent;
+    padding:7px 14px; font-size:12px; font-weight:600;
+}}
+QTabBar::tab:selected {{ color:{T['text']}; border-bottom:2px solid {T['accent']}; }}
+QTabBar::tab:hover:!selected {{ color:{T['text2']}; border-bottom:2px solid {T['border_hi']}; }}
+"""
+
     def __init__(self, parent=None):
         super().__init__(parent)
         layout = QVBoxLayout(self)
@@ -51,6 +63,7 @@ class ExtraToolsWidget(QWidget):
         def scrolled(page):
             sc = QScrollArea()
             sc.setWidgetResizable(True)
+            sc.setStyleSheet(SCROLLABLE_CONTROL_QSS)
             page.layout().addWidget(sc)
             return sc
 

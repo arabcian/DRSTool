@@ -13,11 +13,9 @@ from PySide6.QtWidgets import (
 )
 
 from .base import APP_ID
-from .i18n import tr, current_language
+from .i18n import caps, tr, current_language
 from drstool_core.i18n import translate
-from .theme import (
-    ACCENT_PRESETS, APPEARANCE, _load_appearance, btn_ss, HEADING_SS, HINT_SS, LABEL_SS, PATH_SS, TITLE_SS,
-)
+from .theme import _load_appearance, ACCENT_PRESETS, APPEARANCE, btn_ss, T
 from .widgets import NavTab
 
 _log = logging.getLogger(__name__)
@@ -30,11 +28,14 @@ _log = logging.getLogger(__name__)
 SHORTCUT_SHEET = [
     ("Navigate", [
         ("Ctrl+K", "Search everything: settings, variables, GPU generations, tools, actions"),
+        ("Ctrl+E", "Active settings: everything in the launch string"),
         ("Ctrl+F", "Filter the current list"),
         ("Esc", "Clear the filter"),
         ("Ctrl+1 … 7", "Switch the page"),
         ("F1  /  Ctrl+/", "This sheet"),
         ("Ctrl+,", "Appearance (theme, accent, density, scale)"),
+        ("F8", "Show or hide the launch string"),
+        ("F9", "Show or hide the side list"),
         ("Tab / Shift+Tab", "Move between controls"),
     ]),
     ("Edit", [
@@ -45,6 +46,7 @@ SHORTCUT_SHEET = [
         ("Ctrl+Shift+V", "Import a launch line or a DRSTOOL1: share code"),
     ]),
     ("Profile & output", [
+        ("Ctrl+P", "Switch profiles"),
         ("Ctrl+S", "Save the current profile"),
         ("Ctrl+Shift+C", "Copy the launch string"),
     ]),
@@ -60,25 +62,26 @@ class ShortcutsDialog(QDialog):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(22, 18, 22, 16)
         lay.setSpacing(6)
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(24)
-        grid.setVerticalSpacing(7)
-        grid.setColumnStretch(1, 1)
-        r = 0
         for sec, rows in SHORTCUT_SHEET:
-            h = QLabel(tr(sec))
-            h.setStyleSheet(HEADING_SS + ("padding-top:10px;" if r else ""))
-            grid.addWidget(h, r, 0, 1, 2)
-            r += 1
-            for keys, what in rows:
+            h = QLabel(caps(tr(sec)))
+            h.setStyleSheet(f"color:{T['muted']};font-size:10px;font-weight:700;letter-spacing:1.2px;"
+                            "margin-top:8px;")
+            lay.addWidget(h)
+            grid = QGridLayout()
+            grid.setHorizontalSpacing(16)
+            grid.setVerticalSpacing(5)
+            grid.setColumnMinimumWidth(0, 180)         # the same in every section
+            for r, (keys, what) in enumerate(rows):
                 k = QLabel(tr(keys))
-                k.setStyleSheet(PATH_SS)
+                k.setStyleSheet(f"background:{T['sunken']};border:1px solid {T['border_hi']};border-radius:5px;"
+                                f"padding:2px 8px;font-family:{T['mono']};font-size:11px;color:{T['text']};")
+                k.setAlignment(Qt.AlignCenter)
                 d = QLabel(tr(what))
-                d.setStyleSheet(LABEL_SS)
-                grid.addWidget(k, r, 0)
+                d.setStyleSheet(f"color:{T['text2']};font-size:12px;")
+                grid.addWidget(k, r, 0, Qt.AlignLeft)
                 grid.addWidget(d, r, 1)
-                r += 1
-        lay.addLayout(grid)
+            grid.setColumnStretch(1, 1)
+            lay.addLayout(grid)
         close = QPushButton(tr("Close"))
         close.setStyleSheet(btn_ss("default", "md"))
         close.clicked.connect(self.accept)
@@ -106,7 +109,7 @@ class AppearanceDialog(QDialog):
         lay.setContentsMargins(22, 18, 22, 16)
         lay.setSpacing(12)
         title = QLabel(tr("Appearance"))
-        title.setStyleSheet(TITLE_SS)
+        title.setStyleSheet(f"color:{T['text']};font-size:16px;font-weight:700;")
         lay.addWidget(title)
         form = QFormLayout()
         form.setHorizontalSpacing(18)
@@ -149,7 +152,7 @@ class AppearanceDialog(QDialog):
         note = QLabel(tr("Theme, accent, density and scale are read at start-up, so they apply after a restart. "
                       "The accent also colours “ok” states, which are green by default."))
         note.setWordWrap(True)
-        note.setStyleSheet(HINT_SS)
+        note.setStyleSheet(f"color:{T['muted']};font-size:11px;")
         lay.addWidget(note)
         row = QHBoxLayout()
         reset = QPushButton(tr("Reset"))

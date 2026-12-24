@@ -12,12 +12,12 @@ from PySide6.QtWidgets import (
 from drstool_core.models import Setting
 from drstool_core.validate import check_hex
 
-from .i18n import tr
+from .i18n import caps, tr
 from .field_check import watch
 from .lookup import _parse_int_any
 from .settings_manager import SettingsManager
 from .sysinfo import drs_unavailable, unavail_banner
-from .theme import BODY_SS, btn_ss, caption, HINT_SS, PATH_SS, T
+from .theme import btn_ss, caption, HINT_SS, PATH_SS, T
 from .widgets import _LINEEDIT_QSS, _set_layout_enabled, FlowLayout
 
 
@@ -28,21 +28,30 @@ from .widgets import _LINEEDIT_QSS, _set_layout_enabled, FlowLayout
 
 OPTION_BTN_SS = f"""
 QPushButton{{
-    background:{T['raised']}; border:1px solid {T['border_hi']}; border-radius:6px;
-    color:{T['text']}; padding:5px 12px; font-size:12px; font-weight:500; min-height:20px;
+    background:{T['surface']}; border:1px solid {T['border_hi']}; border-radius:7px;
+    color:{T['text2']}; padding:7px 10px; font-size:12px; font-weight:600; min-height:18px;
 }}
-QPushButton:hover{{ background:{T['hover']}; border-color:{T['scroll']}; }}
+QPushButton:hover{{ background:{T['hover']}; border-color:{T['accent_dim']}; color:{T['text']}; }}
 QPushButton:focus{{ border-color:{T['accent_dim']}; }}
-QPushButton:checked{{ background:{T['accent_bg']}; border-color:{T['accent']}; color:{T['ok']}; }}
-QPushButton:disabled{{ color:{T['faint']}; border-color:{T['border']}; background:transparent; }}
+QPushButton:checked{{
+    background:qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 rgba(118,185,0,0.22), stop:1 rgba(118,185,0,0.08));
+    border:1px solid {T['accent']}; color:{T['accent_hi']};
+}}
+QPushButton:disabled{{ color:{T['faint']}; border-color:{T['border']}; }}
 """
-FLAG_BTN_SS = OPTION_BTN_SS + f"QPushButton{{ text-align:left; font-family:{T['mono']}; }}"
+FLAG_BTN_SS = OPTION_BTN_SS + "QPushButton{ text-align:left; padding:6px 12px; }"
 
-EDITOR_TITLE_SS = f"QLabel{{ color:{T['text']}; font-size:20px; font-weight:600; background:transparent; }}"
-EDITOR_ID_SS = (f"QLabel{{ color:{T['muted']}; font-family:{T['mono']}; font-size:12px;"
-                " background:transparent; padding:0 4px; }")
-EDITOR_VALUE_SS = (f"QLabel{{ background:{T['accent_bg']}; border-radius:6px; padding:5px 10px;"
-                   f" color:{T['ok']}; font-family:{T['mono']}; font-size:12px; }}")
+EDITOR_TITLE_SS = f"QLabel{{ color:{T['text']}; font-size:21px; font-weight:700; background:transparent; }}"
+EDITOR_CRUMB_SS = (f"QLabel{{ color:{T['muted']}; font-size:10px; font-weight:700; letter-spacing:1.4px;"
+                   " background:transparent; }")
+EDITOR_ID_SS = (f"QLabel{{ background:{T['sunken']}; border:1px solid {T['border_hi']}; border-radius:6px;"
+                f" padding:4px 10px; color:{T['muted']}; font-family:{T['mono']}; font-size:11px; }}")
+EDITOR_VALUE_SS = (f"QLabel{{ background:rgba(118,185,0,0.12); border:1px solid {T['accent_dim']};"
+                   f" border-radius:6px; padding:4px 10px; color:{T['accent_hi']}; font-family:{T['mono']};"
+                   " font-size:11px; font-weight:700; }")
+EDITOR_DESC_SS = (f"QLabel{{ color:{T['text2']}; font-size:13px; background:{T['surface']};"
+                  f" border:1px solid {T['border']}; border-left:3px solid {T['accent_dim']};"
+                  " border-radius:8px; padding:12px 14px; }")
 OPTION_MAX_W = 240
 
 
@@ -112,7 +121,7 @@ class SettingEditorWidget(QWidget):
         layout.setSpacing(10)
 
         self._crumb = QLabel()
-        self._crumb.setStyleSheet(HINT_SS)
+        self._crumb.setStyleSheet(EDITOR_CRUMB_SS)
         layout.addWidget(self._crumb)
 
         header = QHBoxLayout()
@@ -145,7 +154,7 @@ class SettingEditorWidget(QWidget):
         layout.addLayout(header)
 
         self._desc_label = QLabel()
-        self._desc_label.setStyleSheet(BODY_SS)
+        self._desc_label.setStyleSheet(EDITOR_DESC_SS)
         self._desc_label.setWordWrap(True)
         self._desc_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
         # Minimum vertical policy so long word-wrapped descriptions reserve
@@ -175,9 +184,9 @@ class SettingEditorWidget(QWidget):
         cur = self._current_value
 
         self._name_label.setText(tr(s.name))
-        self._crumb.setText(f"{tr('DRS Settings')}  \u203a  {tr(s.cat)}")
-        self._value_caption.setText({"enum": tr("Choose one"), "hex-preset": tr("Presets"),
-                                     "bitfield": tr("Flags")}.get(s.type, tr("Value")))
+        self._crumb.setText(f"{caps(tr('DRS Settings'))}  \u203a  {caps(tr(s.cat))}")
+        self._value_caption.setText(caps({"enum": tr("Choose one"), "hex-preset": tr("Presets"),
+                                     "bitfield": tr("Flags")}.get(s.type, tr("Value"))))
         self._id_label.setText(s.id)
         if cur is not None:
             self._value_label.setText(f"= {cur}")
