@@ -9,13 +9,15 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from drstool_core.textmatch import fold, words
+
 from .i18n import tr
 from .favorites import FAVS
 from .theme import T
 
 
 class CommandPalette(QDialog):
-    """Ctrl+K: search every DRS setting / env var / GPU arch / tool page."""
+    """Ctrl+K: search every DRS setting / env var / GPU arch / game / profile / tool page."""
 
     def __init__(self, items: List[dict], parent=None, recent: Optional[List[str]] = None):
         super().__init__(parent)
@@ -30,7 +32,7 @@ class CommandPalette(QDialog):
         lay.setContentsMargins(10, 10, 10, 10)
         lay.setSpacing(6)
         self._edit = QLineEdit()
-        self._edit.setPlaceholderText(tr("Search settings, env vars, GPU archs, tools…   "
+        self._edit.setPlaceholderText(tr("Search settings, variables, games, profiles, tools…   "
                                       "(Enter: open · Ctrl+D: favorite · Esc: close)"))
         self._edit.setStyleSheet(f"QLineEdit{{background:{T['surface']};border:1px solid {T['border_hi']};"
                                  f"color:{T['text']};padding:6px 10px;border-radius:5px;font-size:14px;}}")
@@ -62,8 +64,8 @@ class CommandPalette(QDialog):
 
     @staticmethod
     def _score(q: List[str], it: dict) -> int:
-        name = it["title"].lower()
-        hay = f'{name} {it.get("key", "").lower()} {it.get("sub", "").lower()} {it.get("desc", "").lower()}'
+        name = fold(it["title"])
+        hay = fold(f'{it["title"]} {it.get("key", "")} {it.get("sub", "")} {it.get("desc", "")}')
         s = 0
         for tok in q:
             if tok in name:
@@ -83,7 +85,7 @@ class CommandPalette(QDialog):
         return s
 
     def _refill(self):
-        q = self._edit.text().lower().split()
+        q = words(self._edit.text())
         scored = []
         for it in self._items:
             if self._only_set.isChecked() and not it.get("is_set"):
@@ -118,6 +120,16 @@ class CommandPalette(QDialog):
                                value_2=len(self._items)))
         if self._list.count():
             self._list.setCurrentRow(0)
+
+    def add_items(self, items: List[dict]):
+        """Entries that were not known when the palette opened (the game scan)."""
+        known = {(it["kind"], it["key"]) for it in self._items}
+        new = [it for it in items if (it["kind"], it["key"]) not in known]
+        if new:
+            row = self._list.currentRow()
+            self._items = self._items + new
+            self._refill()
+            self._list.setCurrentRow(min(row, self._list.count() - 1) if not self._edit.text() else 0)
 
     def _accept_item(self, li):
         self.chosen = li.data(Qt.UserRole)

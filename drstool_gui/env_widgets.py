@@ -29,6 +29,7 @@ from .setting_editor import (
     FLAG_BTN_SS, option_flow,
 )
 from .settings_manager import SettingsManager
+from drstool_core.textmatch import matches, words
 from drstool_core.validate import check_int
 from .sysinfo import dxvk_cfg_unavailable, env_unavailable, unavail_banner, vkd3d_flag_unavailable
 from .theme import btn_ss, caption, HINT_SS, T
@@ -173,20 +174,15 @@ class EnvVarsWidget(QListWidget):
         self.clear()
         self._displayed_values = self._values.copy()
         self.setProperty("filterText", filter_text)      # SidebarDelegate marks the match
-        filter_lower = filter_text.lower()
+        query = words(filter_text)
         language = current_language()
 
         for cat_label, env_list in self._all_categories():
-            if filter_text:
-                matching = [
-                    ev for ev in env_list
-                    if filter_lower in ev.name.lower()
-                    or filter_lower in ev.cat.lower()
-                    or filter_lower in ev.desc.lower()
-                    or (language == "tr" and filter_lower in translate(ev.desc, language).lower())
-                    or filter_lower in self._values.get(ev.name, "").lower()
-                ]
-                show_gs = cat_label == "Gamescope" and "gamescope" in filter_lower
+            if query:
+                matching = [ev for ev in env_list
+                            if matches(query, ev.name, ev.cat, translate(ev.cat, language), ev.desc,
+                                       translate(ev.desc, language), self._values.get(ev.name, ""))]
+                show_gs = cat_label == "Gamescope" and matches(query, "gamescope", tr("Gamescope launch flags"))
             else:
                 matching = env_list
                 show_gs = cat_label == "Gamescope"
@@ -395,6 +391,13 @@ class EnvVarEditorWidget(QWidget):
         self._name_label.setStyleSheet(EDITOR_TITLE_SS + f"QLabel{{ font-family:{T['mono']}; font-size:18px; }}")
         self._name_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
         header.addWidget(self._name_label, 1)
+
+        self._saved_btn = QPushButton()               # filled by MainWindow._update_saved_hint()
+        self._saved_btn.setCursor(Qt.PointingHandCursor)
+        self._saved_btn.setStyleSheet(btn_ss("ghost", "sm"))
+        self._saved_btn.clicked.connect(lambda: self.window()._restore_saved_item(self._saved_btn))
+        header.addWidget(self._saved_btn, 0, Qt.AlignVCenter)
+        self._saved_btn.hide()
 
         self._value_label = BadgeElidedLabel()
         self._value_label.setStyleSheet(EDITOR_VALUE_SS)

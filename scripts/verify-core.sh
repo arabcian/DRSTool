@@ -17,6 +17,7 @@ python -m unittest discover -s tests -p test_incident_recovery.py -v
 python -m unittest discover -s tests -p test_maintenance.py -v
 python -m unittest discover -s tests -p test_feature_ideas.py -v
 python -m unittest discover -s tests -p test_review_fixes.py -v
+python -m unittest discover -s tests -p test_quality_of_life.py -v
 python -m unittest discover -s tests -p test_driver_modernize.py -v
 bash lutris-game-tune-main/tests/run-tests.sh
 bash lutris-game-tune-main/tests/wrapper-tests.sh   # needs root; skips otherwise

@@ -63,6 +63,8 @@ class HistoryMixin:
         self._pending_label = None
         self._update_undo_ui()
         self._reeval_dirty(cur)
+        self._update_saved_hint(cur)
+        self._draft_timer.start()
     def _saved_state(self) -> Optional[dict]:
         name = self.settings_manager.get_current_profile()
         prof = self.settings_manager.get_profiles().get(name) if name else None

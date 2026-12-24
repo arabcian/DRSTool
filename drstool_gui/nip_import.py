@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 )
 
 from .i18n import tr
+from .last_dir import keep_dir, start_dir
 from .lookup import canonical_drs_key, canonical_drs_value, drs_lookup
 from .theme import T
 from .tool_ui import _tool_btn
@@ -123,8 +124,9 @@ class NipImportWidget(QWidget):
 
     def _open(self):
         path, _ = QFileDialog.getOpenFileName(
-            self, tr("NVIDIA Profile Inspector export"), str(Path.home()), "Profile Inspector (*.nip);;All files (*)")
+            self, tr("NVIDIA Profile Inspector export"), start_dir("nip"), "Profile Inspector (*.nip);;All files (*)")
         if path:
+            keep_dir("nip", path)
             self.load_file(Path(path))
 
     def load_file(self, path: Path):

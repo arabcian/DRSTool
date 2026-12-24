@@ -19,12 +19,15 @@ from PySide6.QtWidgets import (
 
 from drstool_core import launcher_paths
 from drstool_core.file_transactions import Change, apply as apply_file_transaction
+from drstool_core.textmatch import matches, words
 
 from .base import _atomic_write, _backup_file, _HAVE_YAML, _proc_running, _YAML_LOADER, yaml
 from .gamescope import GamescopeFlagsWidget
 from .i18n import tr
+from .last_dir import keep_dir, start_file
 from .launch_line import build_launch_line, gamescope_arg_string
 from .lutris_sync import LutrisSyncWidget
+from .steam_process import CLOSED, free_steam, offer_steam_start, steam_running
 from .steam_utils import (
     proton_tool_dirs, STEAM_COMPAT_PATH, steam_compat_tools, steam_config_vdf,
     UMU_STORES, vdf_get_app_value, vdf_get_launch_options, vdf_remove_app_block,
@@ -150,7 +153,7 @@ class SteamBackend(LauncherBackend):
 
     def busy(self):
         return tr("Steam is running — close it first (it rewrites localconfig.vdf on exit).") \
-            if _proc_running("steam", "steamwebhelper") else ""
+            if steam_running() else ""
 
     def apply(self, e, payload, opts):
         self.undo_transaction = None
@@ -610,10 +613,10 @@ class LauncherSyncWidget(QWidget):
         self.refresh_preview()
 
     def _apply_filter(self, text):
-        t = text.lower().strip()
+        query = words(text)
         for i in range(self._list.count()):
             it = self._list.item(i)
-            it.setHidden(bool(t) and t not in it.text().lower())
+            it.setHidden(not matches(query, it.text()))
 
     def _sel(self) -> Optional[LEntry]:
         it = self._list.currentItem()
@@ -669,7 +672,8 @@ class LauncherSyncWidget(QWidget):
         if e is None:
             self._status.setText(tr("Pick a target first."))
             return
-        busy = self.backend.busy()
+        is_steam = isinstance(self.backend, SteamBackend)
+        busy = "" if is_steam else self.backend.busy()       # Steam: offered to be closed below
         if busy:
             QMessageBox.warning(self, self.backend.name, busy)
             return
@@ -678,10 +682,13 @@ class LauncherSyncWidget(QWidget):
                 tr('Write the current DRSTool configuration to:\n\n{value_1}\n\nA timestamped backup of the file is kept.').format(value_1=e.title),
                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
             return
+        steam = free_steam(self, self.backend.name, self.backend.busy(), e.path) if is_steam else ""
+        if is_steam and not steam:
+            return
         try:
             msg = self.backend.apply(e, self._payload(), self._opts())
             self._status.setText("✔ " + msg)
-            if isinstance(self.backend, SteamBackend) and self.backend.undo_transaction:
+            if is_steam and self.backend.undo_transaction:
                 txn = self.backend.undo_transaction
                 toast(msg, "ok", 12000, (tr("Undo"), lambda: self._undo_steam(txn)))
             else:
@@ -690,14 +697,17 @@ class LauncherSyncWidget(QWidget):
         except Exception as ex:
             self._status.setText(tr('⚠ failed: {value_1}').format(value_1=ex))
             QMessageBox.critical(self, self.backend.name, str(ex))
+        if steam == CLOSED:
+            offer_steam_start(e.path)
         self.refresh_preview()
 
     def _undo_steam(self, txn: Path):
         try:
-            busy = self.backend.busy()
-            if busy:
-                raise RuntimeError(busy)
             journal = json.loads((txn / 'transaction.json').read_text(encoding='utf-8'))
+            steam = free_steam(self, self.backend.name, self.backend.busy(), journal['entries'][0]['target'])
+            if not steam:
+                toast(tr("Steam Undo: {error}").format(error=self.backend.busy()), 'warn', 7000)
+                return
             changes = [
                 Change(Path(e['target']), txn / 'files' / e['backup'], e['backup'],
                        e['label'], e['new_sha256'], e['old_sha256'])
@@ -709,6 +719,8 @@ class LauncherSyncWidget(QWidget):
             toast(tr("Steam Undo: {error}").format(error=ex), 'warn', 7000)
         else:
             toast(tr("Restored {count} Steam file(s) from backup").format(count=len(changes)), 'ok', 5000)
+            if steam == CLOSED:
+                offer_steam_start(changes[0].target)
         self.refresh_preview()
 
     def _target(self, e: LEntry) -> dict:
@@ -886,9 +898,10 @@ class LaunchLineWidget(QWidget):
 
     def _save_script(self):
         path, _ = QFileDialog.getSaveFileName(self, tr("Save launcher script"),
-                                              str(Path.home() / "drstool-launch.sh"), "Shell script (*.sh)")
+                                              start_file("scripts", "drstool-launch.sh"), "Shell script (*.sh)")
         if not path:
             return
+        keep_dir("scripts", path)
         cmd = self._cmd.text().strip()
         inner = '"$@"' if cmd in ("", "%command%") else cmd
         # `exec A=1 cmd` makes sh exec a program named "A=1": a script always needs `env`.

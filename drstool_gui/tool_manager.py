@@ -31,8 +31,9 @@ from drstool_core import launcher_paths, net
 from drstool_core.catalog import DATA_DIR
 
 from .i18n import tr
-from .base import _atomic_write, _backup_file, _proc_running
+from .base import _atomic_write, _backup_file
 from .ngx import ngx_human
+from .steam_process import CLOSED, free_steam, offer_steam_start
 from .steam_utils import STEAM_COMPAT_PATH, vdf_get_app_value, vdf_set_app_value
 from .tasks import _NAV, TASKS
 from .theme import T
@@ -1422,13 +1423,13 @@ class ToolManagerWidget(QWidget):
         l, sel = self._launcher(), self._selected()
         if l is None or len(sel) != 1:
             return
-        if _proc_running("steam", "steamwebhelper"):
-            QMessageBox.warning(self, tr("Steam is running"),
-                                tr("Close Steam first — it rewrites config.vdf on exit and would discard the change."))
-            return
         internal = _tm_steam_internal(sel[0].path)
         if QMessageBox.question(self, tr("Steam default"),
                                 tr('Make “{value_1}” the default Steam Play tool for all games?\n(config.vdf is backed up first.)').format(value_1=internal)) != QMessageBox.Yes:
+            return
+        steam = free_steam(self, tr("Steam is running"), tr(
+            "Close Steam first — it rewrites config.vdf on exit and would discard the change."), l.root)
+        if not steam:
             return
         try:
             bak = tm_set_steam_default(l.root, internal)
@@ -1437,3 +1438,5 @@ class ToolManagerWidget(QWidget):
         except (OSError, ValueError) as ex:
             self._say(f"✘ {ex}")
             QMessageBox.critical(self, tr("Steam default"), str(ex))
+        if steam == CLOSED:
+            offer_steam_start(l.root)

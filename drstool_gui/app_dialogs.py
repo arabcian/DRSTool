@@ -27,9 +27,10 @@ _log = logging.getLogger(__name__)
 
 SHORTCUT_SHEET = [
     ("Navigate", [
-        ("Ctrl+K", "Search everything: settings, variables, GPU generations, tools, actions"),
+        ("Ctrl+K", "Search everything: settings, variables, games, profiles, tools, actions"),
         ("Ctrl+E", "Active settings: everything in the launch string"),
         ("Ctrl+F", "Filter the current list"),
+        ("Enter  /  ↓", "In the filter: open the first match, go into the list"),
         ("Esc", "Clear the filter"),
         ("Ctrl+1 … 7", "Switch the page"),
         ("F1  /  Ctrl+/", "This sheet"),
@@ -41,13 +42,16 @@ SHORTCUT_SHEET = [
     ("Edit", [
         ("Ctrl+Z", "Undo"),
         ("Ctrl+Shift+Z  /  Ctrl+Y", "Redo"),
-        ("Ctrl+D", "Add or remove the selected entry as a favorite"),
+        ("Ctrl+D", "Add or remove the selected entry as a favorite, or pin the game"),
+        ("Del", "Remove the selected entry from the launch string"),
         ("Ctrl+R", "Recipes"),
         ("Ctrl+Shift+V", "Import a launch line or a DRSTOOL1: share code"),
     ]),
     ("Profile & output", [
         ("Ctrl+P", "Switch profiles"),
         ("Ctrl+S", "Save the current profile"),
+        ("Ctrl+Shift+S", "Save as a new profile"),
+        ("F5", "Games page: start the game"),
         ("Ctrl+Shift+C", "Copy the launch string"),
     ]),
 ]
@@ -143,12 +147,15 @@ class AppearanceDialog(QDialog):
         form.addRow(tr("List density"), self._density)
         form.addRow(tr("UI scale"), self._scale)
         lay.addLayout(form)
-        self._restore = QCheckBox(tr("Restore the last profile and selections on start"))
+        self._restore = QCheckBox(tr("Restore the last profile, selections and unsaved edits on start"))
         self._restore.setChecked(ap["restore"])
         lay.addWidget(self._restore)
         self._animations = QCheckBox(tr("Animations (sliding tab marker, page fade, notifications)"))
         self._animations.setChecked(ap["animations"])
         lay.addWidget(self._animations)
+        self._review = QCheckBox(tr("Show the changes and ask before overwriting a profile"))
+        self._review.setChecked(ap["review_save"])
+        lay.addWidget(self._review)
         note = QLabel(tr("Theme, accent, density and scale are read at start-up, so they apply after a restart. "
                       "The accent also colours “ok” states, which are green by default."))
         note.setWordWrap(True)
@@ -181,6 +188,7 @@ class AppearanceDialog(QDialog):
         self._language.setCurrentIndex(self._language.findData("auto"))
         self._restore.setChecked(True)
         self._animations.setChecked(True)
+        self._review.setChecked(False)
 
     def _save(self, restart: bool):
         ap = APPEARANCE
@@ -196,11 +204,13 @@ class AppearanceDialog(QDialog):
                 qs.setValue(f"appearance/{k}", v)
             qs.setValue("appearance/restore_session", self._restore.isChecked())
             qs.setValue("appearance/animations", self._animations.isChecked())
+            qs.setValue("appearance/review_save", self._review.isChecked())
             qs.setValue("appearance/language", new_language)
             qs.sync()
         except Exception:
             _log.debug("ignored error", exc_info=True)
         ap["animations"] = self._animations.isChecked()          # read live, no restart needed
+        ap["review_save"] = self._review.isChecked()
         self.restart_requested = restart and self.needs_restart
         self.accept()
 

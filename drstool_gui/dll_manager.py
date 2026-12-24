@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (
 from drstool_core import safe_archive, file_transactions as tx
 from drstool_core import net
 from drstool_core.catalog import DATA_DIR
+from drstool_core.textmatch import matches, words
 
 from .i18n import tr
 from .base import _CORE_ERR, _proc_running, APP_ID, dll_ops, game_scan, pe_version, user_cache_dir
@@ -1385,9 +1386,8 @@ class DllManagerWidget(QWidget):
         st = self._states.get(it.data(0, Qt.UserRole))
         if st is None:
             return
-        t = self._filter.text().strip().casefold()
         mode = self._show.currentIndex()
-        hide = bool(t) and t not in st.game.name.casefold()
+        hide = not matches(words(self._filter.text()), st.game.name)
         if mode == 0:
             # A prefix may have no DXVK/DLSS DLLs at all yet still need
             # winetricks libraries. Keep these games visible in the default view.

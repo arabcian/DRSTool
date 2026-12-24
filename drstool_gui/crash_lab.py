@@ -26,6 +26,7 @@ from drstool_core.crash_triage import format_report, suggest_suspects, triage, x
 
 from .base import APP_ID
 from .i18n import tr
+from .last_dir import keep_dir, start_dir, start_file
 from .state import bisect_items, bisect_state, copy_state
 from .tasks import TASKS
 from .theme import btn_ss, T
@@ -146,13 +147,15 @@ class CrashTriageWidget(QWidget):
         self._send.setEnabled(False)
 
     def _pick(self):
-        paths, _ = QFileDialog.getOpenFileNames(self, tr("Crashed run: game log and kernel log"), str(Path.home()))
+        paths, _ = QFileDialog.getOpenFileNames(self, tr("Crashed run: game log and kernel log"), start_dir("logs"))
         if paths:
+            keep_dir("logs", paths[0])
             self.load(paths, self._clean)
 
     def _pick_clean(self):
-        paths, _ = QFileDialog.getOpenFileNames(self, tr("Clean run log (same game, no crash)"), str(Path.home()))
+        paths, _ = QFileDialog.getOpenFileNames(self, tr("Clean run log (same game, no crash)"), start_dir("logs"))
         if paths:
+            keep_dir("logs", paths[0])
             self._clean = paths
             if self._paths:
                 self.load(self._paths, paths)
@@ -195,10 +198,11 @@ class CrashTriageWidget(QWidget):
         return int(d) if d else None
 
     def _save(self):
-        path, _ = QFileDialog.getSaveFileName(self, tr("Export crash report"), str(Path.home() / "crash-report.md"),
+        path, _ = QFileDialog.getSaveFileName(self, tr("Export crash report"), start_file("reports", "crash-report.md"),
                                               "Markdown (*.md)")
         if not path:
             return
+        keep_dir("reports", path)
         try:
             Path(path).write_text(format_report(self._result, clean=self._clean_result, markdown=True, tr=tr) + "\n",
                                   encoding="utf-8")

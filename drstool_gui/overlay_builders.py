@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
 
 from .base import _atomic_write, _backup_file
 from .i18n import caps, tr
+from .last_dir import keep_dir, start_dir
 from .theme import SCROLLABLE_CONTROL_QSS, T
 from .tool_ui import _tool_btn
 from .widgets import _LAUNCHER_QSS, _MONO_BOX_QSS, _NO_SCROLL_FILTER, FlowLayout
@@ -492,9 +493,11 @@ class MangoHudBuilder(QWidget):
 
     def _load_file(self):
         path, _ = QFileDialog.getOpenFileName(self, tr("Load MangoHud config"),
-                                              str(Path.home() / ".config/MangoHud"), "Config (*.conf);;All (*)")
+                                              start_dir("mangohud", Path.home() / ".config/MangoHud"),
+                                              "Config (*.conf);;All (*)")
         if not path:
             return
+        keep_dir("mangohud", path)
         try:
             vals = parse_kv_conf(Path(path).read_text(errors="replace"), inline_comments=True)
         except OSError as ex:
@@ -737,9 +740,11 @@ class VkBasaltBuilder(QWidget):
 
     def _load_file(self):
         path, _ = QFileDialog.getOpenFileName(self, tr("Load vkBasalt config"),
-                                              str(Path.home() / ".config/vkBasalt"), "Config (*.conf);;All (*)")
+                                              start_dir("vkbasalt", Path.home() / ".config/vkBasalt"),
+                                              "Config (*.conf);;All (*)")
         if not path:
             return
+        keep_dir("vkbasalt", path)
         try:
             raw = {}
             for ln in Path(path).read_text(errors="replace").splitlines():

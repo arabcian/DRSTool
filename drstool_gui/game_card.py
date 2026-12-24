@@ -17,7 +17,7 @@ from typing import Dict, List, Optional
 from PySide6.QtCore import QSettings, Qt, QThread, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
-    QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLabel,
+    QApplication, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLabel,
     QInputDialog, QLineEdit, QListWidget, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy,
     QTreeWidget, QTreeWidgetItem,
     QVBoxLayout, QWidget,
@@ -32,12 +32,15 @@ from drstool_core.game_report import export_game
 from drstool_core.launch_preflight import evaluate as evaluate_preflight
 from drstool_core.pacing_advisor import advise as evaluate_pacing
 from drstool_core.compatibility import assess as evaluate_compatibility
+from drstool_core.game_launch import game_uri
+from drstool_core.textmatch import matches, words
 from .state import state_from_profile, state_payload
 
 from .base import _CORE_ERR, APP_ID, game_scan, winetricks
 from .dll_manager import detect_installed, PD_COMPONENTS, read_prefix_manifest
 from . import game_hints as _gh
 from .i18n import caps, tr
+from .favorites import FAVS
 from .game_hints import _HINT_CACHE_VER, _hints_cache_path, _HintWorker, pick_appid
 from .launchers import SteamBackend
 from .links import LINKS, profile_fp
@@ -325,6 +328,7 @@ class GameListWidget(QWidget):
         self._filter = ""
         self._worker: Optional[_GameScanWorker] = None
         self._scanned = False
+        self.want_key = ""                  # selected once the first scan is in (the last session's game)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(6)
@@ -352,11 +356,28 @@ class GameListWidget(QWidget):
         self.list.currentItemChanged.connect(self._on_current)
         lay.addWidget(self.list, 1)
         LINKS.changed.connect(self.refresh)
+        FAVS.changed.connect(self.refresh)
         settings_manager.profiles_changed.connect(self.refresh)
         settings_manager.profile_saved.connect(lambda _n: self.refresh())
 
     def showEvent(self, ev):               # noqa: N802
         super().showEvent(ev)
+        if self._scanned:
+            self._select_any()                       # scanned for the search before the tab was opened
+        self.ensure_scanned()
+
+    def _select_any(self):
+        """Selecting opens the card, so only while the list is on screen."""
+        if not self.isVisible() or self.list.currentItem() is not None:
+            return
+        if self.want_key and self.select_key(self.want_key):
+            return
+        for i in range(self.list.count()):
+            if self.list.item(i).data(Qt.UserRole):
+                self.list.setCurrentRow(i)
+                break
+
+    def ensure_scanned(self):
         if not self._scanned:
             self.rescan()
 
@@ -395,17 +416,16 @@ class GameListWidget(QWidget):
         self._count.setText(tr('{value_1} game(s){value_2}').format(value_1=len(self.games),
                                value_2=tail))
         self._count.setToolTip("\n".join(res.errors))
-        if self.list.currentItem() is None:
-            for i in range(self.list.count()):
-                if self.list.item(i).data(Qt.UserRole):
-                    self.list.setCurrentRow(i)
-                    break
+        self._select_any()
 
     def game(self, key: str):
         return self._by_key.get(key)
 
+    def show_all(self):
+        self._preset.setCurrentIndex(0)
+
     def set_filter(self, text: str):
-        self._filter = text.strip().casefold()
+        self._filter = text
         self.refresh()
 
     def refresh(self, *_):
@@ -418,14 +438,15 @@ class GameListWidget(QWidget):
         self.list.blockSignals(True)
         self.list.clear()
         self.list.setProperty("filterText", self._filter)
-        groups = {launcher: [] for launcher in _LAUNCHERS}
+        pinned = tr("Pinned")
+        groups = {launcher: [] for launcher in (pinned, *_LAUNCHERS)}
+        pins, query = set(FAVS.all("game")), words(self._filter)
         for g in self.games:
             if g.launcher not in groups or not keep(g.key):
                 continue
-            if self._filter and (self._filter not in g.name.casefold() and
-                                self._filter not in str((links.get(g.key) or {}).get("profile") or "").casefold()):
+            if not matches(query, g.name, str((links.get(g.key) or {}).get("profile") or "")):
                 continue
-            groups[g.launcher].append(g)
+            groups[pinned if g.key in pins else g.launcher].append(g)
         for launcher, rows in groups.items():
             if not rows:
                 continue
@@ -436,7 +457,7 @@ class GameListWidget(QWidget):
                 code, why = link_status(ln, profiles, fingerprints)
                 prof = ln.get("profile") or ""
                 val = ("⟳ " if code in ("behind", "never") else "") + prof
-                it = make_list_item(g.name, g.key, is_set=bool(prof), value=val)
+                it = make_list_item(g.name, g.key, is_set=bool(prof), value=val, fav=g.key in pins)
                 it.setToolTip(f"{g.name}\n{g.key}" + (tr('\nProfile: {value_1} — {value_2}').format(value_1=prof,
                                                          value_2=why) if prof else ""))
                 self.list.addItem(it)
@@ -559,6 +580,10 @@ class GameCardWidget(QWidget):
         self._sub.setStyleSheet(f"color:{T['muted']}; font-size:11px; font-family:{T['mono']};")
         tv.addWidget(self._sub)
         head.addLayout(tv, 1)
+        self._play_btn = QPushButton(tr("▶ Play"))
+        self._play_btn.setStyleSheet(btn_ss("primary", "sm"))
+        self._play_btn.setCursor(Qt.PointingHandCursor)
+        self._play_btn.clicked.connect(self.play)
         self._reload_btn = QPushButton(tr("↻ Refresh"))
         self._reload_btn.setStyleSheet(btn_ss("ghost", "sm"))
         self._reload_btn.setCursor(Qt.PointingHandCursor)
@@ -570,6 +595,8 @@ class GameCardWidget(QWidget):
         self._folder_btn.setCursor(Qt.PointingHandCursor)
         self._folder_btn.clicked.connect(self._open_folder)
         head.addWidget(self._folder_btn, 0, Qt.AlignTop)
+        head.addSpacing(6)
+        head.addWidget(self._play_btn, 0, Qt.AlignTop)
         lay.addLayout(head)
 
         # ── tiles ───────────────────────────────────────────────────────────
@@ -702,6 +729,10 @@ class GameCardWidget(QWidget):
         self._sub.setToolTip("\n".join([game.key] + [str(f) for f in game.folders]
                                        + ([f"prefix: {game.prefix}"] if game.prefix else [])))
         self._folder_btn.setEnabled(bool(game.folders))
+        self._play_btn.setEnabled(bool(game_uri(game)))
+        self._play_btn.setToolTip(
+            tr("Start the game through {launcher}  (F5)").format(launcher=game.launcher) if game_uri(game) else
+            tr("DRSTool can only start Steam, Lutris and Heroic games."))
         self._tricks_btn.setEnabled(game.prefix is not None and winetricks is not None)
         self._tricks_btn.setToolTip(
             tr("Install Visual C++, DirectX / D3DX, .NET and every other winetricks library into this "
@@ -709,7 +740,8 @@ class GameCardWidget(QWidget):
         self._fix_btn.hide()
         self._appid.setText("" if game_info.steam_appid(game) else str(self.link().get("appid") or ""))
         for t in self._tiles[1:]:
-            t.set("…", tr("reading …"), T["muted"])
+            if t is not self.t_advisor:         # its text is fixed: nothing is read for it
+                t.set("…", tr("reading …"), T["muted"])
         self._render_profile()
         self.reload()
 
@@ -1339,6 +1371,26 @@ class GameCardWidget(QWidget):
             return
         w.write_profile_to_games(ln.get("profile") or None, [(self.game.key, self.game.name, tgt)],
                                  ask_source=True)
+
+    def play(self):
+        w = self._win()
+        if self.game is not None and hasattr(w, "play_game"):
+            w.play_game(self.game)
+
+    def fill_menu(self, m):
+        """Right-click menu of the games list; the clicked game is the one on the card."""
+        for btn, fn in ((self._play_btn, self.play), (self._write_btn, self._write),
+                        (self._load_btn, self._load_profile), (self._folder_btn, self._open_folder)):
+            a = m.addAction(btn.text())
+            a.setEnabled(btn.isEnabled())
+            a.triggered.connect(fn)
+        m.addSeparator()
+        m.addAction(tr("Copy name")).triggered.connect(
+            lambda _c=False, t=self.game.name: QApplication.clipboard().setText(t))
+        appid = game_info.steam_appid(self.game) or str(self.link().get("appid") or "")
+        if appid:
+            m.addAction(tr("Copy Steam appid ({appid})").format(appid=appid)).triggered.connect(
+                lambda _c=False: QApplication.clipboard().setText(appid))
 
     def _load_profile(self):
         prof = self.link().get("profile")

@@ -15,6 +15,8 @@ from PySide6.QtWidgets import (
     QSizePolicy, QStyle, QStyledItemDelegate, QVBoxLayout, QWidgetItem, QWidget,
 )
 
+from drstool_core.textmatch import hits
+
 from .i18n import caps, tr
 from .base import APP_TITLE
 from .theme import _tc, ACCENT_RGB, animations_on, APPEARANCE, DENSITY_ROWS, T
@@ -165,10 +167,9 @@ class SidebarDelegate(QStyledItemDelegate):
             name_w -= 16
         shown_name = nfm.elidedText(name, Qt.ElideRight, max(0, name_w))
         flt = str(option.widget.property("filterText") or "") if option.widget is not None else ""
-        hit = shown_name.casefold().find(flt.casefold()) if flt else -1
-        if hit >= 0:                       # mark the part of the name the filter matched
+        for hit, n in hits(flt, shown_name) if flt else ():     # mark the parts of the name the filter matched
             x = text_x + nfm.horizontalAdvance(shown_name[:hit])
-            w = nfm.horizontalAdvance(shown_name[hit:hit + len(flt)])
+            w = nfm.horizontalAdvance(shown_name[hit:hit + n])
             p.setPen(Qt.NoPen)
             p.setBrush(QColor(*ACCENT_RGB, 70))
             p.drawRoundedRect(QRect(x - 1, card.center().y() - 8, w + 2, 17), 3, 3)

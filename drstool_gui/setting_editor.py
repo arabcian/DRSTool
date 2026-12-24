@@ -131,6 +131,13 @@ class SettingEditorWidget(QWidget):
         self._name_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
         header.addWidget(self._name_label, 1)
 
+        self._saved_btn = QPushButton()               # filled by MainWindow._update_saved_hint()
+        self._saved_btn.setCursor(Qt.PointingHandCursor)
+        self._saved_btn.setStyleSheet(btn_ss("ghost", "sm"))
+        self._saved_btn.clicked.connect(lambda: self.window()._restore_saved_item(self._saved_btn))
+        header.addWidget(self._saved_btn, 0, Qt.AlignVCenter)
+        self._saved_btn.hide()
+
         self._id_label = QLabel()
         self._id_label.setStyleSheet(EDITOR_ID_SS)
         self._id_label.setTextInteractionFlags(Qt.TextSelectableByMouse)

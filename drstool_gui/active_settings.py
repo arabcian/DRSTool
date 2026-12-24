@@ -13,6 +13,8 @@ from PySide6.QtWidgets import (
     QTreeWidgetItem, QVBoxLayout,
 )
 
+from drstool_core.textmatch import matches, words
+
 from .i18n import tr
 from .lookup import drs_lookup, env_def
 from .state import _change_name, _change_value, copy_state
@@ -70,6 +72,20 @@ def with_item(st: dict, item: Item, value: str) -> dict:
     return out
 
 
+def set_paused(win, item: Item, on: bool, name: str):
+    """Pause or resume one entry of the main window's launch string, as one undo step."""
+    st = win.capture_state()
+    if on:
+        value = active_items(st).get(item)
+        if value is not None:
+            win.paused.pause(item, value)
+            win.apply_state(without_item(st, item), tr("Paused: {name}").format(name=name))
+    else:
+        value = win.paused.drop(item)
+        if value is not None:
+            win.apply_state(with_item(st, item, value), tr("Resumed: {name}").format(name=name))
+
+
 class PausedItems:
     """Entries switched off for now, with their values. Lives as long as the loaded profile."""
 
@@ -81,6 +97,15 @@ class PausedItems:
 
     def drop(self, item: Item) -> Optional[str]:
         return self._items.pop(item, None)
+
+    def get(self, item: Item) -> Optional[str]:
+        return self._items.get(item)
+
+    def dump(self) -> List[list]:
+        return [[*k, v] for k, v in self._items.items()]
+
+    def load(self, rows):
+        self._items = {(str(s), str(k)): str(v) for s, k, v in rows if s in SECTIONS}
 
     def __bool__(self):
         return bool(self._items)
@@ -202,10 +227,9 @@ class ActiveSettingsDialog(QDialog):
                 yield head.child(j)
 
     def _apply_filter(self, *_):
-        words = self._filter.text().casefold().split()
+        query = words(self._filter.text())
         for li in self._items():
-            text = f"{li.text(0)} {li.data(0, _ROLE)[1]} {li.text(1)}".casefold()
-            li.setHidden(not all(w in text for w in words))
+            li.setHidden(not matches(query, li.text(0), li.data(0, _ROLE)[1], li.text(1)))
         for i in range(self._tree.topLevelItemCount()):
             head = self._tree.topLevelItem(i)
             head.setHidden(all(head.child(j).isHidden() for j in range(head.childCount())))
@@ -218,18 +242,7 @@ class ActiveSettingsDialog(QDialog):
         item = li.data(0, _ROLE)
         if item is None:
             return
-        item = tuple(item)
-        st = self._win.capture_state()
-        name = li.text(0)
-        if li.checkState(0) == Qt.Checked:
-            value = self._win.paused.drop(item)
-            if value is not None:
-                self._win.apply_state(with_item(st, item, value), tr("Resumed: {name}").format(name=name))
-        else:
-            value = active_items(st).get(item)
-            if value is not None:
-                self._win.paused.pause(item, value)
-                self._win.apply_state(without_item(st, item), tr("Paused: {name}").format(name=name))
+        set_paused(self._win, tuple(item), li.checkState(0) != Qt.Checked, li.text(0))
         QTimer.singleShot(0, self._rebuild)      # not from inside the item's own signal
 
     def _resume_all(self):

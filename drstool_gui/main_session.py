@@ -1,8 +1,12 @@
-"""Persist/restore the selected profile, navigation and filter state."""
-from PySide6.QtCore import Qt
+"""Persist/restore the selected profile, navigation and filter state, and the unsaved edits."""
+from PySide6.QtCore import Qt, QTimer
+from drstool_core import draft
 from . import base as _base
 from .app_dialogs import _qbool
+from .i18n import tr
+from .state import canon_flat, empty_state, state_as_profile, state_from_profile
 from .theme import APPEARANCE
+from .toasts import toast
 import logging
 _log = logging.getLogger(__name__)
 
@@ -19,6 +23,8 @@ class SessionMixin:
         elif tab == self.TAB_ENV and self._env_widget.currentItem():
             key = str(self._env_widget.currentItem().data(Qt.UserRole) or "")
         qs.setValue("session/key", key)
+        if self._game_card.game is not None:         # else the Games tab was never open: keep the old one
+            qs.setValue("session/game", self._game_card.game.key)
         qs.setValue("session/key_tab", tab)
         tabs = self._extra_tools._tabs
         qs.setValue("session/tool", tabs.tabText(tabs.currentIndex()).replace(" \u26a0", ""))
@@ -35,6 +41,7 @@ class SessionMixin:
                 self._chip_set.setChecked(True)
             if _qbool(qs.value("session/chip_fav", False)):
                 self._chip_fav.setChecked(True)
+            self._games_list.want_key = str(qs.value("session/game", "") or "")
             tab = self._sidebar_stack.currentIndex()
             key = str(qs.value("session/key", "") or "")
             if key and int(qs.value("session/key_tab", -1)) == tab:
@@ -54,3 +61,56 @@ class SessionMixin:
                         break
         except Exception:
             _log.debug("ignored error", exc_info=True)
+
+    # ── unsaved edits (drstool_core.draft) ──
+    def _write_draft(self):
+        """Keep what no profile holds: the edits of the loaded one, or everything without one."""
+        self._draft_timer.stop()
+        if _base._CLI_MODE or not APPEARANCE["restore"]:
+            return
+        name, cur = self.settings_manager.get_current_profile(), self.capture_state()
+        if self._dirty if name else any(cur.values()):
+            draft.save(name, cur, self.paused.dump())
+        else:
+            draft.clear()
+
+    def _restore_draft(self):
+        if _base._CLI_MODE or not APPEARANCE["restore"]:
+            return
+        d = draft.load()
+        if d is None:
+            return
+        try:
+            raw = d["state"]
+            st = state_from_profile({"settings": raw.get("settings"), "arch": raw.get("arch"),
+                                     "env_vars": raw.get("env"), "gamescope_enabled": raw.get("gs_on"),
+                                     "gamescope_flags": raw.get("gs_flags")})
+            name = d.get("profile")
+            if name not in self.settings_manager.get_profiles():
+                name = None
+            if name != self.settings_manager.get_current_profile():
+                if name:
+                    self.load_profile_by_name(name)
+                else:
+                    self.settings_manager.reset_everything()
+            if canon_flat(state_as_profile(st, True)) == canon_flat(state_as_profile(self.capture_state(), True)):
+                return
+            self.paused.load(d.get("paused") or [])
+            self.apply_state(st, tr("Unsaved edits of the last session"))
+        except Exception:                            # a damaged draft must not stop the program
+            _log.exception("unsaved edits not restored")
+            return
+        QTimer.singleShot(900, self._announce_draft)
+
+    def _announce_draft(self):
+        name = self.settings_manager.get_current_profile()
+        if self._timeline.undo_label() != tr("Unsaved edits of the last session"):
+            return                                   # something else was loaded meanwhile
+        text = (tr("Your unsaved edits to “{name}” from the last session are back").format(name=name) if name else
+                tr("Your unsaved settings from the last session are back"))
+        toast(text, "info", 12000, (tr("Discard"), self._discard_draft))
+
+    def _discard_draft(self):
+        self.paused.clear()
+        saved = self._saved_state()
+        self.apply_state(saved or empty_state(), tr("Unsaved edits discarded"))

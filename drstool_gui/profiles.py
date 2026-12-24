@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
 )
 
 from .i18n import tr
+from .last_dir import keep_dir, start_dir, start_file
 from .base import _as_dict, _as_list, _atomic_write, _CORE_ERR, share_code
 from .dialogs import ChangesDialog, ShareImportDialog
 from .links import LINKS
@@ -94,32 +95,40 @@ class ProfileManagerWidget(QWidget):
         self._refresh()
 
     def _create_profile(self):
-        name = self._profile_name.text().strip()
+        if self.save_as(self._profile_name.text()):
+            self._profile_name.clear()
+
+    def save_as(self, name: str) -> bool:
+        """Save the editor under `name`; an existing profile is replaced only after a question."""
+        name = name.strip()
+        win = self.window()
+        if name and hasattr(win, "_env_editor"):
+            win._env_editor.commit_pending_edit()
         if name and name in self.settings_manager.get_profiles():
             reply = QMessageBox.question(
                 self, tr("Overwrite profile"),
                 tr('A profile named "{value_1}" already exists.\n\nReplace it with the current settings?').format(value_1=name),
                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
             if reply != QMessageBox.Yes:
-                return
+                return False
         if name:
             # Collect env vars from MainWindow's env_widget if available
             env_vars = {}
             gs_enabled = False
             gs_flags: Dict[str, str] = {}
-            win = self.window()
             if win and hasattr(win, '_env_widget'):
                 env_vars = win._env_widget.get_env_dict()
             if win and hasattr(win, '_gamescope'):
                 gs_enabled = win._gamescope.is_enabled()
                 gs_flags = win._gamescope.get_flag_values()
-            self.settings_manager.save_profile(
+            ok = self.settings_manager.save_profile(
                 name, env_vars,
                 gamescope_enabled=gs_enabled,
                 gamescope_flags=gs_flags,
             )
-            self._profile_name.clear()
             self._refresh()
+            return ok
+        return False
 
     def _load_selected(self):
         item = self._profile_list.currentItem()
@@ -280,11 +289,12 @@ class ProfileManagerWidget(QWidget):
         prof = self.settings_manager.get_profile(name) if name else None
         if not isinstance(prof, dict):
             return
-        default = Path.home() / f"{_slugify(name) or 'profile'}.drstool.json"
-        path, _f = QFileDialog.getSaveFileName(self, tr("Export profile"), str(default),
+        default = start_file("profiles", f"{_slugify(name) or 'profile'}.drstool.json")
+        path, _f = QFileDialog.getSaveFileName(self, tr("Export profile"), default,
                                                "DRSTool profile (*.json);;All files (*)")
         if not path:
             return
+        keep_dir("profiles", path)
         try:
             _atomic_write(Path(path), profile_export_text(name, prof))
         except OSError as ex:
@@ -292,10 +302,11 @@ class ProfileManagerWidget(QWidget):
                                                                value_2=ex))
 
     def _import_file(self):
-        path, _f = QFileDialog.getOpenFileName(self, tr("Import profile(s)"), str(Path.home()),
+        path, _f = QFileDialog.getOpenFileName(self, tr("Import profile(s)"), start_dir("profiles"),
                                                "DRSTool profile / profiles.json (*.json);;All files (*)")
         if not path:
             return
+        keep_dir("profiles", path)
         try:
             profs = parse_profile_import(Path(path).read_text(encoding="utf-8"))
         except (OSError, ValueError) as ex:
