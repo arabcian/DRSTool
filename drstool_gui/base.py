@@ -49,13 +49,15 @@ from drstool_core.fsutil import atomic_write  # noqa: E402
 
 APP_TITLE = "DXVK NVAPI DRS Settings Configurator"
 
-# Uygulama ikonu: script'in yanındaki assets/drstool.png dosyasından yüklenir.
+# Uygulama ikonu: script'in yanındaki assets/drstool-256.png dosyasından yüklenir.
 # Wayland altında sistem barı/taskbar ikonu genellikle .desktop dosyasındaki
 # Icon= alanına göre eşleşir; paket kurulumunda .desktop girdisini ebuild
 # sağlar (bkz. main()).
 APP_ID = "drstool"
 _SCRIPT_DIR = Path(__file__).resolve().parent.parent      # project root (parent of the drstool_gui package)
-ICON_PATH = _SCRIPT_DIR / "assets" / "drstool.png"
+# 256 px copy of drstool.png: the 1024 px original took 25 ms to decode at every start and was
+# handed to the window manager at full size (4 MB).
+ICON_PATH = _SCRIPT_DIR / "assets" / "drstool-256.png"
 
 
 def _as_list(v) -> list:

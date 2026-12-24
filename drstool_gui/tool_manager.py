@@ -40,7 +40,7 @@ from .theme import T
 from .toasts import toast
 from .user_catalog import user_tm_tools
 from .tool_ui import _tool_btn, _TOOL_GROUP_SS
-from .widgets import _COMBO_QSS, _desc_label, _MONO_BOX_QSS, FlowLayout
+from .widgets import _COMBO_QSS, _desc_label, _MONO_BOX_QSS, FlowLayout, set_progress
 
 _log = logging.getLogger(__name__)
 
@@ -1119,7 +1119,7 @@ class ToolManagerWidget(QWidget):
     def _on_progress(self, done: int, total: int, stage: str):
         self._bar.setRange(0, 1000 if total > 0 else 0)
         if total > 0:
-            self._bar.setValue(min(1000, done * 1000 // total))
+            set_progress(self._bar, min(1000, done * 1000 // total))
             self._stage.setText(f"{stage}  {ngx_human(done)} / {ngx_human(total)}" if stage == "Downloading"
                                 else f"{stage}  {min(100, done * 100 // total)}%")
         else:

@@ -414,6 +414,7 @@ TR.update({
     'Works': 'Çalışıyor',
     'Still crashes': 'Hâlâ çöküyor',
     'Check kernel log': 'Çekirdek günlüğünü denetle',
+    'Reading the kernel log…': 'Çekirdek günlüğü okunuyor…',
     'Start over': 'Baştan başla',
     'Keep result': 'Sonucu koru',
     'Stop and restore': 'Durdur ve geri yükle',

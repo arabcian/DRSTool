@@ -23,8 +23,9 @@ class SessionMixin:
         elif tab == self.TAB_ENV and self._env_widget.currentItem():
             key = str(self._env_widget.currentItem().data(Qt.UserRole) or "")
         qs.setValue("session/key", key)
-        if self._game_card.game is not None:         # else the Games tab was never open: keep the old one
-            qs.setValue("session/game", self._game_card.game.key)
+        card = self._built_game_card
+        if card is not None and card.game is not None:         # else the Games tab was never open: keep the old one
+            qs.setValue("session/game", card.game.key)
         qs.setValue("session/key_tab", tab)
         tabs = self._extra_tools._tabs
         qs.setValue("session/tool", tabs.tabText(tabs.currentIndex()).replace(" \u26a0", ""))

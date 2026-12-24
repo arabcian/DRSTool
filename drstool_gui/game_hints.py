@@ -973,7 +973,7 @@ class GameHintsWidget(QWidget):
             if not gl.games:
                 gl.rescan()               # the Games tab has not been opened yet
         self._fill_games()
-        card = getattr(self.window(), "_game_card", None)
+        card = getattr(self.window(), "_built_game_card", None)
         if card is not None and card.game is not None and not self._games.currentText() and not self._info:
             self.select_game(card.game.key, fetch=False)     # no network until the user asks
 

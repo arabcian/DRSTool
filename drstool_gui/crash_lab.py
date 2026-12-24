@@ -104,6 +104,22 @@ class _TriageWorker(QThread):
             self.failed.emit(self.seq, str(ex))
 
 
+class _KernelLogWorker(QThread):
+    """The journal / dmesg read of the search: up to 8 s each on a slow disk."""
+    done = Signal(object)
+
+    def __init__(self, collect, start, end):
+        super().__init__()
+        self._collect, self._span = collect, (start, end)
+
+    def run(self):
+        try:
+            result = self._collect(*self._span)
+        except Exception as ex:               # noqa: BLE001 - reported in the evidence line
+            result = {"status": "unavailable", "reason": str(ex), "events": []}
+        self.done.emit(result)
+
+
 # ─────────────────────────────── triage ───────────────────────────────
 class CrashTriageWidget(QWidget):
     send_to_search = Signal(list, object, object)  # suspects, seconds until the crash, Xid hint (or None)
@@ -297,7 +313,8 @@ class CrashSearchWidget(QWidget):
         self._ok.clicked.connect(self._answer_works)
         self._bad.clicked.connect(self._answer_crashes)
         self._undo.clicked.connect(self.undo)
-        self._kernel.clicked.connect(self._show_kernel)
+        self._kernel_done = None                 # what to do with the kernel log being read
+        self._kernel.clicked.connect(lambda: self._read_kernel_log(self._show_kernel))
         self._restart.clicked.connect(self._start_over)
         self._finish_btn.clicked.connect(self.keep_result)
         self._stop.clicked.connect(self.restore)
@@ -318,10 +335,35 @@ class CrashSearchWidget(QWidget):
         self._step()
 
     def _answer_works(self):
-        self.answer(False)
+        self._read_kernel_log(lambda now, log: self.answer(False, now, log))
 
     def _answer_crashes(self):
-        self.answer(True)
+        self._read_kernel_log(lambda now, log: self.answer(True, now, log))
+
+    def _read_kernel_log(self, then):
+        """then(time of the click, kernel log since the test started), read off the GUI thread."""
+        now = self.now()
+        if not self._applied_at:
+            then(now, {})
+            return
+        enabled = [(b, b.isEnabledTo(self)) for b in self._buttons]
+        for b in self._buttons:
+            b.setEnabled(False)
+        self._evidence.setText(tr("Reading the kernel log…"))
+
+        def finish(log):
+            for b, on in enabled:
+                b.setEnabled(on)
+            self._evidence.clear()
+            then(now, log)
+        self._kernel_done = finish
+        worker = _KernelLogWorker(self.collect, self._applied_at, now + 5)     # no parent: TASKS keeps it
+        worker.done.connect(self._on_kernel_log)
+        TASKS.retain(worker).start()
+
+    def _on_kernel_log(self, log):
+        finish, self._kernel_done = self._kernel_done, None
+        finish(log)
 
     # ── session storage ──
     @staticmethod
@@ -441,9 +483,12 @@ class CrashSearchWidget(QWidget):
     def resume(self):
         self._step(keep_clock=True)
 
-    def answer(self, fails: bool):
+    def answer(self, fails: bool, now=None, kernel_log=None):
+        """`now` and `kernel_log`: when the button was pressed and the log read since; without
+        them both are taken here."""
         s = self._search
-        elapsed = self.now() - self._applied_at if self._applied_at else 0.0
+        now = self.now() if now is None else now
+        elapsed = now - self._applied_at if self._applied_at else 0.0
         if isinstance(s, xid_analysis.AdaptiveSearch):
             measured = self._actual_duration.value()
             if measured > 0:
@@ -453,7 +498,7 @@ class CrashSearchWidget(QWidget):
                 return
             elif not self.confirm(tr("Confirm active gameplay time"), tr("The elapsed wall time is {time}. Count it only if you were actually playing for that duration, or enter the real duration.").format(time=_mmss(elapsed))):
                 return
-        xids = self._kernel_xids()
+        xids = self._kernel_xids(now, kernel_log)
         if not fails:
             doubt = [early_works_warning(elapsed, [self._crash_hint],
                                          [e for e, a in zip(self._elapsed, s.answers) if a])]
@@ -496,17 +541,17 @@ class CrashSearchWidget(QWidget):
         self._step()
 
     # ── evidence ──
-    def _kernel_xids(self) -> list:
+    def _kernel_xids(self, now, k=None) -> list:
         if not self._applied_at:
             return []
-        k = self.collect(self._applied_at, self.now() + 5)
+        if k is None:
+            k = self.collect(self._applied_at, now + 5)
         return list(dict.fromkeys(e["xid"] for e in k.get("events", []) if e.get("xid") is not None))
 
-    def _show_kernel(self):
+    def _show_kernel(self, _now, k):
         if not self._applied_at:
             self._evidence.setText(tr("No test is running."))
             return
-        k = self.collect(self._applied_at, self.now() + 5)
         ev = k.get("events", [])
         if k.get("status") != "ok":
             self._evidence.setText(tr("Kernel log unavailable: {reason}").format(reason=k.get("reason", "")))

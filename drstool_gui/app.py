@@ -1,5 +1,6 @@
 """Application entry point: main()."""
 
+import gc
 import logging
 import os
 import sys
@@ -37,6 +38,7 @@ def main():
     if _cli_wants(cli_args):
         cli_run(cli_args)                     # headless; exits
     sys.argv = sys.argv[:1] + cli_rest        # whatever is left belongs to Qt
+    gc.disable()                              # until the window is up, see gc.freeze() below
     # Imported here: a game start through --run must not load the whole GUI first
     from .app_dialogs import UXFilter
     from .main_window import MainWindow
@@ -110,6 +112,10 @@ def main():
     if cli_args.profile and not window.load_profile_by_name(cli_args.profile):
         window.statusBar().showMessage(tr('No such profile: {value_1}').format(value_1=cli_args.profile), 8000, "error")
     window.show()
+    # The window's own objects live as long as the program: without this, every full collection
+    # walks all of them again and stalls the interface for 10-20 ms.
+    gc.freeze()
+    gc.enable()
     sys.exit(app.exec())
 
 

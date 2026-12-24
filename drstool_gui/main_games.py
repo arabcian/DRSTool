@@ -82,11 +82,10 @@ class GameLinksMixin:
             toast(tr("Could not start {value_1}").format(value_1=argv[0]), "error", 6000)
 
     def _apply_target(self, target: dict) -> tuple:
-        w = {"lutris": self._lutris_sync_widget, "steam": self._steam_sync,
-             "heroic": self._heroic_sync, "bottles": self._bottles_sync}.get(target.get("kind"))
-        if w is None:
+        tab = {"lutris": "Lutris", "steam": "Steam", "heroic": "Heroic", "bottles": "Bottles"}.get(target.get("kind"))
+        if tab is None:
             return False, f"no sync tab for “{target.get('kind')}”"
-        return w.apply_target(target)
+        return self.sync_page(tab).apply_target(target)
 
     def _confirm_load_for_write(self, profile: str) -> bool:
         """Writing a profile writes the editor, so the saved profile has to be in it."""
@@ -166,7 +165,7 @@ class GameLinksMixin:
                 QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes) != QMessageBox.Yes:
             return []
         steam = [t.get("path") for _k, _n, t in items if t.get("kind") == "steam"]
-        closed = free_steam(self, tr("Write to game"), self._steam_sync.backend.busy(), steam[0]) if steam else ""
+        closed = free_steam(self, tr("Write to game"), self.sync_page("Steam").backend.busy(), steam[0]) if steam else ""
         if steam and not closed and len(steam) == len(items):
             return []                                # with other launchers' games in the list those are written
         results = []

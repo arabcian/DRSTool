@@ -308,6 +308,7 @@ install.sh / uninstall.sh  interactive installer for any distribution
 drstool_core/              Qt-free code: catalog (models, loader, data/*.json), share codes, Steam shortcuts, game / DLL scan, DLL swap, game info and profile ↔ game links
 tests/                     unit tests (core) and offscreen GUI tests
 assets/drstool.png         application icon
+assets/drstool-256.png     the same icon at window size, loaded at start
 data/drstool.desktop       desktop entry (pip / Arch)
 drstool-9999.ebuild        Gentoo ebuild
 packaging/arch/PKGBUILD    Arch Linux package (drstool-git)
