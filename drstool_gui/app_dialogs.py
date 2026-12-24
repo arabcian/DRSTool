@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 from .base import APP_ID
 from .i18n import caps, tr, current_language
 from drstool_core.i18n import translate
+from drstool_core.update_check import MANUAL, OFF, WEEKLY
 from .theme import _load_appearance, ACCENT_PRESETS, APPEARANCE, btn_ss, T
 from .widgets import NavTab
 
@@ -156,6 +157,18 @@ class AppearanceDialog(QDialog):
         self._review = QCheckBox(tr("Show the changes and ask before overwriting a profile"))
         self._review.setChecked(ap["review_save"])
         lay.addWidget(self._review)
+        updates = QHBoxLayout()
+        label = QLabel(tr("Look for new versions"))
+        self._updates = QComboBox()
+        for code, text in ((OFF, "Never"), (WEEKLY, "Once a week"), (MANUAL, "Only when I ask")):
+            self._updates.addItem(tr(text), code)
+        self._updates.setCurrentIndex(max(0, self._updates.findData(str(QSettings(APP_ID, APP_ID).value("updates/mode", OFF)))))
+        self._updates.setToolTip(tr("Asks GitHub, GitLab, Codeberg and NVIDIA for the newest version of what is installed here: "
+                                    "DRSTool, Proton, Wine, DXVK and DLSS builds. Nothing is downloaded."))
+        label.setBuddy(self._updates)
+        updates.addWidget(label)
+        updates.addWidget(self._updates, 1)
+        lay.addLayout(updates)
         note = QLabel(tr("Theme, accent, density and scale are read at start-up, so they apply after a restart. "
                       "The accent also colours “ok” states, which are green by default."))
         note.setWordWrap(True)
@@ -189,6 +202,7 @@ class AppearanceDialog(QDialog):
         self._restore.setChecked(True)
         self._animations.setChecked(True)
         self._review.setChecked(False)
+        self._updates.setCurrentIndex(self._updates.findData(OFF))
 
     def _save(self, restart: bool):
         ap = APPEARANCE
@@ -206,6 +220,7 @@ class AppearanceDialog(QDialog):
             qs.setValue("appearance/animations", self._animations.isChecked())
             qs.setValue("appearance/review_save", self._review.isChecked())
             qs.setValue("appearance/language", new_language)
+            qs.setValue("updates/mode", self._updates.currentData())
             qs.sync()
         except Exception:
             _log.debug("ignored error", exc_info=True)

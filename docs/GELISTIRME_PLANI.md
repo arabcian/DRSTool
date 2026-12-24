@@ -35,7 +35,7 @@ bölüneceğidir.
 | 11 | 11 | Oturumda GPU telemetrisi | 2 | M | 1 | 9 | Kod tamam, RTX makinede A/B denemesi bekliyor |
 | 12 | 30b | Oyun kartını parçalara ayırma | 2 | M | 1 | yok | Tamamlandı |
 | 13 | 12 | Ekranı otomatik tanıma | 2 | M | 2 | 30b | Başlamadı |
-| 14 | 18 | Güncelleme bildirimi | 3 | S | 1 | 24 | Başlamadı |
+| 14 | 18 | Güncelleme bildirimi | 3 | S | 1 | 24 | Tamamlandı |
 | 15 | 30c | Ana pencere kurulumunu bölme | 3 | M | 1 | yok | Tamamlandı |
 | 16 | 5 | "Ne değişti?" paneli | 3 | M | 2 | 18, 30c | Başlamadı |
 | 17 | 30d | Lutris yazma mantığını çekirdeğe taşıma | 3 | M | 1 | 29 | Tamamlandı |

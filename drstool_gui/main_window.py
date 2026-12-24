@@ -73,6 +73,7 @@ from .tasks import TASKS
 from .theme import btn_ss, pill_ss, SCROLLABLE_CONTROL_QSS, T
 from .toasts import _install_toasts, toast, ToastStatusBar
 from .tool_ui import ExtraToolsSidebarWidget
+from .update_notice import update_mode, UpdateNotifier
 from .widgets import _fmt_drs_value, BrandMark, EmptyState, FlowLayout, NavSegment, NavTab
 
 _log = logging.getLogger(__name__)
@@ -311,6 +312,9 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         _mm.addAction(tr("Appearance…\tCtrl+,")).triggered.connect(self.open_appearance)
         _mm.addAction(tr("Keyboard shortcuts\tF1")).triggered.connect(self.open_shortcuts)
         _mm.addAction(tr("Background tasks")).triggered.connect(self._tasks_menu)
+        self._updates_act = _mm.addAction(tr("Check for updates"))
+        self._updates_act.triggered.connect(lambda: self._updates.check_now())
+        _mm.aboutToShow.connect(lambda: self._updates_act.setVisible(update_mode() != "off"))
         _mm.addSeparator()
         _mm.addAction(tr("Crash triage\tCtrl+7")).triggered.connect(self._open_crash_triage)
         _mm.addAction(tr("Find the breaking setting")).triggered.connect(self._open_bisect)
@@ -648,6 +652,7 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         self._chip_new.setVisible(self._sidebar_stack.currentIndex() == self.TAB_ENV)
         QTimer.singleShot(300, SYSHUB.refresh)
         QTimer.singleShot(400, recover_interrupted)
+        self._updates = UpdateNotifier(self)
         self._schedule_lint()
         self._timeline = UndoTimeline(self.capture_state())
         self._update_undo_ui()

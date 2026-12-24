@@ -27,7 +27,7 @@ from PySide6.QtWidgets import (
 
 from drstool_core import archive_health, safe_archive, tool_recovery
 from drstool_core.file_transactions import atomic_write_json, file_lock
-from drstool_core import launcher_paths, net
+from drstool_core import launcher_paths, net, update_check
 from drstool_core.catalog import DATA_DIR
 
 from .i18n import tr
@@ -1305,7 +1305,18 @@ class ToolManagerWidget(QWidget):
         self._refresh()
         if l is not None and l.key == "steam":
             self._say(tr("Restart Steam to see the new tool under Properties › Compatibility."))
+        self._no_longer_news(results)
         toast(tr('Installed {value_1}').format(value_1=', '.join((r['tool'] + ' ' + r['version'] for r in results))), "ok")
+
+    @staticmethod
+    def _no_longer_news(results: list):
+        from .update_notice import tool_component_id
+        done = {tool_component_id(r["tool"], tm_variant(TM_BY_NAME[r["tool"]], r["version"])): r["version"]
+                for r in results if r.get("tool") in TM_BY_NAME}
+        try:
+            update_check.UpdateStore().installed(done)
+        except OSError:
+            _log.debug("ignored error", exc_info=True)
 
     # -- installed list -------------------------------------------------------
     def _refresh(self):
@@ -1400,7 +1411,7 @@ class ToolManagerWidget(QWidget):
         # unpack over the installed one, which without it always failed "already exists".
         w = _TMWorker("install", launcher=l, jobs=[tuple(j) for j in jobs.values()], force=True,
                       keep_archive=self._keep_archive.isChecked())
-        w.done.connect(lambda _r: self._refresh())
+        w.done.connect(lambda r: (self._no_longer_news(r), self._refresh()))
         self._start(w, f"Tool Manager: update {len(jobs)} tool(s)")
 
     def _remove(self):

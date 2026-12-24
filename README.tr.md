@@ -206,6 +206,8 @@ Lutris de kendi yapılandırmasına yazar; bir oyunu iki yerde de düzenlerseniz
 ### Ağ erişimi
 DRSTool'un çoğu çevrimdışı çalışır. Şu özellikler yalnızca düğmelerine bastığınızda internete bağlanır: **Upstream drift** (GitHub raw dosyaları), **DLL Manager** › *Check for updates* / *Update* (NVIDIA NGX sunucuları ve GitHub sürümleri), **Tool Manager** (GitHub / GitLab / Codeberg sürümleri ve araç arşivleri), **Game hints** (ProtonDB özeti ve PCGamingWiki), **Games** kartındaki *Fetch* (ProtonDB özeti), **Community tips** (GitHub raw üzerinden ProtonDB rapor dökümü, ~70 MB, yalnızca indirme düğmesine bastığınızda).
 
+Kendiliğinden çalışabilen tek denetim vardır, o da siz açarsanız: *Menü › Görünüm › Yeni sürümleri denetle* (varsayılan: hiçbir zaman; haftada bir ya da yalnızca menüden seçilebilir). Burada kurulu bileşenlerin (DRSTool, Tool Manager sürümleri, DLSS / Streamline dosyaları, Wine prefix'lerindeki DXVK, vkd3d-proton ve dxvk-nvapi) en yeni sürümünü GitHub, GitLab, Codeberg ve NVIDIA NGX sunucusuna sorar. Sizinle ilgili bilgi göndermez, hiçbir şey indirmez, her yeni sürümü bir kez bildirir; istenen sürüm atlanabilir.
+
 ### DRSTool dosyalarını nerede tutar
 | Yol | İçerik |
 |---|---|
@@ -214,6 +216,7 @@ DRSTool'un çoğu çevrimdışı çalışır. Şu özellikler yalnızca düğmel
 | `~/.config/drstool/dxvk/` | "config dir" modunda oluşturulan `dxvk.conf` dosyaları |
 | `~/.local/share/drstool/launchers/` | Shortcut sekmesinin betikleri (`.desktop` dosyaları `~/.local/share/applications/drstool-*.desktop` altına gider) |
 | `~/.local/state/drstool/draft.json` | kaydedilene veya bırakılana kadar kaydedilmemiş düzenlemeler |
+| `~/.local/state/drstool/updates.json` | son güncelleme denetimi, bildirilen ve atlanan sürümler |
 | `~/.local/state/drstool/runner-migrations/` | *Oyunları taşı* işleminden önceki başlatıcı dosyaları (son 20) |
 | `~/.cache/drstool/hints/`, `~/.cache/drstool/logs/` | Game hints önbelleği; "Enable logging vars" ile yazılan loglar |
 | `~/.local/share/drstool/dll-backups/` | DLL Manager'ın değiştirdiği DLL'lerin orijinalleri (oyun başına son 10) |

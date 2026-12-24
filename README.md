@@ -211,6 +211,8 @@ Lutris writes to its own config as well; if you edit a game in both places, use 
 ### Network access
 Most of DRSTool works offline. These features contact the internet only when you press their button: **Upstream drift** (GitHub raw files), **DLL Manager** › *Check for updates* / *Update* (NVIDIA NGX servers and GitHub releases), **Tool Manager** (GitHub / GitLab / Codeberg releases and the tool archives), **Game hints** (ProtonDB summary and PCGamingWiki), the **Games** card's *Fetch* (ProtonDB summary), **Community tips** (the ProtonDB report dump from GitHub raw files, ~70 MB, only when you press its download button).
 
+One check can run by itself, and only if you switch it on: *Menu › Appearance › Look for new versions* (default: never; or once a week, or only from the menu). It asks GitHub, GitLab, Codeberg and NVIDIA's NGX server for the newest version of the components installed here (DRSTool, Tool Manager builds, DLSS / Streamline files, DXVK, vkd3d-proton and dxvk-nvapi in Wine prefixes). It sends no information about you, downloads nothing, shows one notice per new version, and a version can be skipped.
+
 ### Where DRSTool keeps its files
 | Path | Content |
 |---|---|
@@ -219,6 +221,7 @@ Most of DRSTool works offline. These features contact the internet only when you
 | `~/.config/drstool/dxvk/` | `dxvk.conf` files created in "config dir" mode |
 | `~/.local/share/drstool/launchers/` | scripts created by the Shortcut tab (the `.desktop` files go to `~/.local/share/applications/drstool-*.desktop`) |
 | `~/.local/state/drstool/draft.json` | unsaved edits, until they are saved or discarded |
+| `~/.local/state/drstool/updates.json` | last update check, announced and skipped versions |
 | `~/.local/state/drstool/runner-migrations/` | launcher files before and during a *Move games* run (last 20) |
 | `~/.cache/drstool/hints/`, `~/.cache/drstool/logs/` | Game hints cache; logs written when "Enable logging vars" is used |
 | `~/.local/share/drstool/dll-backups/` | originals of DLLs replaced by the DLL Manager (last 10 per game) |
