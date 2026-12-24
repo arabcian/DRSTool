@@ -60,6 +60,7 @@ from .profile_io import profile_share_code, unique_profile_name
 from .profiles import ProfileManagerWidget
 from .perf_trace import GuiPerfTimer
 from .recipes import all_recipes, recipe_coverage, recipe_ops, recipe_requirement
+from .runner_migration_ui import recover_interrupted
 from .setting_editor import SettingEditorWidget
 from .settings_list import SettingsListWidget
 from .settings_manager import SettingsManager
@@ -646,6 +647,7 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         self._chips.setVisible(self._sidebar_stack.currentIndex() in (self.TAB_DRS, self.TAB_ARCH, self.TAB_ENV))
         self._chip_new.setVisible(self._sidebar_stack.currentIndex() == self.TAB_ENV)
         QTimer.singleShot(300, SYSHUB.refresh)
+        QTimer.singleShot(400, recover_interrupted)
         self._schedule_lint()
         self._timeline = UndoTimeline(self.capture_state())
         self._update_undo_ui()

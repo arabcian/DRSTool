@@ -106,6 +106,20 @@ def steam_libraries(root: Path) -> List[Path]:
 STEAM_TOOL_NAMES = re.compile(r"^(Proton\b|Steam Linux Runtime|Steamworks Common|SteamVR\b)", re.I)
 
 
+def official_proton_name(dirname: str) -> str:
+    """Steam's internal name of a Proton it installs itself: "Proton 9.0 (Beta)" -> proton_9."""
+    low = dirname.lower()
+    if "experimental" in low:
+        return "proton_experimental"
+    if "hotfix" in low:
+        return "proton_hotfix"
+    m = re.match(r"proton\s+(\d+)\.(\d+)", low)
+    if m:
+        major, minor = m.groups()
+        return f"proton_{major}" if minor == "0" else f"proton_{major}{minor}"
+    return ""
+
+
 def _parse_app_manifest(text: str) -> Tuple[str, str, str] | None:
     try:
         app = _read_vdf(text).get('appstate', {})

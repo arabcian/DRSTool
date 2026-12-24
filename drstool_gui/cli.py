@@ -109,6 +109,9 @@ def _cli_parse(argv):
     g.add_argument("--trial-end", metavar="TRIAL_ID", help=tr("end a trial: restore the original file, or --keep the trial"))
     g.add_argument("--trial-run", metavar="TRIAL_ID", help=tr("run a command, then end the trial: --trial-run ID [--keep] -- COMMAND"))
     g.add_argument("--tool-usage", metavar="TOOL_DIR", help=tr("games and profiles that use a Proton/Wine build (JSON)"))
+    g.add_argument("--migrate-runner", metavar=("OLD", "NEW"), nargs="*",
+                   help=tr("move every game from one Proton/Wine build to another (preview with --dry-run); "
+                           "--migrate-runner --undo reverts the last move"))
     g.add_argument("--archive-health", action="store_true", help=tr("check the saved offline tool archives (JSON)"))
     g.add_argument("--explain-setting", metavar="NAME", help=tr("show what a setting needs and what overrides it (JSON)"))
     g.add_argument("--storage-budget", action="store_true", help=tr("disk space used by DRSTool data per game (JSON)"))
@@ -399,7 +402,7 @@ def _incident_cli(argv) -> int:
 _FEATURE_COMMANDS = ('--restore-preview', '--prefix-map', '--session-files', '--trials',
                      '--trial-end', '--trial-run', '--tool-usage', '--archive-health',
                      '--explain-setting', '--storage-budget', '--driver-check',
-                     '--modernize', '--whats-new')
+                     '--modernize', '--whats-new', '--migrate-runner')
 
 
 def _scan_games():
@@ -418,7 +421,7 @@ def _features_cli(argv) -> int:
     """Restore preview, prefix map, session folders, trials, tool usage, archive
     health, setting dependencies, storage budget, driver notes, outdated settings and
     catalog news. Only --restore-preview --apply, --archive-health --remove, --trial-end,
-    --trial-run and --modernize --apply write anything."""
+    --trial-run, --modernize --apply and --migrate-runner write anything."""
     mode = argv[0]
     parser = _ArgumentParser(prog=f'drstool {mode}', allow_abbrev=False)
     command = []
@@ -450,6 +453,12 @@ def _features_cli(argv) -> int:
     elif mode == '--tool-usage':
         parser.add_argument('tool_dir', type=Path)
         parser.add_argument('--alternative', default='', help=tr('preview a move to this build'))
+    elif mode == '--migrate-runner':
+        parser.add_argument('old', nargs='?', default='', help=tr('build the games use now (name or folder)'))
+        parser.add_argument('new', nargs='?', default='', help=tr('installed build to move them to'))
+        parser.add_argument('--dry-run', action='store_true', help=tr('only print the changes'))
+        parser.add_argument('-y', '--yes', action='store_true', help=tr('write without asking'))
+        parser.add_argument('--undo', action='store_true', help=tr('put the files of the last move back'))
     elif mode == '--archive-health':
         parser.add_argument('--verify', action='store_true', help=tr('recompute every SHA-512 (slow)'))
         parser.add_argument('--remove', type=Path, nargs='+', default=[],
@@ -532,6 +541,10 @@ def _features_cli(argv) -> int:
                                           alternative=opts.alternative)
             _print_json(report)
             return 0
+        if mode == '--migrate-runner':
+            if bool(opts.undo) == bool(opts.old or opts.new) or bool(opts.old) != bool(opts.new):
+                parser.error(tr('expected OLD NEW, or --undo'))
+            return _migrate_runner(opts)
         if mode == '--archive-health':
             from drstool_core import archive_health
             if opts.remove:
@@ -576,6 +589,64 @@ def _features_cli(argv) -> int:
         print(tr('drstool: {value_1}: {value_2}').format(value_1=mode, value_2=ex), file=sys.stderr)
         return 2
     return 2
+
+
+def _migrate_runner(opts) -> int:
+    from drstool_core import runner_migration as rm
+    from .steam_process import steam_running
+
+    def err(msg):
+        print(f"drstool: {msg}", file=sys.stderr)
+
+    def confirmed(question):
+        if opts.yes:
+            return True
+        if not sys.stdin.isatty():
+            err(tr("refusing to write without --yes (use --dry-run to preview)"))
+            return False
+        return input(question).strip().lower() in ("y", "yes")
+
+    steam_busy = tr("Steam is running — close it first (it rewrites config.vdf on exit).")
+    for item in rm.recover(steam_running=steam_running):
+        err(tr('an interrupted move was rolled back: {value_1}').format(value_1=item['folder']))
+    if opts.undo:
+        folder = rm.last_migration()
+        if folder is None:
+            err(tr('there is no move to undo'))
+            return 1
+        files = rm.targets(folder)
+        print("\n".join(map(str, files)))
+        if opts.dry_run:
+            return 0
+        if steam_running() and any(f.name == 'config.vdf' for f in files):
+            err(steam_busy)
+            return 1
+        if not confirmed(tr("Put these files back? [y/N] ")):
+            return 1
+        print(tr('{value_1} file(s) restored').format(value_1=rm.undo(folder)))
+        return 0
+    todo = rm.plan(_scan_games(), rm.names_of(opts.old), opts.new)
+    for item in todo.ready:
+        print(f"{item.name} [{item.launcher}]  {item.old} → {item.new}")
+    for item in todo.blocked:
+        err(f"{item.name} [{item.launcher}]: {tr(item.reason)}")
+    if not todo.files:
+        err(tr('no game to move'))
+        return 1
+    if opts.dry_run or not opts.yes:
+        sys.stdout.write(todo.diff())
+    print(tr(rm.PREFIX_NOTE))
+    if opts.dry_run:
+        return 0
+    if todo.touches_steam() and steam_running():
+        err(steam_busy)
+        return 1
+    if not confirmed(tr("Write these changes? [y/N] ")):
+        return 1
+    folder = rm.apply(todo)
+    print(tr('{value_1} game(s) moved. Undo with: drstool --migrate-runner --undo').format(value_1=len(todo.ready)))
+    print(folder)
+    return 0
 
 
 def _profile_check(opts, mode) -> int:

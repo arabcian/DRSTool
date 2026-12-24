@@ -1075,6 +1075,11 @@ class ToolManagerWidget(QWidget):
                               "Steam must be closed."))
         self._bdef.clicked.connect(self._set_default)
         r.addWidget(self._bdef)
+        self._bmove = _tool_btn(tr("Move games…"))
+        self._bmove.setToolTip(tr("Switch the games that use the selected build to another installed one, in Steam, "
+                                  "Lutris, Heroic and Bottles at once. Shows every change first."))
+        self._bmove.clicked.connect(lambda: self._migrate())
+        r.addWidget(self._bmove)
         self._brm = _tool_btn(tr("Remove selected"), bg="#3a1010", border="#7a2020", fg="#e07070")
         self._brm.clicked.connect(self._remove)
         r.addWidget(self._brm)
@@ -1333,6 +1338,7 @@ class ToolManagerWidget(QWidget):
         self._bfetch.setEnabled(idle and not offline)
         self._binst.setEnabled(idle and l is not None and self._vc.currentData() is not None)
         self._brm.setEnabled(idle and bool(sel))
+        self._bmove.setEnabled(idle and len(sel) == 1 and sel[0].kind in ("proton", "wine"))
         self._bupd_chk.setEnabled(idle and not offline)
         self._bupd.setEnabled(idle and not offline and any(self._update_for(e) for e in sel))
         self._bdef.setEnabled(idle and l is not None and l.key == "steam" and len(sel) == 1
@@ -1406,10 +1412,17 @@ class ToolManagerWidget(QWidget):
         if users:
             names += "\n\n" + tr("Games set to use them:") + "\n" + "\n".join(
                 f"  • {u['name']} [{u['launcher']}] — {u['configured']}" for u in users[:15])
-        if QMessageBox.question(self, tr("Remove tools"),
-                                tr('Delete {value_1} folder(s) from {value_2}?\n\n{value_3}\n\nGames that use them fall back to another tool.').format(value_1=len(sel),
-                                   value_2=sel[0].path.parent,
-                                   value_3=names)) != QMessageBox.Yes:
+        box = QMessageBox(QMessageBox.Question, tr("Remove tools"),
+                          tr('Delete {value_1} folder(s) from {value_2}?\n\n{value_3}\n\nGames that use them fall back to another tool.').format(value_1=len(sel),
+                             value_2=sel[0].path.parent,
+                             value_3=names), QMessageBox.Yes | QMessageBox.No, self)
+        box.setDefaultButton(QMessageBox.No)
+        move = box.addButton(tr("Move these games first…"), QMessageBox.ActionRole) if users else None
+        answer = box.exec()
+        if move is not None and box.clickedButton() is move:
+            self._migrate(sel)
+            return
+        if answer != QMessageBox.Yes:
             return
         for e in sel:
             try:
@@ -1418,6 +1431,16 @@ class ToolManagerWidget(QWidget):
             except (OSError, RuntimeError) as ex:
                 self._say(f"✘ {e.path.name}: {ex}")
         self._refresh()
+
+    def _migrate(self, sel: Optional[List[TMInstalled]] = None):
+        """Move the games of the selected build to another one."""
+        from .runner_migration_ui import MigrateDialog
+        sel = sel or self._selected()
+        if not sel:
+            return
+        dlg = MigrateDialog([e.path for e in sel], self)
+        dlg.migrated.connect(self._say)
+        dlg.exec()
 
     def _set_default(self):
         l, sel = self._launcher(), self._selected()
