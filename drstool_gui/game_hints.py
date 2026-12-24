@@ -471,12 +471,13 @@ class _IndexWorker(QThread):
     def run(self):
         try:
             name = find_latest_dump()
-            self.progress.emit(f"Downloading {name} …")
+            self.progress.emit(tr("Downloading {value_1} …").format(value_1=name))
             req = urllib.request.Request(PROTONDB_DUMP_BASE + name, headers={"User-Agent": "DRSTool/1.0"})
             with urllib.request.urlopen(req, timeout=60) as r:
                 total = int(r.headers.get("Content-Length") or 0)
                 cr = _CountingReader(r, total, lambda n, t: self.progress.emit(
-                    f"Reading {name}: {n / 1e6:.0f}" + (f" / {t / 1e6:.0f}" if t else "") + " MB …"))
+                    tr("Reading {value_1}: {value_2} MB …").format(
+                        value_1=name, value_2=f"{n / 1e6:.0f}" + (f" / {t / 1e6:.0f}" if t else ""))))
                 build_env_index(cr, name)
             self.done.emit("")
         except Exception as ex:
@@ -491,22 +492,24 @@ def proton_fork_advice(pd: Optional[dict], installed: List[str]) -> List[str]:
     r, t = _TIER_RANK.get(tier), _TIER_RANK.get(trend)
     out = []
     if r is None:
-        out.append("ProtonDB has no usable rating yet — start with Proton Experimental, then GE-Proton.")
+        out.append(tr("ProtonDB has no usable rating yet — start with Proton Experimental, then GE-Proton."))
     elif r >= 3:
-        out.append(f"ProtonDB {tier}: stock Valve Proton (latest / Experimental) should be fine — no fork needed.")
+        out.append(tr("ProtonDB {value_1}: stock Valve Proton (latest / Experimental) should be fine — no fork "
+                      "needed.").format(value_1=tier))
     elif r == 2:
-        out.append("ProtonDB silver: try Proton Experimental or the latest GE-Proton before tuning env vars.")
+        out.append(tr("ProtonDB silver: try Proton Experimental or the latest GE-Proton before tuning env vars."))
     else:
-        out.append(f"ProtonDB {tier}: try GE-Proton or Proton-CachyOS; if it used to work, try an older Valve "
-                   "Proton (e.g. 9.0) — regressions are common.")
+        out.append(tr("ProtonDB {value_1}: try GE-Proton or Proton-CachyOS; if it used to work, try an older Valve "
+                      "Proton (e.g. 9.0) — regressions are common.").format(value_1=tier))
     if r is not None and t is not None and t > r:
-        out.append(f"Trending tier ({trend}) is better than the overall tier: recent Proton builds improved it.")
+        out.append(tr("Trending tier ({value_1}) is better than the overall tier: recent Proton builds improved it."
+                      ).format(value_1=trend))
     elif r is not None and t is not None and t < r:
-        out.append(f"Trending tier ({trend}) is worse than the overall tier: a recent regression is likely — "
-                   "consider the previous Proton build.")
+        out.append(tr("Trending tier ({value_1}) is worse than the overall tier: a recent regression is likely — "
+                      "consider the previous Proton build.").format(value_1=trend))
     ins = [n for n in installed if re.search(r"ge-proton|cachyos|proton-em|experimental|proton_9|proton_10", n, re.I)]
     if ins:
-        out.append("Installed here: " + ", ".join(ins[:6]) + "  (set per game on the Steam sync tab).")
+        out.append(tr("Installed here: {value_1}  (set per game on the Steam sync tab).").format(value_1=", ".join(ins[:6])))
     return out
 
 
@@ -522,7 +525,7 @@ def hint_suggestions(info: dict, si, cur_env: Dict[str, str]):
         cur = cur_env.get(n)
         if cur == v:
             return                                   # already configured
-        rows.append((n, v, why + (f"  (currently {cur})" if cur not in (None, "") else ""), src, pre))
+        rows.append((n, v, tr(why) + (tr("  (currently {value_1})").format(value_1=cur) if cur not in (None, "") else ""), src, pre))
 
     pc = info.get("pcgw") or {}
     d3d = {x.split(".")[0] for x in pc.get("d3d", [])}
@@ -537,16 +540,16 @@ def hint_suggestions(info: dict, si, cur_env: Dict[str, str]):
         add("__GL_THREADED_OPTIMIZATIONS", "1", "OpenGL-only title: NVIDIA threaded optimization", "heuristic")
     # engine-based
     if "unreal engine" in engines:
-        notes.append("Unreal Engine: first-run shader compilation stutter is normal — keep the shader caches "
-                     "(Cache tab) instead of clearing them.")
+        notes.append(tr("Unreal Engine: first-run shader compilation stutter is normal — keep the shader caches "
+                        "(Cache tab) instead of clearing them."))
     if "unity" in engines:
-        notes.append("Unity: if the game crashes or stutters, try its renderer launch arguments "
-                     "(-force-vulkan / -force-d3d11) — game arguments, not environment variables.")
+        notes.append(tr("Unity: if the game crashes or stutters, try its renderer launch arguments "
+                        "(-force-vulkan / -force-d3d11) — game arguments, not environment variables."))
     if (pc.get("vulkan") and not d3d) or re.search(r"source 2|idtech|godot|id tech", engines):
-        notes.append("Native Vulkan/OpenGL engine: DXVK / vkd3d-proton variables do not apply to this game.")
+        notes.append(tr("Native Vulkan/OpenGL engine: DXVK / vkd3d-proton variables do not apply to this game."))
     if d3d and max(int(x) for x in d3d if x.isdigit()) <= 9:
-        notes.append("Direct3D 9-era engine: DXVK's d3d9 layer is used — per-game d3d9.* keys in dxvk.conf "
-                     "(dxvk.conf tab) often matter more than environment variables.")
+        notes.append(tr("Direct3D 9-era engine: DXVK's d3d9 layer is used — per-game d3d9.* keys in dxvk.conf "
+                        "(dxvk.conf tab) often matter more than environment variables."))
     # system-aware
     if si.ntsync_dev:
         add("PROTON_USE_NTSYNC", "1", "/dev/ntsync exists; needs a Proton build with NTSync (GE, CachyOS, recent Valve)",
@@ -566,7 +569,7 @@ def hint_suggestions(info: dict, si, cur_env: Dict[str, str]):
     notes = proton_fork_advice(info.get("protondb"), installed) + notes
     rep = info.get("reports") or {}
     if rep.get("proton"):
-        notes.append("Proton builds most used in reports: " +
+        notes.append(tr("Proton builds most used in reports:") + " " +
                      ", ".join(f"{v} ×{c}" for v, c in rep["proton"][:4]))
     return rows, notes
 
@@ -748,6 +751,9 @@ class GameHintsWidget(QWidget):
         self._auto_pick = False
         self._info: dict = {}
         self._note = ""
+        self._queued_fetch: Optional[tuple] = None      # (appid, force, note) asked for during a lookup
+        self._queued_search: Optional[tuple] = None     # (name, auto, game) asked for during a search
+        self._search_game = None                        # the game the shown matches belong to
         self._game = None                       # game_scan.GameEntry picked in the list, if any
         self._games_hooked = False
         lay = QVBoxLayout(self)
@@ -957,13 +963,17 @@ class GameHintsWidget(QWidget):
 
     def _search_name(self, name: str, auto: bool):
         if self._aw is not None and self._aw.isRunning():
+            self._queued_search = (name, auto, self._game)      # the newest request runs next
             return
+        self._queued_search = None
+        self._search_game = self._game
         self._status.setText(tr('Searching Steam for “{value_1}” …').format(value_1=name))
         self._go.setEnabled(False)
         self._aw = _AppidWorker(name, self)
         self._auto_pick = auto
         TASKS.track(self._aw, "Game hints: find appid", _NAV("Game hints"), None, self._aw.done)
         self._aw.done.connect(self._matches_ready)
+        self._aw.finished.connect(self._run_queued_search)
         self._aw.start()
 
     def _clear_matches(self):
@@ -971,9 +981,16 @@ class GameHintsWidget(QWidget):
         for w_ in (self._matches, self._use_btn, self._umu_btn):
             w_.hide()
 
+    def _run_queued_search(self):
+        queued, self._queued_search = self._queued_search, None
+        if queued is not None and queued[2] is self._game:
+            self._search_name(queued[0], queued[1])
+
     def _matches_ready(self, items: list, err: str):
         self._go.setEnabled(True)
         self._clear_matches()
+        if self._queued_search is not None or self._search_game is not self._game:
+            return                              # another game was picked meanwhile: not its appid
         if err:
             self._status.setText(tr('⚠ Steam search failed: {value_1}').format(value_1=err))
             return
@@ -983,10 +1000,11 @@ class GameHintsWidget(QWidget):
             return
         best = pick_appid(items) if self._auto_pick else None
         if best is not None:
-            self._accept_appid(best["id"], f"Found “{best['name']}” on Steam ({int(best['score'] * 100)}% match)")
+            self._accept_appid(best["id"], tr("Found “{value_1}” on Steam ({value_2}% match)").format(
+                value_1=best["name"], value_2=int(best["score"] * 100)))
             return
         for it in items[:12]:
-            tag = "  ← likely" if it["score"] >= 0.9 else ""
+            tag = "  ← " + tr("likely") if it["score"] >= 0.9 else ""
             li = QListWidgetItem(f"{it['id']:>9}   {it['name']}   ({int(it['score'] * 100)}%){tag}")
             li.setData(Qt.UserRole, it["id"])
             li.setData(Qt.UserRole + 1, it["name"])
@@ -1000,12 +1018,13 @@ class GameHintsWidget(QWidget):
         self._appid.setText(aid)
         if self._game is not None and not game_info.steam_appid(self._game):
             LINKS.set_field(self._game.key, "appid", aid, name=self._game.name)   # the Games tab shows ProtonDB too
-            why += "  ·  remembered for this game" if why else "remembered for this game"
+            why += ("  ·  " if why else "") + tr("remembered for this game")
         if umu:
             ll = getattr(self.window(), "_launch_line", None)
             if ll is not None:
                 ll._umu_gid.setText(tr('umu-{value_1}').format(value_1=aid))
-                why += f"  ·  GAMEID = umu-{aid} on the Launch line tab (tick its umu-run box to use it)"
+                why += "  ·  " + tr("GAMEID = umu-{value_1} on the Launch line tab (tick its umu-run box to use it)"
+                                     ).format(value_1=aid)
         self._status.setText(why)
         self._fetch(False, note=why)
 
@@ -1042,7 +1061,7 @@ class GameHintsWidget(QWidget):
             return
         aid, name = it.data(Qt.UserRole), it.data(Qt.UserRole + 1)       # read before the list is cleared
         self._clear_matches()
-        self._accept_appid(aid, f"Using “{name}”", umu)
+        self._accept_appid(aid, tr("Using “{value_1}”").format(value_1=name), umu)
 
     def _open(self, tmpl: str):
         aid = self._appid.text().strip()
@@ -1067,7 +1086,9 @@ class GameHintsWidget(QWidget):
             self._status.setText(tr("⚠ Enter a numeric Steam appid."))
             return
         if self._worker and self._worker.isRunning():
+            self._queued_fetch = (aid, force, note)     # the newest request runs next
             return
+        self._queued_fetch = None
         self._note = note
         self._status.setText((note + "  ·  " if note else "") + tr("looking up …"))
         self._go.setEnabled(False)
@@ -1075,11 +1096,19 @@ class GameHintsWidget(QWidget):
         self._worker = _HintWorker(aid, force, self)
         TASKS.track(self._worker, "Game hints: lookup", _NAV("Game hints"))
         self._worker.done.connect(self._show)
+        self._worker.finished.connect(self._run_queued_fetch)
         self._worker.start()
+
+    def _run_queued_fetch(self):
+        queued, self._queued_fetch = self._queued_fetch, None
+        if queued is not None and queued[0] == self._appid.text().strip():
+            self._fetch(queued[1], queued[2])
 
     def _show(self, info: dict):
         self._go.setEnabled(True)
         self._refresh.setEnabled(True)
+        if self._queued_fetch is not None and self._queued_fetch[0] == self._appid.text().strip():
+            return                              # superseded by a newer request
         self._info = info
         w = self.window()
         cur = w.collect_launch_payload().get("env", {}) if hasattr(w, "collect_launch_payload") else {}
@@ -1096,24 +1125,28 @@ class GameHintsWidget(QWidget):
             col = _TIER_COLOR.get(tier.lower(), T["text"])
             trend = str(pd.get("trendingTier") or "")
             parts.append(f'<span style="font-size:15px; font-weight:800; color:{col}">ProtonDB: {_h(tier.upper())}</span>'
-                         f' &nbsp;<span style="color:{T["muted"]}">trending {_h(trend or "—")} · best reported '
-                         f'{_h(pd.get("bestReportedTier") or "—")} · {_h(pd.get("total") or "?")} reports · '
-                         f'confidence {_h(pd.get("confidence") or "?")}</span>')
+                         f' &nbsp;<span style="color:{T["muted"]}">'
+                         + _h(tr("trending {trend} · best reported {best} · {total} reports · confidence {confidence}")
+                              .format(trend=trend or "—", best=pd.get("bestReportedTier") or "—",
+                                      total=pd.get("total") or "?", confidence=pd.get("confidence") or "?"))
+                         + "</span>")
         else:
-            parts.append(f'<span style="font-weight:700; color:{T["warn"]}">No ProtonDB rating found for appid '
-                         f'{_h(info.get("appid", ""))}</span>')
+            parts.append(f'<span style="font-weight:700; color:{T["warn"]}">'
+                         + _h(tr("No ProtonDB rating found for appid {value_1}").format(value_1=info.get("appid", "")))
+                         + "</span>")
         if pc:
-            parts.append(f'<span style="color:{T["muted"]}">{_h(pc["title"])} · engine '
+            parts.append(f'<span style="color:{T["muted"]}">{_h(pc["title"])} · {_h(tr("engine"))} '
                          f'{_h(", ".join(pc["engines"]) or "?")} · Direct3D {_h(", ".join(pc["d3d"]) or "—")} · '
                          f'Vulkan {_h(", ".join(pc["vulkan"]) or "—")} · OpenGL {_h(", ".join(pc["opengl"]) or "—")}</span>')
         if notes:
-            parts.append("<b>What to try</b><br>" + "<br>".join(f"→ {_h(n)}" for n in notes))
+            parts.append(f"<b>{_h(tr('What to try'))}</b><br>" + "<br>".join(f"→ {_h(n)}" for n in notes))
         if rp:
-            parts.append(f'<span style="color:{T["muted"]}">{rp.get("n", 0)} ProtonDB report(s) with settings in the '
-                         f'last {_IDX_MONTHS} months ({_h(rp.get("dump", ""))}).</span>')
+            parts.append(f'<span style="color:{T["muted"]}">'
+                         + _h(tr("{count} ProtonDB report(s) with settings in the last {months} months ({dump}).").format(
+                             count=rp.get("n", 0), months=_IDX_MONTHS, dump=rp.get("dump", ""))) + "</span>")
         else:
-            parts.append(f'<span style="color:{T["muted"]}">User-report data is not downloaded — '
-                         "get it on the Community tips tab.</span>")
+            parts.append(f'<span style="color:{T["muted"]}">'
+                         + _h(tr("User-report data is not downloaded — get it on the Community tips tab.")) + "</span>")
         for e in info.get("errors", []):
             parts.append(f'<span style="color:{T["warn"]}">⚠ {_h(e)}</span>')
         self._verdict.setText("<br>".join(parts))

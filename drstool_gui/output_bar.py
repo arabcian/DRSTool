@@ -253,25 +253,33 @@ class OutputBarWidget(QWidget):
         return text
 
     def _copy_all(self, steam: bool = False):
+        self._commit_pending_edit()
         text = self.build_launch_string(steam)
         if text and text != "%command%":
             QApplication.clipboard().setText(text)
             self._show_feedback("Copied Steam launch options" if steam else "Copied launch string")
         else:
-            self._show_feedback("Nothing to copy yet")
+            self._show_feedback("Nothing to copy yet", "warn")
 
     def _copy_steam_env(self):
         win = self.window()
         if not hasattr(win, "collect_launch_payload"):
             return self._copy_all(steam=True)
+        self._commit_pending_edit()
         p = win.collect_launch_payload()
         if not p["env"] and not p["gs_cmd"]:
-            self._show_feedback("Nothing to copy yet")
+            self._show_feedback("Nothing to copy yet", "warn")
             return
         QApplication.clipboard().setText(build_launch_line(p, "%command%", True))
         self._show_feedback("Copied: env … gamescope … -- %command%")
 
+    def _commit_pending_edit(self):
+        editor = getattr(self.window(), "_env_editor", None)
+        if editor is not None:
+            editor.commit_pending_edit()
+
     def _save_to_profile(self):
+        self._commit_pending_edit()
         current = self.settings_manager.get_current_profile()
         if current:
             env_vars = self._env_widget.get_env_dict() if self._env_widget else {}
@@ -336,6 +344,8 @@ class OutputBarWidget(QWidget):
                 # Clear env editor right panel
                 if hasattr(win, '_env_editor'):
                     win._env_editor.discard_pending_edit()
+                    if win._env_editor._current_ev is not None:       # it still shows the old value
+                        win._env_editor.set_var(win._env_editor._current_ev)
                 # Reset window title
                 win.setWindowTitle(APP_TITLE)
                 # Forget remembered right-panel state per tab — otherwise
@@ -359,8 +369,8 @@ class OutputBarWidget(QWidget):
                     win._populate_arch_list()
             self._show_feedback("All settings reset!")
 
-    def _show_feedback(self, msg):
-        self.window().statusBar().showMessage(tr(msg), 2000)
+    def _show_feedback(self, msg, kind="ok"):
+        self.window().statusBar().showMessage(tr(msg), 2000, kind)
 
     def _call_win(self, fn: str):
         w = self.window()

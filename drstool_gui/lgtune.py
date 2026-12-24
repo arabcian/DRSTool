@@ -1095,6 +1095,12 @@ class LgtuneWidget(QWidget):
                 return
             if current != getattr(self, "_loaded_conf_text", None):
                 self._log(tr("Configuration changed on disk; reload before saving."))
+                if QMessageBox.question(
+                        self, tr("Save configuration"),
+                        tr("The configuration file was changed by another program since it was loaded. Load it now? "
+                           "Changes you made here and did not save are lost."),
+                        QMessageBox.Yes | QMessageBox.No, QMessageBox.No) == QMessageBox.Yes:
+                    self._load_conf()
                 return
             generated = self._conf_values(conf_text)
             changes = {key: value for key, value in generated.items()

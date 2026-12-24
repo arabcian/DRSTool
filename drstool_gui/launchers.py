@@ -90,7 +90,7 @@ class SteamBackend(LauncherBackend):
         return launcher_paths.steam_roots(marker="userdata")
 
     def unavailable(self):
-        return "" if self.roots() else "No Steam installation found (~/.local/share/Steam, flatpak)."
+        return "" if self.roots() else tr("No Steam installation found (~/.local/share/Steam, flatpak).")
 
     def accounts(self):
         res = []
@@ -149,7 +149,7 @@ class SteamBackend(LauncherBackend):
         return build_launch_line(payload, "%command%", opts.get("use_env", True))
 
     def busy(self):
-        return "Steam is running — close it first (it rewrites localconfig.vdf on exit)." \
+        return tr("Steam is running — close it first (it rewrites localconfig.vdf on exit).") \
             if _proc_running("steam", "steamwebhelper") else ""
 
     def apply(self, e, payload, opts):
@@ -197,9 +197,11 @@ class SteamBackend(LauncherBackend):
                 changes.append(Change(cfg, cfg_src, 'config.vdf', 'compatibility override', hashlib.sha256(craw).hexdigest()))
             apply_file_transaction(changes, txn_dir)
         self.undo_transaction = txn_dir
-        msg = f'Steam launch options written for {e.title}. Transaction backup: {txn_dir}'
+        msg = tr("Steam launch options written for {value_1}. Transaction backup: {value_2}").format(
+            value_1=e.title, value_2=txn_dir)
         if cfg_new is not None:
-            msg += (' Proton override removed.' if ct == '__default__' else f' Proton set to {ct}.')
+            msg += " " + (tr("Proton override removed.") if ct == "__default__" else
+                          tr("Proton set to {value_1}.").format(value_1=ct))
         return msg
 
     def extra_preview(self, e, opts):
@@ -209,8 +211,9 @@ class SteamBackend(LauncherBackend):
         except (OSError, ValueError):
             cur = ""
         ct = opts.get("compat_tool") or ""
-        new = ("remove the per-game override" if ct == "__default__" else ct) if ct else "unchanged"
-        return f"── Proton (config.vdf) ──\ncurrent: {cur or '(Steam default)'}\nnew:     {new}"
+        new = (tr("remove the per-game override") if ct == "__default__" else ct) if ct else tr("unchanged")
+        return "── Proton (config.vdf) ──\n" + tr("current: {value_1}\nnew: {value_2}").format(
+            value_1=cur or tr("(Steam default)"), value_2=new)
 
 
 class HeroicBackend(LauncherBackend):
@@ -222,7 +225,7 @@ class HeroicBackend(LauncherBackend):
     roots = staticmethod(launcher_paths.heroic_roots)
 
     def unavailable(self):
-        return "" if self.roots() else "No Heroic config found (~/.config/heroic, flatpak)."
+        return "" if self.roots() else tr("No Heroic config found (~/.config/heroic, flatpak).")
 
     @staticmethod
     def _titles(root: Path) -> Dict[str, str]:
@@ -249,15 +252,16 @@ class HeroicBackend(LauncherBackend):
 
     def scan(self, account=None):
         out = []
-        for root in self.roots():
+        roots = self.roots()
+        for root in roots:                          # native and Flatpak Heroic can exist side by side
+            where = ("  (Flatpak)" if "/.var/app/" in str(root) else "  (native)") if len(roots) > 1 else ""
             cfgf = root / "config.json"
-            out.append(LEntry("__global__", "★ All games (global defaults)", cfgf, {"global": True}))
+            out.append(LEntry("__global__", tr("★ All games (global defaults)") + where, cfgf, {"global": True}))
             titles = self._titles(root)
             gdir = root / "GamesConfig"
             if gdir.is_dir():
                 for f in sorted(gdir.glob("*.json")):
-                    out.append(LEntry(f.stem, f"{titles.get(f.stem, f.stem)}  [{f.stem}]", f))
-            break                                   # first existing root only
+                    out.append(LEntry(f.stem, f"{titles.get(f.stem, f.stem)}  [{f.stem}]{where}", f))
         return out
 
     @staticmethod
@@ -277,9 +281,9 @@ class HeroicBackend(LauncherBackend):
     def current(self, e):
         d = self._load(e)
         node = d.get("defaultSettings", {}) if e.extra.get("global") else d.get(e.key, {})
-        envs = [f'{x.get("key")}={x.get("value")}' for x in node.get("enviromentOptions", [])
+        envs = [f'{x.get("key")}={x.get("value")}' for x in node.get("enviromentOptions") or []
                 if isinstance(x, dict)]
-        wr = [f'{x.get("exe")} {x.get("args", "")}'.strip() for x in node.get("wrapperOptions", [])
+        wr = [f'{x.get("exe")} {x.get("args", "")}'.strip() for x in node.get("wrapperOptions") or []
               if isinstance(x, dict)]
         return "env:\n  " + "\n  ".join(envs or ["(none)"]) + "\nwrappers:\n  " + "\n  ".join(wr or ["(none)"])
 
@@ -299,7 +303,7 @@ class HeroicBackend(LauncherBackend):
         return "env:\n  " + "\n  ".join(envs or ["(none)"]) + "\nwrappers:\n  " + "\n  ".join(wr or ["(none)"])
 
     def busy(self):
-        return "Heroic is running — it may overwrite this file when it exits." \
+        return tr("Heroic is running — it may overwrite this file when it exits.") \
             if _proc_running("heroic") else ""
 
     def apply(self, e, payload, opts):
@@ -310,11 +314,11 @@ class HeroicBackend(LauncherBackend):
             raise ValueError(f"{e.path.name} is not a JSON object — nothing written.")
         node = self._node(data, e)
         owned = LutrisSyncWidget._managed_env_keys()
-        keep = [x for x in node.get("enviromentOptions", [])
+        keep = [x for x in node.get("enviromentOptions") or []
                 if isinstance(x, dict) and x.get("key") not in owned]
         keep += [{"key": k, "value": str(v)} for k, v in (payload.get("env") or {}).items()]
         node["enviromentOptions"] = keep
-        wkeep = [w for w in node.get("wrapperOptions", [])
+        wkeep = [w for w in node.get("wrapperOptions") or []
                  if isinstance(w, dict) and os.path.basename(str(w.get("exe", ""))) not in ("gamescope", "mangohud")]
         new_w = self._wrappers(payload)
         node["wrapperOptions"] = new_w + wkeep
@@ -323,7 +327,8 @@ class HeroicBackend(LauncherBackend):
         bak = _backup_file(e.path) if e.path.is_file() else None
         e.path.parent.mkdir(parents=True, exist_ok=True)
         _atomic_write(e.path, json.dumps(data, indent=2, ensure_ascii=False))
-        return f"Heroic config written for {e.title}." + (f" Backup: {bak.name}" if bak else "")
+        return tr("Heroic config written for {value_1}.").format(value_1=e.title) + (
+            tr(' Backup: {value_1}').format(value_1=bak.name) if bak else "")
 
 
 class BottlesBackend(LauncherBackend):
@@ -342,8 +347,8 @@ class BottlesBackend(LauncherBackend):
 
     def unavailable(self):
         if not _HAVE_YAML:
-            return "PyYAML is required to edit bottle.yml."
-        return "" if self.roots() else "No Bottles directory found (~/.local/share/bottles, flatpak)."
+            return tr("PyYAML is required to edit bottle.yml.")
+        return "" if self.roots() else tr("No Bottles directory found (~/.local/share/bottles, flatpak).")
 
     def scan(self, account=None):
         out = []
@@ -403,7 +408,7 @@ class BottlesBackend(LauncherBackend):
                "\n  ".join(f"{k}={v}" for k, v in (payload.get("env") or {}).items()) +
                "\nParameters:\n  " + "\n  ".join(f"{k}: {v}" for k, v in params.items()))
         if skipped:
-            txt += "\n\nNo Bottles equivalent (skipped): " + ", ".join(skipped)
+            txt += "\n\n" + tr("No Bottles equivalent (skipped):") + " " + ", ".join(skipped)
         return txt
 
     def apply(self, e, payload, opts):
@@ -428,7 +433,7 @@ class BottlesBackend(LauncherBackend):
         bak = _backup_file(e.path)
         _atomic_write(e.path, yaml.safe_dump(d, sort_keys=False, allow_unicode=True,
                                              default_flow_style=False))
-        return f"bottle.yml updated for {e.title}. Backup: {bak.name}"
+        return tr("bottle.yml updated for {value_1}. Backup: {value_2}").format(value_1=e.title, value_2=bak.name)
 
 
 class _LauncherScanThread(QThread):
@@ -563,7 +568,7 @@ class LauncherSyncWidget(QWidget):
         self._status.setText(tr('Scanning targets…'))
         self._apply_btn.setEnabled(False)
         self._scan_thread = _LauncherScanThread(be, keep_account, acct)
-        TASKS.track(self._scan_thread, f'{be.name}: scan', _NAV(be.name))
+        TASKS.track(self._scan_thread, f"{be.name}: {tr('scan')}", _NAV(be.name, 'sync'))
         self._scan_thread.scanned.connect(self._on_scanned)
         self._scan_thread.finished.connect(self._scan_finished)
         self._scan_thread.start()

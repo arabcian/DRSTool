@@ -432,9 +432,7 @@ class EnvVarEditorWidget(QWidget):
         # Flush any pending debounced edit for the *previous* var before
         # switching context, or that keystroke would either be lost or
         # (worse) get committed under the new var's name.
-        if self._debounce_timer.isActive():
-            self._debounce_timer.stop()
-            self._commit_pending_value()
+        self.commit_pending_edit()
         self._current_ev = ev
         self._current_name = ev.name
         self._build()
@@ -445,6 +443,7 @@ class EnvVarEditorWidget(QWidget):
         ev = self._current_ev
         if not ev:
             return
+        self._dxvkcfg_gen = getattr(self, "_dxvkcfg_gen", 0) + 1      # stop a section build still in progress
 
         cur = self._list_widget.get_value(ev.name) if self._list_widget else ""
 
@@ -868,6 +867,12 @@ class EnvVarEditorWidget(QWidget):
         if self._value_check is not None and not self._value_check():
             return                        # invalid: keep the last valid value, the warning stays visible
         self._set_value(self._pending_value)
+
+    def commit_pending_edit(self):
+        """Store what was typed within the debounce time, e.g. before a save or a close."""
+        if self._debounce_timer.isActive():
+            self._debounce_timer.stop()
+            self._commit_pending_value()
 
     def discard_pending_edit(self):
         """Cancel any pending debounced keystroke without committing it.

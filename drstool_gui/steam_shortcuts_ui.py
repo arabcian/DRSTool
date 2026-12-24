@@ -605,9 +605,9 @@ class SteamShortcutsWidget(QWidget):
         if appid:
             lines.append(f"Steam app id:    {appid}   (steam://rungameid/{steam_shortcuts.rungameid(appid)})")
         if pl["exe"] and not Path(pl["exe"]).exists() and self._src.currentIndex() == self.SRC_PROGRAM:
-            lines.append("\n⚠ the program does not exist (yet)")
+            lines.append("\n" + tr("⚠ the program does not exist (yet)"))
         if win and not pl["compat"]:
-            lines.append("\n⚠ a Windows program without Proton will not start")
+            lines.append("\n" + tr("⚠ a Windows program without Proton will not start"))
         self._preview.setPlainText("\n".join(lines))
 
     # -- actions ----------------------------------------------------------
@@ -633,7 +633,7 @@ class SteamShortcutsWidget(QWidget):
         a = self._account()
         cfg = a[0] / "config" / "config.vdf"
         if not cfg.is_file():
-            return " (config.vdf not found — set Proton in Steam's properties)" if tool else ""
+            return " " + tr("(config.vdf not found — set Proton in Steam's properties)") if tool else ""
         text = cfg.read_text(errors="replace")
         key = str(appid)
         if tool:
@@ -650,7 +650,7 @@ class SteamShortcutsWidget(QWidget):
             return ""
         _backup_file(cfg)
         _atomic_write(cfg, new)
-        return f" Proton: {tool}." if tool else " Proton mapping removed."
+        return f" Proton: {tool}." if tool else " " + tr("Proton mapping removed.")
 
     def _apply(self):
         pl = self._plan()
@@ -667,18 +667,21 @@ class SteamShortcutsWidget(QWidget):
             appid, created = steam_shortcuts.upsert_shortcut(root_kv, pl["name"], pl["exe"], pl["start"],
                                                             pl["launch"], pl["icon"])
             bak = self._write(root_kv)
-            msg = self._set_compat(appid, pl["compat"]) if (pl["compat"] or not created) else ""
         except (OSError, ValueError, steam_shortcuts.VdfError) as ex:
             self._status.setText(f"⚠ {ex}")
             toast(tr('Add to Steam failed: {value_1}').format(value_1=ex), "error")
             return
-        verb = "Added" if created else "Updated"
-        self._status.setText(tr('✔ {value_1} “{value_2}” in the Steam library (app id {value_3}).{value_4}').format(value_1=verb,
-                                value_2=pl['name'],
-                                value_3=appid,
-                                value_4=msg)
+        try:                                    # the shortcut itself is saved from here on
+            msg = self._set_compat(appid, pl["compat"]) if (pl["compat"] or not created) else ""
+        except (OSError, ValueError, steam_shortcuts.VdfError) as ex:
+            msg = " " + tr("⚠ Proton could not be set: {value_1}").format(value_1=ex)
+            toast(tr("⚠ Proton could not be set: {value_1}").format(value_1=ex), "warn")
+        done = tr("Added “{value_1}” to the Steam library (app id {value_2}).") if created else \
+            tr("Updated “{value_1}” in the Steam library (app id {value_2}).")
+        self._status.setText("✔ " + done.format(value_1=pl["name"], value_2=appid) + msg
                              + (tr(' Backup: {value_1}').format(value_1=bak) if bak else "") + tr(" Start Steam to see it."))
-        offer_undo(f"{verb} “{pl['name']}” in Steam")
+        offer_undo((tr("Added “{value_1}” to Steam") if created else tr("Updated “{value_1}” in Steam")
+                    ).format(value_1=pl["name"]))
         self._list_existing()
         i = self._existing.findData(appid)
         if i >= 0:
@@ -730,11 +733,14 @@ class SteamShortcutsWidget(QWidget):
                 self._list_existing()
                 return
             bak = self._write(root_kv)
-            self._set_compat(appid, "")
         except (OSError, ValueError, steam_shortcuts.VdfError) as ex:
             self._status.setText(f"⚠ {ex}")
             return
+        try:
+            self._set_compat(appid, "")
+        except (OSError, ValueError, steam_shortcuts.VdfError) as ex:
+            toast(tr("The Proton mapping was not removed: {value_1}").format(value_1=ex), "warn")
         self._status.setText(tr('Removed “{value_1}”. Backup: {value_2}').format(value_1=name,
                                 value_2=bak))
-        offer_undo(f"Removed “{name}” from Steam")
+        offer_undo(tr("Removed “{value_1}” from Steam").format(value_1=name))
         self._list_existing()

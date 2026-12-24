@@ -129,7 +129,10 @@ def budget(games: Iterable = (), *, dll_root: Optional[Path] = None,
 
     def add(key, cat, items):
         if items and (not game_key or key == game_key):
-            per.setdefault(key, {})[cat] = _bucket(items)
+            # several session folders, or a legacy and a current backup folder, can belong to one game
+            seen = per.setdefault(key, {}).get(cat, _bucket([]))['items']
+            known = {i['path'] for i in seen}
+            per[key][cat] = _bucket(seen + [i for i in items if i['path'] not in known])
 
     for key, items in _dll_backups(Path(dll_root) if dll_root else backup_root()).items():
         add(slug_to_key.get(key[1:], key) if key.startswith('?') else key, 'dll_backups', items)

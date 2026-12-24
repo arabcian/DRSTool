@@ -118,7 +118,8 @@ class FlmInstallWidget(QWidget):
         layout.addWidget(self._native_chk)
 
         native_warn = QLabel(
-            tr("If enabled: the .so is tuned for this computer's CPU and may not run on a different CPU (another machine).")
+            "-O3 -march=native -mtune=native -flto. "
+            + tr("If enabled: the .so is tuned for this computer's CPU and may not run on a different CPU (another machine).")
         )
         native_warn.setWordWrap(True)
         native_warn.setStyleSheet(HINT_SS)
@@ -240,7 +241,10 @@ class FlmInstallWidget(QWidget):
 
     def _on_build_clicked(self):
         src = str(self._BUNDLED_SRC)
-        prefix = self._prefix_edit.text().strip() or "/usr/local"
+        prefix = os.path.normpath(os.path.expanduser(self._prefix_edit.text().strip() or "/usr/local"))
+        if not os.path.isabs(prefix):            # the root copy step has another working directory
+            self._log(tr("ERROR: the install prefix must be an absolute path."))
+            return
 
         if not (Path(src) / "CMakeLists.txt").is_file():
             QMessageBox.warning(

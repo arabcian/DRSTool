@@ -311,8 +311,10 @@ def restore(backup_dir: Path, log: Callable[[str], None] = lambda _m: None,
             notes.append(f"{target.name}: already the original")
             continue
         # Fail closed for interrupted/legacy records without a known installed
-        # digest. Never overwrite an independently patched game DLL.
-        if not e.get("new_sha256") or cur != e["new_sha256"]:
+        # digest. Never overwrite an independently patched game DLL; a file that came
+        # from (or is kept in) another DRSTool backup of this game is not one.
+        if not e.get("new_sha256") or (cur != e["new_sha256"] and not (
+                cur and cur in _digests_on_record(backup_dir, Path(e["target"])))):
             notes.append(f"{target}: changed since the update or unverified backup — left alone")
             continue
         if sha256(bfile) != e.get("old_sha256"):
@@ -328,6 +330,23 @@ def restore(backup_dir: Path, log: Callable[[str], None] = lambda _m: None,
         except OSError as ex:
             notes.append(f"{target}: {ex}")
     return restored, notes
+
+
+def _digests_on_record(backup_dir: Path, target: Path) -> set:
+    """Contents DRSTool installed or saved for `target`, from every remaining backup of the game.
+
+    prune() drops the backups between the oldest and the newest ones, so the file on disk is
+    normally not the one the oldest update installed."""
+    known = set()
+    for manifest in backup_dir.parent.glob("*/manifest.json"):
+        try:
+            entries = json.loads(manifest.read_text()).get("entries", [])
+        except (OSError, ValueError, AttributeError):
+            continue
+        for e in entries if isinstance(entries, list) else []:
+            if isinstance(e, dict) and e.get("target") == str(target) and e.get("state") not in tx.NOT_WRITTEN:
+                known.update(d for d in (e.get("old_sha256"), e.get("new_sha256")) if d)
+    return known
 
 
 def prune(game_key: str, root: Optional[Path] = None, keep: int = KEEP_BACKUPS):

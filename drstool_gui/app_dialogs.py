@@ -16,7 +16,7 @@ from .base import APP_ID
 from .i18n import tr, current_language
 from drstool_core.i18n import translate
 from .theme import (
-    ACCENT_PRESETS, APPEARANCE, btn_ss, HEADING_SS, HINT_SS, LABEL_SS, PATH_SS, TITLE_SS,
+    ACCENT_PRESETS, APPEARANCE, _load_appearance, btn_ss, HEADING_SS, HINT_SS, LABEL_SS, PATH_SS, TITLE_SS,
 )
 from .widgets import NavTab
 
@@ -101,7 +101,7 @@ class AppearanceDialog(QDialog):
         self.setMinimumWidth(460)
         self.restart_requested = False
         self.needs_restart = False
-        ap = APPEARANCE
+        ap = _load_appearance()             # as saved; APPEARANCE is what this run started with
         lay = QVBoxLayout(self)
         lay.setContentsMargins(22, 18, 22, 16)
         lay.setSpacing(12)

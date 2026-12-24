@@ -83,18 +83,21 @@ class HistoryMixin:
             self._state_timer.stop()
             self._on_state_settled()
         if not self._timeline or not self._timeline.can_undo():
-            self.statusBar().showMessage(tr("Nothing to undo"), 2000)
+            self.statusBar().showMessage(tr("Nothing to undo"), 2000, "warn")
             return
         what = self._timeline.undo_label()
         self.apply_state(self._timeline.undo())
-        self.statusBar().showMessage(tr('Undid: {value_1}').format(value_1=what), 4000)
+        self.statusBar().showMessage(tr('Undid: {value_1}').format(value_1=what), 4000, "ok")
     def redo(self):
+        if self._state_timer.isActive():            # a new edit ends the redo chain; never drop it
+            self._state_timer.stop()
+            self._on_state_settled()
         if not self._timeline or not self._timeline.can_redo():
-            self.statusBar().showMessage(tr("Nothing to redo"), 2000)
+            self.statusBar().showMessage(tr("Nothing to redo"), 2000, "warn")
             return
         what = self._timeline.redo_label()
         self.apply_state(self._timeline.redo())
-        self.statusBar().showMessage(tr('Redid: {value_1}').format(value_1=what), 4000)
+        self.statusBar().showMessage(tr('Redid: {value_1}').format(value_1=what), 4000, "ok")
     def _jump_history(self, idx: int):
         if self._state_timer.isActive():
             self._state_timer.stop()
@@ -142,8 +145,9 @@ class HistoryMixin:
             self._switch_tab(self.TAB_PROFILES)
             return
         dlg = ChangesDialog(state_as_profile(saved), state_as_profile(self.capture_state()),
-                            "Saved", "Editor", f"Unsaved changes — “{name}”", "Revert to saved", self)
+                            tr("Saved"), tr("Editor"), tr("Unsaved changes — “{value_1}”").format(value_1=name),
+                            tr("Revert to saved"), self)
         if dlg.exec() == QDialog.Accepted and dlg.revert:
             self.settings_manager.load_profile(name)
             self._on_profile_loaded(name)
-            self._pending_label = f"Revert to saved “{name}”"
+            self._pending_label = tr("Revert to saved “{value_1}”").format(value_1=name)

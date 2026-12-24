@@ -89,6 +89,9 @@ tune_param "${TMP}/dry" 2 dry >/dev/null 2>&1
 DRY_RUN=0
 eq "dry-run writes nothing" 1 "$(cat "${TMP}/dry")"
 no "dry-run saves nothing" test -e "$(_save_name "${TMP}/dry")"
+: > "${STATE_DIR}/_proc_irq_999999_smp_affinity_list"
+restore_irq_affinity >/dev/null 2>&1
+no "restore drops the record of a vanished IRQ" test -e "${STATE_DIR}/_proc_irq_999999_smp_affinity_list"
 
 # --- config parser ---------------------------------------------------------------------
 newconf "VM_SWAPPINESS=33" "SET_IRQ_AFFINITY=1" 'IRQ_AFFINITY_CLASSES="gpu net"' "IRQ_AFFINITY_CPUS=8-15,24-31" "NVME_IO_SCHEDULER=bfq" "INTEL_MAX_PERF_PCT=90"
@@ -99,6 +102,9 @@ eq "conf: quoted class list" "gpu net" "${IRQ_AFFINITY_CLASSES}"
 eq "conf: cpulist with comma" "8-15,24-31" "${IRQ_AFFINITY_CPUS}"
 eq "conf: scheduler"     bfq "${NVME_IO_SCHEDULER}"
 eq "conf: intel pct"      90 "${INTEL_MAX_PERF_PCT}"
+newconf 'CCD_PROTECTED_PROCS="steam|Xwayland"'
+load_config_file "${TMP}/c.conf" >/dev/null 2>&1
+eq "conf: quoted process list" "steam|Xwayland" "${CCD_PROTECTED_PROCS}"
 newconf "VM_SWAPPINESS=500" "NVME_IO_SCHEDULER=cfq" "IRQ_AFFINITY_CPUS=8;rm" "IRQ_AFFINITY_CLASSES=gpu;x" "VM_DIRTY_BYTES=5" "VM_MAX_MAP_COUNT=99999999999" "AMDGPU_PERF_LEVEL=evil"
 load_config_file "${TMP}/c.conf" >/dev/null 2>&1
 eq "conf: out-of-range rejected"  33 "${VM_SWAPPINESS}"

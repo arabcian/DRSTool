@@ -41,13 +41,16 @@ class FrametimePlot(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._series: List[tuple] = []          # (label, frames, scale sample, total milliseconds)
+        self._slots: List[int] = []             # which run (A = 0, B = 1) a line belongs to: its colour
         self._buckets: dict = {}
         self._bucket_width = 0
         self.setMinimumHeight(170)
 
-    def set_series(self, series: List[tuple], vram: Optional[List[Optional[Sequence[float]]]] = None):
+    def set_series(self, series: List[tuple], vram: Optional[List[Optional[Sequence[float]]]] = None,
+                   slots: Optional[List[int]] = None):
         """Set the graph samples and axes, with optional per-frame VRAM values."""
         self._series = series
+        self._slots = slots or list(range(len(series)))
         self._vram = vram or [None] * len(series)
         self._buckets.clear()
         if series:
@@ -84,7 +87,7 @@ class FrametimePlot(QWidget):
             p.setPen(QColor(T["muted"]))
             p.drawText(L + int(W * i / 4) - 10, self.height() - 5, f"{tmax * i / 4:.0f}s")
         for si, (label, ft, _scale, _total) in enumerate(self._series):
-            col = QColor(self.COLORS[si % 2])
+            col = QColor(self.COLORS[self._slots[si] % 2])
             buckets = self._buckets.get(si)
             if buckets is None:                 # one pass over the samples per (data, width), not per repaint
                 buckets = [None] * W
@@ -315,7 +318,8 @@ class FrametimeWidget(QWidget):
     def _render(self):
         ds = self._data
         self._plot.set_series([(d["name"], d["ft"], d["scale_sample"], d["total_ms"]) for d in ds if d],
-                              [d["sensors"].get("VRAM") for d in ds if d])
+                              [d["sensors"].get("VRAM") for d in ds if d],
+                              [k for k, d in enumerate(ds) if d])
         stats = [d["stats"] if d else None for d in ds]
         ref = next((s for s in stats if s), None)
         t = self._table

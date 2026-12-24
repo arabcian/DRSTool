@@ -20,6 +20,8 @@ import uuid
 from pathlib import Path
 from typing import Optional
 
+from . import driver_advisor
+
 _VERSION = 1
 _ID_RE = re.compile(r"^[0-9a-f]{32}$")
 
@@ -117,18 +119,14 @@ def _runtime_versions(env: dict) -> dict:
         v = env.get(k)
         if v:
             result[out] = Path(str(v).split(':', 1)[0].rstrip('/')).name
-    try:
-        nvidia = Path('/proc/driver/nvidia/version').read_text(errors='replace')
-        m = re.search(r'(?:Kernel Module|NVIDIA UNIX)\s+([0-9]+(?:\.[0-9]+){1,3})', nvidia)
-        if m:
-            result['nvidia_driver'] = m.group(1)
-    except OSError:
-        pass
+    driver = driver_advisor.installed_driver()      # proprietary and open kernel module
+    if driver:
+        result['nvidia_driver'] = driver
     return result
 
 
 def _safe_game_key(key: str) -> str:
-    if key and not re.fullmatch(r'(steam|lutris|heroic|bottles|custom):[^\x00-\x1f]{1,180}', key):
+    if key and not re.fullmatch(r'(steam|lutris|heroic|bottles|custom):[^\x00-\x1f]{1,4096}', key):
         raise ValueError('game key must be launcher:id (steam/lutris/heroic/bottles/custom)')
     return key
 

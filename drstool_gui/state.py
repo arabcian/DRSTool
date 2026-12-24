@@ -6,6 +6,7 @@ from typing import Dict, List, Optional
 from .base import _as_dict
 from .catalog_data import vkd3d_config_tokens
 from .gamescope import GamescopeFlagsWidget, normalize_gs_flags
+from .i18n import tr
 from .launch_line import gamescope_arg_string
 from .lookup import _ENV_NAME_RX, canonical_drs_key, canonical_drs_value, drs_lookup
 from .widgets import _fmt_drs_value
@@ -124,7 +125,7 @@ def state_payload(st: dict) -> dict:
 def _gs_flag_name(flag: str) -> str:
     from .lutris_sync import LutrisSyncWidget
     if flag == GamescopeFlagsWidget.MANGOHUD_KEY:
-        return "MangoHud (after --)"
+        return tr("MangoHud (after --)")
     gf = LutrisSyncWidget._flag_lookup().get(flag)
     return f"{gf.name}  ({flag})" if gf else flag
 
@@ -134,7 +135,7 @@ def _change_name(sec: str, key: str) -> str:
         s = drs_lookup(key)
         return s.name if s else key
     if sec == "Arch":
-        return "GPU arch"
+        return tr("GPU arch")
     if sec == "Gamescope":
         return "gamescope" if key == "enabled" else f"gamescope {key}"
     return key
@@ -146,7 +147,7 @@ def _change_value(sec: str, key: str, val) -> str:
     if sec == "DRS":
         s = drs_lookup(key)
         return _fmt_drs_value(s, val) if s else str(val)
-    return str(val) if val != "" else "on"
+    return str(val) if val != "" else tr("on")
 
 
 def state_diff(a: dict, b: dict) -> List[tuple]:
@@ -156,12 +157,12 @@ def state_diff(a: dict, b: dict) -> List[tuple]:
 def describe_change(a: dict, b: dict) -> str:
     rows = state_diff(a, b)
     if not rows:
-        return "No change"
+        return tr("No change")
     if len(rows) == 1:
         sec, key, va, vb = rows[0]
         name = _change_name(sec, key)
         if vb is None:
-            return f"{name} cleared"
+            return tr("{value_1} cleared").format(value_1=name)
         return f"{name} → {_change_value(sec, key, vb)}"
     names = []
     for sec, key, _va, _vb in rows:
@@ -169,7 +170,7 @@ def describe_change(a: dict, b: dict) -> str:
         if n not in names:
             names.append(n)
     shown = ", ".join(names[:3]) + (f" +{len(names) - 3}" if len(names) > 3 else "")
-    return f"{len(rows)} changes: {shown}"
+    return tr("{value_1} changes: {value_2}").format(value_1=len(rows), value_2=shown)
 
 
 class UndoTimeline:
@@ -181,7 +182,7 @@ class UndoTimeline:
     COALESCE_S = 1.5
 
     def __init__(self, state: dict):
-        self._items: List[dict] = [dict(state=copy_state(state), label="Session start",
+        self._items: List[dict] = [dict(state=copy_state(state), label=tr("Session start"),
                                         t=time.time(), key=None)]
         self._idx = 0
 
@@ -199,7 +200,7 @@ class UndoTimeline:
         self._items.append(dict(state=copy_state(state), label=label, t=now, key=key))
         if len(self._items) > self.LIMIT:
             self._items = self._items[-self.LIMIT:]
-            self._items[0]["label"] = "(older history dropped)"
+            self._items[0]["label"] = tr("(older history dropped)")
         self._idx = len(self._items) - 1
 
     def can_undo(self) -> bool:

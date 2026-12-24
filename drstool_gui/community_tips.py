@@ -44,7 +44,7 @@ class CommunityTipsWidget(QWidget):
         self._nv.setChecked(bool(SYSHUB.info.has_nvidia))
         self._period = QComboBox()
         for label, months in (("last 6 months", 6), ("last 12 months", 12)):
-            self._period.addItem(label, months)
+            self._period.addItem(tr(label), months)
         self._cat = QCheckBox(tr("only variables DRSTool can set"))
         for w_ in (self._nv, self._cat):
             w_.toggled.connect(lambda _c: self._rebuild())
@@ -175,7 +175,7 @@ class CommunityTipsWidget(QWidget):
             t.setItem(r, 0, chk)
             gpu = " · ".join(x for x in (it["gpu"], it["drv"]) if x) or it["sys"] or "?"
             osk = " · ".join(x for x in (it["os"], it["kern"]) if x) or "?"
-            cells = (e["name"], e["value"] + ("   (set now)" if e["current"] == e["value"] else ""),
+            cells = (e["name"], e["value"] + ("   " + tr("(set now)") if e["current"] == e["value"] else ""),
                      f"{e['seen']}×", self._date(it["t"]), gpu, it["proton"] or "?", osk,
                      it["verdict"] or "?", e["where"])
             tip = (f"GPU: {it['gpu'] or '?'}  driver: {it['drv'] or '?'}\nCPU: {it['cpu'] or '?'}  RAM: {it['ram'] or '?'}\n"
@@ -184,6 +184,8 @@ class CommunityTipsWidget(QWidget):
                    f"Currently here: {e['current'] or '(not set)'}")
             for c, txt in enumerate(cells, 1):
                 cell = QTableWidgetItem(txt)
+                if c == 2:
+                    cell.setData(Qt.UserRole, e["value"])   # without the note
                 cell.setToolTip(tip)
                 cell.setForeground(QColor(T["warn"] if e["known"] else T["muted"]))
                 t.setItem(r, c, cell)
@@ -200,7 +202,7 @@ class CommunityTipsWidget(QWidget):
 
     def _apply_checked(self):
         t = self._table
-        pick = [(t.item(r, 1).text(), t.item(r, 2).text().replace("   (set now)", "")) for r in range(t.rowCount())
+        pick = [(t.item(r, 1).text(), t.item(r, 2).data(Qt.UserRole)) for r in range(t.rowCount())
                 if t.item(r, 0).checkState() == Qt.Checked]
         if not pick:
             self._status.setText(tr("Tick the settings you want to try first."))

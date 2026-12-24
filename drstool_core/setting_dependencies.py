@@ -39,7 +39,7 @@ def matching_rules(name: str) -> List[dict]:
 
 def _on(value, *, any_value: bool = False) -> bool:
     text = '' if value is None else str(value).strip()
-    return bool(text) and (any_value or text not in ('0', 'false', 'False'))
+    return bool(text) and (any_value or text.lower() not in ('0', 'false', 'off', 'no'))
 
 
 def explain(name: str, env: Mapping[str, str]) -> dict:

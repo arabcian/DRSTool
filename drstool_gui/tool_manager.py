@@ -1120,7 +1120,9 @@ class ToolManagerWidget(QWidget):
             self._stage.setText(stage)
 
     def _on_failed(self, msg: str):
-        self._say("✘ cancelled" if msg == "cancelled" else f"✘ {msg}")
+        self._say("✘ " + (tr("cancelled") if msg == "cancelled" else msg))
+        if getattr(self.sender(), "mode", "") == "install":     # earlier items of the batch are installed
+            self._refresh()
 
     # -- launchers / tools ----------------------------------------------------
     def _rescan(self):
@@ -1140,7 +1142,7 @@ class ToolManagerWidget(QWidget):
             self._lc.setCurrentIndex(0)
         self._last = self._lc.currentIndex()
         if not self._launchers:
-            self._say("No Steam / Lutris / Heroic / Bottles installation found — use “Custom folder …”.")
+            self._say(tr("No Steam / Lutris / Heroic / Bottles installation found — use “Custom folder …”."))
         self._fill_tools()
         self._refresh()
 
@@ -1233,14 +1235,15 @@ class ToolManagerWidget(QWidget):
         t = self._tc.currentData()
         if t is None or not self._idle() or self._offline.isChecked():
             return
-        self._say(f"Fetching versions of {t.name} …")
+        self._say(tr("Fetching versions of {value_1} …").format(value_1=t.name))
         w = _TMWorker("versions", tool=t)
         w.versions.connect(self._on_versions)
         self._start(w, f"Tool Manager: versions of {t.name}")
 
     def _on_versions(self, tid: str, vs: list):
         self._vers[tid] = vs
-        self._say(f"  {len(vs)} build(s) found." if vs else "  no installable build found.")
+        self._say("  " + (tr("{value_1} build(s) found.").format(value_1=len(vs)) if vs
+                          else tr("no installable build found.")))
         t = self._tc.currentData()
         if t is not None and t.id == tid:
             self._fill_versions(t)
@@ -1267,16 +1270,16 @@ class ToolManagerWidget(QWidget):
                 self._start(w, f"Tool Manager: install saved {t.name} {version.label}")
             return
         replacing = tm_find_installed(dest, t.name, v.label)
-        note = ("The existing installation will be replaced after a verified stage."
-                if replacing is not None else "An additional tool installation will be created.")
+        note = (tr("The existing installation will be replaced after a verified stage.")
+                if replacing is not None else tr("An additional tool installation will be created."))
         answer = QMessageBox.question(
             self, tr("Review tool installation"),
             tr('Tool: {value_1}\nVersion: {value_2}\nLauncher: {value_3}\nDestination: {value_4}\nArchive: {value_5}\nChecksum: {value_6}\n\n{value_7}\n\nDownload and install?').format(value_1=t.name,
                value_2=v.label,
                value_3=l.label,
                value_4=dest,
-               value_5=v.name or 'CI artifact',
-               value_6='SHA-512 published' if v.csum else 'not published; HTTPS only',
+               value_5=v.name or tr('CI artifact'),
+               value_6=tr('SHA-512 published') if v.csum else tr('not published; HTTPS only'),
                value_7=note),
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
         if answer != QMessageBox.Yes:
@@ -1290,7 +1293,7 @@ class ToolManagerWidget(QWidget):
         l = self._launcher()
         self._refresh()
         if l is not None and l.key == "steam":
-            self._say("Restart Steam to see the new tool under Properties › Compatibility.")
+            self._say(tr("Restart Steam to see the new tool under Properties › Compatibility."))
         toast(tr('Installed {value_1}').format(value_1=', '.join((r['tool'] + ' ' + r['version'] for r in results))), "ok")
 
     # -- installed list -------------------------------------------------------
@@ -1301,7 +1304,7 @@ class ToolManagerWidget(QWidget):
         for r, e in enumerate(self._rows):
             vals = [e.tool or "—", e.version, TM_KIND_LABEL.get(e.kind, e.kind), e.path.name,
                     datetime.fromtimestamp(e.ts).strftime("%Y-%m-%d") if e.ts else "—",
-                    "" if e.tool else "not installed by Tool Manager"]
+                    "" if e.tool else tr("not installed by Tool Manager")]
             for c, v in enumerate(vals):
                 it = QTableWidgetItem(v)
                 if c == 0:
@@ -1357,9 +1360,9 @@ class ToolManagerWidget(QWidget):
     def _check_updates(self):
         names = sorted({e.tool for e in self._rows if e.tool in TM_BY_NAME})
         if not names or not self._idle():
-            self._say("Nothing to check — no tool installed by Tool Manager in this location.")
+            self._say(tr("Nothing to check — no tool installed by Tool Manager in this location."))
             return
-        self._say("Checking for updates …")
+        self._say(tr("Checking for updates …"))
         w = _TMWorker("latest", tools=[TM_BY_NAME[n] for n in names])
         w.latest.connect(self._on_latest)
         self._start(w, "Tool Manager: check updates")
@@ -1368,7 +1371,7 @@ class ToolManagerWidget(QWidget):
         self._latest = res
         self._apply_latest()
         n = len({e.path for e in self._rows if self._update_for(e)})
-        self._say(f"{n} update(s) available." if n else "Everything is up to date.")
+        self._say(tr("{value_1} update(s) available.").format(value_1=n) if n else tr("Everything is up to date."))
 
     def _update_selected(self):
         l = self._launcher()

@@ -25,7 +25,7 @@ class OnboardingDialog(QDialog):
         super().__init__(win)
         self.setWindowTitle(tr("Welcome to DRSTool"))
         gpu = (info.nv_gpus[0] if info.nv_gpus else
-               next((g.name for g in info.vk_gpus if g.is_nvidia), "")) or "no NVIDIA GPU found"
+               next((g.name for g in info.vk_gpus if g.is_nvidia), "")) or tr("no NVIDIA GPU found")
         found = [b.name for b in (SteamBackend(), HeroicBackend(), BottlesBackend()) if not b.unavailable()]
         if any(d.is_dir() for d in game_scan.lutris_dirs()):
             found.append("Lutris")
@@ -34,7 +34,7 @@ class OnboardingDialog(QDialog):
         txt = QLabel(
             f"<b>GPU:</b> {gpu}" + (tr(' · driver {value_1}').format(value_1=info.nv_driver) if info.nv_driver else "")
             + tr('<br><b>Session:</b> {value_1}').format(value_1=info.session or '?')
-            + tr('<br><b>Launchers:</b> {value_1}').format(value_1=', '.join(found) or 'none found')
+            + tr('<br><b>Launchers:</b> {value_1}').format(value_1=', '.join(found) or tr('none found'))
             + tr("<br><br><b>Recipes that fit this machine:</b><br>• ") + "<br>• ".join(fits[:8])
             + tr("<br><br>Pick settings in the editor or start from a recipe, save it as a profile, "
               "then write it to a game from the Games tab or a launcher tab."))

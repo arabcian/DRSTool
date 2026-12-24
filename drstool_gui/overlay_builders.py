@@ -189,7 +189,10 @@ def parse_kv_conf(text: str, *, inline_comments: bool = False) -> Dict[str, str]
 
 
 def _save_text_dialog(parent: QWidget, title: str, default: Path, text: str) -> Optional[Path]:
-    default.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        default.parent.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        default = Path.home() / default.name
     path, _ = QFileDialog.getSaveFileName(parent, title, str(default), "Config (*.conf);;All files (*)")
     if not path:
         return None
@@ -519,6 +522,10 @@ class MangoHudBuilder(QWidget):
             _set_env_on_window(self, "MANGOHUD_CONFIGFILE", str(p))
             self._status.setText(tr('Saved {value_1} and set MANGOHUD_CONFIGFILE.').format(value_1=p))
         else:
+            win = self.window()
+            env = win.collect_launch_payload().get("env", {}) if hasattr(win, "collect_launch_payload") else {}
+            if env.get("MANGOHUD_CONFIGFILE"):          # it would keep pointing MangoHud at another file
+                _set_env_on_window(self, "MANGOHUD_CONFIGFILE", str(p))
             self._status.setText(tr('Saved {value_1} (MangoHud reads this path by default).').format(value_1=p))
 
 
@@ -748,16 +755,19 @@ class VkBasaltBuilder(QWidget):
             it.setCheckState(Qt.Checked if eid in order else Qt.Unchecked)
             self._effects.addItem(it)
         self._effects.blockSignals(False)
+        defaults = {p[0]: p[2] for p in VKB_PARAMS}
         for key, (w, kind, e) in self._params.items():
-            if key in raw:
+            for value in (defaults[key], raw.get(key)):     # not in the file: vkBasalt uses its default
+                if value is None:
+                    continue
                 try:
                     if kind == "enum":
-                        w.setCurrentText(raw[key])
+                        w.setCurrentText(value)
                     elif kind == "int":
-                        w.setValue(int(float(raw[key])))
+                        w.setValue(int(float(value)))
                     else:
-                        w.setValue(float(raw[key]))
-                except ValueError:
+                        w.setValue(float(value))
+                except (ValueError, OverflowError):
                     pass
         self._lut.setText(raw.get("lutFile", ""))
         self._rtex.setText(raw.get("reshadeTexturePath", ""))

@@ -430,6 +430,8 @@ def apply_component_update(prefix: Path, comp: dict, rel: dict, backup_root: Pat
             man = json.loads(mpath.read_text())
         except (OSError, ValueError):
             man = {}
+        if not isinstance(man, dict):
+            man = {}
         man[comp['id']] = {'version': str(rel.get('tag_name', '')).lstrip('v'),
                            'files': {f'{Path(c.backup_name)}': _sha256(c.target) for c in changes},
                            'updated': datetime.now().isoformat(timespec='seconds')}
@@ -666,7 +668,7 @@ def dllm_cell(st: DllGameState, cid: str, targets: Dict[str, object]) -> tuple:
     if not inst or inst["state"] == "none":
         return "—", "none"
     if inst["state"] == "mixed":
-        return "mixed", "unknown"
+        return tr("mixed"), "unknown"
     if inst["state"] == "unknown":
         return "?", "unknown"
     rel = targets.get(cid)
@@ -815,6 +817,7 @@ class _DllUpdateWorker(QThread):
                 self.log.emit("err", f"✗ {label}: {ex}")
         # 2) game by game
         n = len(self._jobs)
+        prefixes_done = set()                   # games can share a prefix: once per component is enough
         for gi, (st, plan) in enumerate(self._jobs):
             if self._cancel.is_set():
                 self.log.emit("warn", "cancelled")
@@ -853,12 +856,17 @@ class _DllUpdateWorker(QThread):
             if plan["prefix"]:
                 backup = g.prefix / ".drstool-backup" / (datetime.now().strftime("%Y%m%d-%H%M%S-%f") + "-" + uuid.uuid4().hex[:6])
                 for cid in plan["prefix"]:
+                    if (os.path.realpath(g.prefix), cid) in prefixes_done:
+                        self.log.emit("info", "  " + tr("{value_1}: already updated in this shared prefix").format(
+                            value_1=_DLLM_PD[cid]["name"]))
+                        continue
                     comp, rel = _DLLM_PD[cid], self._rels.get(cid)
                     self.log.emit("info", f"  {comp['name']} → {rel.get('tag_name', '?') if rel else '?'}")
                     try:
                         cnt = apply_component_update(g.prefix, comp, rel, backup,
                                                      lambda m: self.log.emit("info", "  " + m.strip()))
                         replaced += cnt
+                        prefixes_done.add((os.path.realpath(g.prefix), cid))
                         self.log.emit("ok", f"  ✓ {cnt} file(s) in the prefix")
                     except Exception as ex:               # noqa: BLE001
                         failed += 1
@@ -878,7 +886,7 @@ class DllRestoreDialog(QDialog):
         self._st = st
         self.restored = False
         lay = QVBoxLayout(self)
-        lay.addWidget(_pack2_title(f"Restore {st.game.name}",
+        lay.addWidget(_pack2_title(tr('Restore — {value_1}').format(value_1=st.game.name),
                                    "Pick a backup. A file the game has replaced since then (an update) is "
                                    "left alone."))
         self._list = QTreeWidget()
@@ -1324,11 +1332,11 @@ class DllManagerWidget(QWidget):
             it.setForeground(2 + i, QColor(self._STATE_COLORS[state]))
         notes = []
         if st.dlls.anti_cheat:
-            notes.append("⚠ anti-cheat: " + ", ".join(st.dlls.anti_cheat[:2]))
+            notes.append("⚠ " + tr("anti-cheat") + ": " + ", ".join(st.dlls.anti_cheat[:2]))
         if st.dlls.truncated:
-            notes.append("folder too large, scan stopped early")
+            notes.append(tr("folder too large, scan stopped early"))
         if st.game.prefix_manager == "Bottles":
-            notes.append("Bottles manages DXVK/vkd3d")
+            notes.append(tr("Bottles manages DXVK/vkd3d"))
         it.setText(2 + len(DLLM_COLS), "  ·  ".join(notes))
         it.setToolTip(2 + len(DLLM_COLS), "\n".join(notes + ([st.game.note] if st.game.note and
                                                              st.game.launcher != "Heroic" else [])))
@@ -1352,11 +1360,11 @@ class DllManagerWidget(QWidget):
         if cancelled:
             self._bar_lbl.setText(tr('scan cancelled · {value_1}/{value_2} game(s) scanned').format(value_1=n,
                                      value_2=total))
-            self._say("warn", f"scan cancelled: {n}/{total} games scanned")
+            self._say("warn", self._bar_lbl.text())
         else:
             self._bar_lbl.setText(tr('{value_1} game(s) scanned · {value_2} with DLLs DRSTool can update').format(value_1=n,
                                      value_2=with_dlls))
-            self._say("ok", f"scan finished: {n} games, {with_dlls} with updatable DLLs")
+            self._say("ok", self._bar_lbl.text())
         self._apply_filter()
         self._sync_buttons()
 
@@ -1441,7 +1449,7 @@ class DllManagerWidget(QWidget):
         w.ready.connect(self._on_online)
         w.finished.connect(self._sync_buttons)
         TASKS.track(w, "DLL Manager: check for updates", _NAV("DLL Manager"), w.progress)
-        self._say("info", "checking NVIDIA NGX and GitHub …")
+        self._say("info", tr("checking NVIDIA NGX and GitHub …"))
         w.start()
         self._sync_buttons()
 
@@ -1465,7 +1473,7 @@ class DllManagerWidget(QWidget):
             combo.setEnabled(combo.itemData(0) is not None)
             combo.blockSignals(False)
         n = sum(len(v) for v in by_feat.values())
-        self._say("ok", f"{n} NGX builds, {len(rels)} GitHub releases")
+        self._say("ok", tr("{value_1} NGX builds, {value_2} GitHub releases").format(value_1=n, value_2=len(rels)))
         self._show.setCurrentIndex(1 if self._states else 0)
         self._targets_changed()
 
@@ -1486,14 +1494,16 @@ class DllManagerWidget(QWidget):
                 if st.dlls.anti_cheat:
                     ac.append(st.game.name)
         if not jobs:
-            self._say("info", "nothing to update for the selected games and versions")
+            self._say("info", tr("nothing to update for the selected games and versions"))
             return
         tl = [f"{t}: {self._t_ver[c].currentText().split('  (')[0]}" for c, t in DLLM_COLS if c in targets]
-        msg = (f"Update {len(jobs)} game(s)?\n\n{files} DLSS/Streamline location(s) and {prefix} prefix "
-               f"component(s).\nVersions: " + ", ".join(tl) +
-               "\n\nOriginals are backed up (Restore… puts them back).")
+        msg = "\n\n".join((
+            tr("Update {value_1} game(s)?").format(value_1=len(jobs)),
+            tr("{value_1} DLSS/Streamline location(s) and {value_2} prefix component(s).").format(
+                value_1=files, value_2=prefix) + "\n" + tr("Versions:") + " " + ", ".join(tl),
+            tr("Originals are backed up (Restore… puts them back).")))
         if ac:
-            msg += "\n\n⚠ Anti-cheat present in: " + ", ".join(ac[:5])
+            msg += "\n\n⚠ " + tr("Anti-cheat present in:") + " " + ", ".join(ac[:5])
         if QMessageBox.question(self, tr("DLL Manager"), msg, QMessageBox.Yes | QMessageBox.No,
                                 QMessageBox.No) != QMessageBox.Yes:
             return
@@ -1506,13 +1516,19 @@ class DllManagerWidget(QWidget):
         w.finished.connect(self._sync_buttons)
         TASKS.track(w, "DLL Manager: update", _NAV("DLL Manager"), w.progress)
         if running:
-            self._say("warn", "running: " + ", ".join(running) + " — a game that is open keeps the old DLLs "
-                      "until it is restarted")
+            self._say("warn", tr("running: {value_1} — a game that is open keeps the old DLLs until it is restarted").format(
+                value_1=", ".join(running)))
         w.start()
         self._sync_buttons()
 
     def _on_updated(self, replaced: int, failed: int, touched: list):
-        text = f"{replaced} file(s) updated" + (f", {failed} problem(s) — see the log" if failed else "")
+        text = tr("{value_1} file(s) updated").format(value_1=replaced)
+        if failed:
+            text += ", " + tr("{value_1} problem(s) — see the log").format(value_1=failed)
+        prefixes = {os.path.realpath(g.prefix) for g in touched if g.prefix}
+        keys = {g.key for g in touched}
+        touched = touched + [s.game for s in self._states.values() if s.game.key not in keys
+                             and s.game.prefix and os.path.realpath(s.game.prefix) in prefixes]
         self._say("ok" if not failed else "warn", text)
         self._bar_lbl.setText(text)
         toast(tr('DLL Manager: {value_1}').format(value_1=text), "ok" if not failed else "warn")

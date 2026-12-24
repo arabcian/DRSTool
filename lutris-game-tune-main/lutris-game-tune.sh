@@ -519,6 +519,7 @@ load_config_file() {
         elif [[ "${line}" =~ ^CCD_PROTECTED_PROCS=(.*)$ ]]; then
             key="CCD_PROTECTED_PROCS"
             val="${BASH_REMATCH[1]}"
+            val="${val#\"}"; val="${val%\"}"
         else
             warn "Invalid config line, skipped: ${line}"
             continue
@@ -1534,6 +1535,13 @@ restore_irq_affinity() {
         irq="${f##*/_proc_irq_}"
         irq="${irq%_smp_affinity_list}"
         if [[ ! "${irq}" =~ ^[0-9]+$ ]]; then rm -f "${f}"; continue; fi
+        # The kernel frees an IRQ when its driver lets go of it (hot-unplug, NIC down, driver
+        # reload). Its affinity went with it; keeping the record would block every later PRE.
+        if [[ ! -d "/proc/irq/${irq}" ]]; then
+            log_debug "IRQ ${irq} no longer exists, saved affinity dropped"
+            rm -f "${f}"
+            continue
+        fi
         restore_param "/proc/irq/${irq}/smp_affinity_list" "irq.${irq}"
         n=$((n + 1))
     done
@@ -1847,7 +1855,7 @@ detect_ccx_groups() {
     local cache_dir="/sys/devices/system/cpu/cpu0/cache/index3"
     [[ -d "${cache_dir}" ]] || return 1
 
-    mapfile -t CCX_GROUPS < <(cat /sys/devices/system/cpu/cpu*/cache/index3/shared_cpu_list 2>/dev/null | sort -u)
+    mapfile -t CCX_GROUPS < <(cat /sys/devices/system/cpu/cpu*/cache/index3/shared_cpu_list 2>/dev/null | sort -uV)
     (( ${#CCX_GROUPS[@]} >= 2 )) || return 1
 
     if (( ${#CCX_GROUPS[@]} > 2 )); then
