@@ -346,6 +346,7 @@ class SettingDependencyTests(unittest.TestCase):
 
     def test_rules_only_name_catalog_variables(self):
         known = {v.name for group in catalog.env_var_groups().values() for v in group}
+        known.add('DXVK_NVAPI_DRS_SETTINGS')        # written by DRSTool itself: the rule for every DRS setting
         for rule in setting_dependencies.rules():
             for name in rule.get('names', ()):
                 self.assertIn(name, known, rule['id'])

@@ -70,7 +70,8 @@
       "layer": "dxvk-nvapi (nvapi64.dll in the prefix)",
       "disabled_by": [
         {
-          "var": "PROTON_DISABLE_NVAPI"
+          "var": "PROTON_DISABLE_NVAPI",
+          "unless": "PROTON_FORCE_NVAPI"
         }
       ],
       "evidence": "env_vars.json: PROTON_DISABLE_NVAPI disables NVIDIA's NVAPI library"
@@ -113,7 +114,8 @@
       "requires": [
         {
           "var": "VKD3D_DEBUG",
-          "missing": "unknown"
+          "missing": "unknown",
+          "suggest": "warn"
         }
       ],
       "evidence": "env_vars.json: VKD3D_LOG_FILE redirects VKD3D_DEBUG log output"
@@ -148,7 +150,8 @@
       "id": "mangohud",
       "names": [
         "MANGOHUD_CONFIG",
-        "MANGOHUD_CONFIGFILE"
+        "MANGOHUD_CONFIGFILE",
+        "MANGOHUD_PRESETSFILE"
       ],
       "layer": "MangoHud",
       "requires": [
@@ -210,6 +213,361 @@
         }
       ],
       "evidence": "env_vars.json: DISABLE_LSFGVK completely disables lsfg-vk"
+    },
+    {
+      "id": "drs",
+      "names": [
+        "DXVK_NVAPI_DRS_SETTINGS"
+      ],
+      "layer": "dxvk-nvapi (nvapi64.dll in the prefix)",
+      "disabled_by": [
+        {
+          "var": "DXVK_ENABLE_NVAPI",
+          "when": "off",
+          "certain": false
+        },
+        {
+          "var": "PROTON_ENABLE_NVAPI",
+          "note": "read by older Proton versions and some forks",
+          "when": "off",
+          "certain": false
+        },
+        {
+          "var": "PROTON_HIDE_NVIDIA_GPU",
+          "note": "games then see an AMD GPU",
+          "certain": false
+        }
+      ],
+      "evidence": "env_vars.json: PROTON_DISABLE_NVAPI disables the NVAPI library, which is what reads DRS settings; DXVK_ENABLE_NVAPI is required for DLSS, Reflex and MFG"
+    },
+    {
+      "id": "dlss-switches",
+      "names": [
+        "PROTON_DLSS_UPGRADE",
+        "PROTON_DLSS_INDICATOR",
+        "PROTON_ENABLE_NGX_UPDATER"
+      ],
+      "layer": "NVIDIA NGX / DLSS",
+      "disabled_by": [
+        {
+          "var": "PROTON_DISABLE_NVAPI",
+          "note": "DLSS needs NVAPI",
+          "unless": "PROTON_FORCE_NVAPI"
+        },
+        {
+          "var": "DXVK_ENABLE_NVAPI",
+          "when": "off",
+          "certain": false
+        },
+        {
+          "var": "PROTON_ENABLE_NVAPI",
+          "note": "read by older Proton versions and some forks",
+          "when": "off",
+          "certain": false
+        },
+        {
+          "var": "PROTON_HIDE_NVIDIA_GPU",
+          "note": "games then see an AMD GPU",
+          "certain": false
+        }
+      ],
+      "evidence": "env_vars.json: DXVK_ENABLE_NVAPI — NVAPI support is required for DLSS, Reflex and MFG"
+    },
+    {
+      "id": "enable-nvapi",
+      "names": [
+        "PROTON_ENABLE_NVAPI",
+        "DXVK_ENABLE_NVAPI"
+      ],
+      "layer": "dxvk-nvapi (nvapi64.dll in the prefix)",
+      "disabled_by": [
+        {
+          "var": "PROTON_DISABLE_NVAPI",
+          "unless": "PROTON_FORCE_NVAPI"
+        },
+        {
+          "var": "PROTON_HIDE_NVIDIA_GPU",
+          "note": "games then see an AMD GPU",
+          "certain": false
+        }
+      ],
+      "evidence": "env_vars.json: PROTON_DISABLE_NVAPI disables the NVAPI library; PROTON_ENABLE_NVAPI is usually paired with PROTON_HIDE_NVIDIA_GPU=0"
+    },
+    {
+      "id": "nvapi-log-path",
+      "names": [
+        "DXVK_NVAPI_LOG_PATH"
+      ],
+      "layer": "dxvk-nvapi (nvapi64.dll in the prefix)",
+      "requires": [
+        {
+          "var": "DXVK_NVAPI_LOG_LEVEL",
+          "missing": "inactive",
+          "suggest": "info"
+        }
+      ],
+      "evidence": "env_vars.json: DXVK_NVAPI_LOG_PATH needs DXVK_NVAPI_LOG_LEVEL info or trace; logging is off by default"
+    },
+    {
+      "id": "hdr",
+      "names": [
+        "DXVK_HDR"
+      ],
+      "layer": "DXVK (Direct3D 9/10/11 on Vulkan)",
+      "disabled_by": [
+        {
+          "var": "DXVK_NO_HDR"
+        }
+      ],
+      "evidence": "env_vars.json: DXVK_NO_HDR is the opposite of DXVK_HDR=1 and forcefully disables HDR"
+    },
+    {
+      "id": "dxvk-shader-cache",
+      "names": [
+        "DXVK_SHADER_CACHE_PATH"
+      ],
+      "layer": "DXVK (Direct3D 9/10/11 on Vulkan)",
+      "disabled_by": [
+        {
+          "var": "DXVK_SHADER_CACHE",
+          "when": "off"
+        }
+      ],
+      "evidence": "env_vars.json: DXVK_SHADER_CACHE=0 disables DXVK's shader cache"
+    },
+    {
+      "id": "vkd3d",
+      "prefix": "VKD3D_",
+      "layer": "vkd3d-proton (Direct3D 12 on Vulkan)",
+      "disabled_by": [
+        {
+          "var": "PROTON_NO_D3D12"
+        }
+      ],
+      "evidence": "env_vars.json: PROTON_NO_D3D12 disables the D3D12 DLLs"
+    },
+    {
+      "id": "vkd3d-log-buffer",
+      "names": [
+        "VKD3D_LOG_BUFFERED"
+      ],
+      "layer": "vkd3d-proton (Direct3D 12 on Vulkan)",
+      "requires": [
+        {
+          "var": "VKD3D_DEBUG",
+          "missing": "unknown",
+          "suggest": "info"
+        }
+      ],
+      "evidence": "env_vars.json: VKD3D_LOG_BUFFERED buffers the output of VKD3D_DEBUG"
+    },
+    {
+      "id": "vkd3d-queue-absolute",
+      "names": [
+        "VKD3D_QUEUE_PROFILE_ABSOLUTE"
+      ],
+      "layer": "vkd3d-proton (Direct3D 12 on Vulkan)",
+      "requires": [
+        {
+          "var": "VKD3D_QUEUE_PROFILE",
+          "missing": "inactive",
+          "suggest": "/tmp/queue.json"
+        }
+      ],
+      "evidence": "env_vars.json: VKD3D_QUEUE_PROFILE_ABSOLUTE is only meaningful together with VKD3D_QUEUE_PROFILE"
+    },
+    {
+      "id": "gl-disk-cache",
+      "prefix": "__GL_SHADER_DISK_CACHE_",
+      "layer": "NVIDIA OpenGL shader disk cache",
+      "disabled_by": [
+        {
+          "var": "__GL_SHADER_DISK_CACHE",
+          "when": "off"
+        }
+      ],
+      "evidence": "env_vars.json: the other __GL_SHADER_DISK_CACHE_* variables only take effect while __GL_SHADER_DISK_CACHE is on (on by default)"
+    },
+    {
+      "id": "gl-sharpen",
+      "names": [
+        "__GL_SHARPEN_ENABLE"
+      ],
+      "layer": "NVIDIA Image Sharpening",
+      "requires": [
+        {
+          "var": "__GL_SHARPEN_ALLOW",
+          "missing": "inactive"
+        }
+      ],
+      "evidence": "env_vars.json: __GL_SHARPEN_ENABLE requires __GL_SHARPEN_ALLOW=1"
+    },
+    {
+      "id": "gl-sharpen-options",
+      "names": [
+        "__GL_SHARPEN_VALUE",
+        "__GL_SHARPEN_IGNORE_FILM_GRAIN",
+        "__GL_SHARPEN_INDICATOR_ENABLE"
+      ],
+      "layer": "NVIDIA Image Sharpening",
+      "requires": [
+        {
+          "var": "__GL_SHARPEN_ENABLE",
+          "missing": "unknown"
+        }
+      ],
+      "evidence": "env_vars.json: __GL_SHARPEN_ENABLE enables NVIDIA Image Sharpening, which these variables tune"
+    },
+    {
+      "id": "nvidia-libs-32",
+      "names": [
+        "PROTON_NVIDIA_LIBS_NO_32BIT"
+      ],
+      "layer": "nvidia-libs",
+      "requires": [
+        {
+          "var": "PROTON_NVIDIA_LIBS",
+          "missing": "inactive"
+        }
+      ],
+      "evidence": "env_vars.json: PROTON_NVIDIA_LIBS_NO_32BIT is used together with PROTON_NVIDIA_LIBS"
+    },
+    {
+      "id": "nvidia-libs",
+      "names": [
+        "PROTON_NVIDIA_LIBS"
+      ],
+      "layer": "nvidia-libs",
+      "disabled_by": [
+        {
+          "var": "PROTON_USE_WOW64",
+          "note": "the two are incompatible",
+          "certain": false
+        }
+      ],
+      "evidence": "env_vars.json: PROTON_NVIDIA_LIBS is incompatible with PROTON_USE_WOW64=1"
+    },
+    {
+      "id": "mlfg",
+      "names": [
+        "PROTON_MLFG_UPGRADE"
+      ],
+      "layer": "FSR 4",
+      "requires": [
+        {
+          "var": "PROTON_FSR4_UPGRADE",
+          "missing": "inactive"
+        }
+      ],
+      "evidence": "env_vars.json: PROTON_MLFG_UPGRADE is set together with PROTON_FSR4_UPGRADE"
+    },
+    {
+      "id": "steaminput-layout",
+      "names": [
+        "PROTON_STEAMINPUT_LAYOUT_DS4",
+        "PROTON_STEAMINPUT_LAYOUT_DS5",
+        "PROTON_STEAMINPUT_LAYOUT_XBOX"
+      ],
+      "layer": "Proton controller support",
+      "requires": [
+        {
+          "var": "PROTON_STEAMINPUT_FALLBACK",
+          "missing": "inactive"
+        }
+      ],
+      "evidence": "env_vars.json: PROTON_STEAMINPUT_LAYOUT_* has no effect without PROTON_STEAMINPUT_FALLBACK"
+    },
+    {
+      "id": "cnc-ddraw",
+      "names": [
+        "CNC_DDRAW_CONFIG_FILE"
+      ],
+      "layer": "cnc-ddraw",
+      "requires": [
+        {
+          "var": "PROTON_USE_CNC_DDRAW",
+          "missing": "unknown"
+        }
+      ],
+      "evidence": "env_vars.json: PROTON_USE_CNC_DDRAW — cnc-ddraw is already on for some titles started through umu"
+    },
+    {
+      "id": "wine-fsr",
+      "names": [
+        "WINE_FULLSCREEN_FSR"
+      ],
+      "layer": "Wine fullscreen FSR",
+      "disabled_by": [
+        {
+          "var": "PROTON_ENABLE_WAYLAND"
+        },
+        {
+          "var": "WINE_DISABLE_FULLSCREEN_HACK",
+          "note": "the Vulkan variant of that variable overrides it",
+          "certain": false
+        }
+      ],
+      "evidence": "env_vars.json: WINE_FULLSCREEN_FSR needs the fullscreen hack, i.e. not under Wine-Wayland"
+    },
+    {
+      "id": "wine-fsr-options",
+      "names": [
+        "WINE_FULLSCREEN_FSR_STRENGTH",
+        "WINE_FULLSCREEN_FSR_MODE",
+        "WINE_FULLSCREEN_FSR_CUSTOM_MODE"
+      ],
+      "layer": "Wine fullscreen FSR",
+      "requires": [
+        {
+          "var": "WINE_FULLSCREEN_FSR",
+          "missing": "inactive"
+        }
+      ],
+      "evidence": "env_vars.json: WINE_FULLSCREEN_FSR_* are options of WINE_FULLSCREEN_FSR=1"
+    },
+    {
+      "id": "esync",
+      "names": [
+        "WINEESYNC"
+      ],
+      "layer": "Wine synchronisation",
+      "disabled_by": [
+        {
+          "var": "WINEFSYNC",
+          "note": "when the Wine build supports fsync",
+          "certain": false
+        }
+      ],
+      "evidence": "env_vars.json: WINEFSYNC takes priority over WINEESYNC when the build supports fsync"
+    },
+    {
+      "id": "gamescope-wsi",
+      "names": [
+        "ENABLE_GAMESCOPE_WSI",
+        "GAMESCOPE_WSI_MIN_IMAGE_COUNT"
+      ],
+      "layer": "gamescope's Vulkan WSI layer",
+      "disabled_by": [
+        {
+          "var": "DISABLE_GAMESCOPE_WSI"
+        }
+      ],
+      "evidence": "env_vars.json: DISABLE_GAMESCOPE_WSI=1 stops the layer from loading at all"
+    },
+    {
+      "id": "gamescope-images",
+      "names": [
+        "GAMESCOPE_WSI_MIN_IMAGE_COUNT"
+      ],
+      "layer": "gamescope's Vulkan WSI layer",
+      "requires": [
+        {
+          "var": "ENABLE_GAMESCOPE_WSI",
+          "missing": "unknown",
+          "note": "Proton sets it by itself under gamescope"
+        }
+      ],
+      "evidence": "env_vars.json: GAMESCOPE_WSI_MIN_IMAGE_COUNT takes effect only with the WSI layer active; Proton switches it on by itself under gamescope"
     }
   ]
 }

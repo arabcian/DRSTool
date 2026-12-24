@@ -20,6 +20,7 @@ from .catalog_data import (
     grouped_names, LOG_ENV_OFF, LOG_ENV_ON, LOG_ENV_UNSET_OFF, LOG_VKD3D_CONFIG_FLAGS,
     NEW_ENV_VARS, VKD3D_CONFIG_DESCS, VKD3D_FLAG_GROUPS, vkd3d_config_tokens,
 )
+from .effect_badge import EffectBadge
 from .favorites import FAVS
 from .perf_trace import GuiPerfTimer
 from .field_check import watch
@@ -392,6 +393,10 @@ class EnvVarEditorWidget(QWidget):
         self._name_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
         header.addWidget(self._name_label, 1)
 
+        self.effect_state = None              # () -> state of the whole editor, set by MainWindow
+        self._effect = EffectBadge(self)
+        header.addWidget(self._effect, 0, Qt.AlignVCenter)
+
         self._saved_btn = QPushButton()               # filled by MainWindow._update_saved_hint()
         self._saved_btn.setCursor(Qt.PointingHandCursor)
         self._saved_btn.setStyleSheet(btn_ss("ghost", "sm"))
@@ -441,6 +446,11 @@ class EnvVarEditorWidget(QWidget):
         self._current_name = ev.name
         self._build()
 
+    def refresh_effect(self, st: Optional[dict] = None):
+        """`st` = the settled editor state; read here when the caller does not have it."""
+        if self._current_name and self.effect_state is not None:
+            self._effect.show_for("Env", self._current_name, st or self.effect_state())
+
     # ── Builder ───────────────────────────────────────────────────────────────
 
     def _build(self):
@@ -472,7 +482,7 @@ class EnvVarEditorWidget(QWidget):
         self._clear_layout(self._control_layout)
         self._value_check = None
         _why = env_unavailable(ev)
-        if _why:
+        if _why and not cur:                  # with a value the badge says it
             self._control_layout.addWidget(unavail_banner(
                 _why, lambda: _set_layout_enabled(self._control_layout, True, 1)))
 
@@ -493,6 +503,7 @@ class EnvVarEditorWidget(QWidget):
         self._control_layout.addStretch()
         if _why and not cur:
             _set_layout_enabled(self._control_layout, False, 1)
+        self.refresh_effect()
 
     def _clear_layout(self, layout):
         while layout.count():

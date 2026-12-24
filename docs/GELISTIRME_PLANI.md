@@ -29,7 +29,7 @@ bölüneceğidir.
 | 5 | 1 | Profili kendisi bulan başlatma | 1 | S | 1 | yok | Bitti (donanımda denenmedi) |
 | 6 | 7 | Başlatma sonrası otomatik doğrulama | 1 | M | 1 | 30a, 1 | Bitti (gerçek donanımda denenmedi) |
 | 7 | 2 | Güvenli başlatma | 1 | M | 1 | 1 | Bitti (gerçek donanımda denenmedi) |
-| 8 | 4 | Ayarın yanında etki rozeti | 1 | S | 1 | yok | Başlamadı |
+| 8 | 4 | Ayarın yanında etki rozeti | 1 | S | 1 | yok | Bitti |
 | 9 | 27 | FLM'i CI'da gerçek Vulkan yükleyicisiyle çalıştırma | 2 | M | 1 | yok | Tamamlandı (CI'da 20 temiz koşuya kadar engellemez) |
 | 10 | 9 | Darboğaz teşhisi | 2 | M | 1 | yok | Kod tamam, gerçek GPU kayıtları bekliyor |
 | 11 | 11 | Oturumda GPU telemetrisi | 2 | M | 1 | 9 | Kod tamam, RTX makinede A/B denemesi bekliyor |

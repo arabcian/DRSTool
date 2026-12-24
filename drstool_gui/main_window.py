@@ -473,6 +473,7 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         # Page 1: Setting editor
         self._setting_editor = SettingEditorWidget(self.settings_manager)
         self._setting_editor.cleared.connect(self._on_setting_cleared)
+        self._setting_editor.effect_state = self.capture_state
         self._right_stack.addWidget(self._setting_editor)
 
         # Page 2: Architecture detail
@@ -483,6 +484,7 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         # Page 3: Env var editor
         self._env_editor = EnvVarEditorWidget()
         self._env_editor.set_list_widget(self._env_widget)
+        self._env_editor.effect_state = self.capture_state
         self._right_stack.addWidget(self._env_editor)
 
         # Page 4: Gamescope CLI-flag builder (real argv flags, not env vars)

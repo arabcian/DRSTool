@@ -16,6 +16,7 @@ from .i18n import caps, tr
 from .field_check import watch
 from .lookup import _parse_int_any
 from .settings_manager import SettingsManager
+from .effect_badge import EffectBadge
 from .sysinfo import drs_unavailable, unavail_banner
 from .theme import btn_ss, caption, HINT_SS, PATH_SS, T
 from .widgets import _LINEEDIT_QSS, _set_layout_enabled, FlowLayout
@@ -131,6 +132,10 @@ class SettingEditorWidget(QWidget):
         self._name_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
         header.addWidget(self._name_label, 1)
 
+        self.effect_state = None              # () -> state of the whole editor, set by MainWindow
+        self._effect = EffectBadge(self)
+        header.addWidget(self._effect, 0, Qt.AlignVCenter)
+
         self._saved_btn = QPushButton()               # filled by MainWindow._update_saved_hint()
         self._saved_btn.setCursor(Qt.PointingHandCursor)
         self._saved_btn.setStyleSheet(btn_ss("ghost", "sm"))
@@ -183,6 +188,11 @@ class SettingEditorWidget(QWidget):
         self._current_value = self.settings_manager.get_setting(setting.id)
         self._build_editor()
 
+    def refresh_effect(self, st: Optional[dict] = None):
+        """`st` = the settled editor state; read here when the caller does not have it."""
+        if self._current_setting is not None and self.effect_state is not None:
+            self._effect.show_for("DRS", self._current_setting.id, st or self.effect_state())
+
     def _build_editor(self):
         if not self._current_setting:
             return
@@ -217,7 +227,7 @@ class SettingEditorWidget(QWidget):
         self._clear_layout(self._control_layout)
         self._remove_btn.hide()
         _why = drs_unavailable(s)
-        if _why:
+        if _why and cur is None:              # with a value the badge says it
             self._control_layout.addWidget(unavail_banner(
                 _why, lambda: _set_layout_enabled(self._control_layout, True, 1)))
 
@@ -245,6 +255,7 @@ class SettingEditorWidget(QWidget):
 
         if cur is not None:
             self._remove_btn.show()
+        self.refresh_effect()
 
     def _clear_layout(self, layout):
         while layout.count():

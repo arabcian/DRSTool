@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 
 from drstool_core.textmatch import matches, words
 
+from .effect_badge import color, driver_notes, effect_of, label, open_effect
 from .i18n import tr
 from .lookup import drs_lookup, env_def
 from .state import _change_name, _change_value, copy_state
@@ -141,16 +142,18 @@ class ActiveSettingsDialog(QDialog):
         lay.addWidget(self._filter)
 
         self._tree = QTreeWidget()
-        self._tree.setHeaderLabels([tr("Setting"), tr("Value")])
+        self._tree.setHeaderLabels([tr("Setting"), tr("Value"), tr("Effect")])
         self._tree.setRootIsDecorated(False)
         self._tree.setIndentation(14)
         self._tree.setUniformRowHeights(True)
         self._tree.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self._tree.header().setSectionResizeMode(0, QHeaderView.Stretch)
         self._tree.header().setSectionResizeMode(1, QHeaderView.Stretch)
+        self._tree.header().setSectionResizeMode(2, QHeaderView.ResizeToContents)
         self._tree.header().setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         self._tree.itemChanged.connect(self._on_changed)
-        self._tree.itemActivated.connect(lambda it, _c: self._open(it))
+        self._tree.itemActivated.connect(lambda it, c: c != 2 and self._open(it))
+        self._tree.itemClicked.connect(lambda it, c: c == 2 and self._explain(it))
         self._tree.itemSelectionChanged.connect(self._sync_buttons)
         lay.addWidget(self._tree, 1)
 
@@ -161,16 +164,19 @@ class ActiveSettingsDialog(QDialog):
         row = QHBoxLayout()
         self._resume = _tool_btn(tr("Resume all"))
         self._resume.clicked.connect(self._resume_all)
+        self._why = _tool_btn(tr("Why this effect?"))
+        self._why.setToolTip(tr("Reasons and sources for the selected entry (or click its effect)"))
+        self._why.clicked.connect(lambda: self._explain(self._tree.selectedItems()[0]))
         self._remove = _tool_btn(tr("Remove selected"), fg=T["danger"])
         self._remove.clicked.connect(self._remove_selected)
         close = _tool_btn(tr("Close"))
         close.clicked.connect(self.accept)
-        for b in (self._resume, self._remove):
+        for b in (self._resume, self._why, self._remove):
             row.addWidget(b)
         row.addStretch(1)
         row.addWidget(close)
         lay.addLayout(row)
-        for b in (self._resume, self._remove, close):
+        for b in (self._resume, self._why, self._remove, close):
             b.setAutoDefault(False)              # Enter opens the selected row
         self._empty = ListEmptyHint(self._tree, tr("The launch string is empty"),
                                     tr("Pick a setting, load a profile or apply a recipe."))
@@ -185,6 +191,9 @@ class ActiveSettingsDialog(QDialog):
 
     def _rebuild(self):
         rows = self._rows()
+        st = self._win.capture_state()
+        notes = driver_notes(st)
+        self._effects = {r[0]: effect_of(*r[0], st, notes) for r in rows if r[2]}
         with QSignalBlocker(self._tree):
             self._tree.clear()
             for sec in SECTIONS:
@@ -209,6 +218,11 @@ class ActiveSettingsDialog(QDialog):
                         li.setToolTip(0, tr(d.desc))
                     for c in (0, 1):
                         li.setForeground(c, QColor(T["faint"] if not on else T["accent_hi"] if c else T["text"]))
+                    effect = self._effects.get(item)
+                    if effect is not None:
+                        li.setText(2, label(effect))
+                        li.setForeground(2, QColor(color(effect)))
+                        li.setToolTip(2, "\n".join(effect.reasons))
                     head.addChild(li)
             self._tree.expandAll()
         off = sum(1 for r in rows if not r[2])
@@ -229,13 +243,15 @@ class ActiveSettingsDialog(QDialog):
     def _apply_filter(self, *_):
         query = words(self._filter.text())
         for li in self._items():
-            li.setHidden(not matches(query, li.text(0), li.data(0, _ROLE)[1], li.text(1)))
+            li.setHidden(not matches(query, li.text(0), li.data(0, _ROLE)[1], li.text(1), li.text(2)))
         for i in range(self._tree.topLevelItemCount()):
             head = self._tree.topLevelItem(i)
             head.setHidden(all(head.child(j).isHidden() for j in range(head.childCount())))
 
     def _sync_buttons(self):
-        self._remove.setEnabled(bool(self._tree.selectedItems()))
+        picked = self._tree.selectedItems()
+        self._remove.setEnabled(bool(picked))
+        self._why.setEnabled(len(picked) == 1 and self._effects.get(tuple(picked[0].data(0, _ROLE) or ())) is not None)
 
     # ── actions ─────────────────────────────────────────────────────────
     def _on_changed(self, li: QTreeWidgetItem, _col: int):
@@ -244,6 +260,12 @@ class ActiveSettingsDialog(QDialog):
             return
         set_paused(self._win, tuple(item), li.checkState(0) != Qt.Checked, li.text(0))
         QTimer.singleShot(0, self._rebuild)      # not from inside the item's own signal
+
+    def _explain(self, li: QTreeWidgetItem):
+        item = tuple(li.data(0, _ROLE) or ())
+        effect = self._effects.get(item)
+        if effect is not None and open_effect(self._win, *item, effect):
+            self._rebuild()
 
     def _resume_all(self):
         st = self._win.capture_state()

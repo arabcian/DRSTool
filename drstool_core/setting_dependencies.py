@@ -39,7 +39,24 @@ def matching_rules(name: str) -> List[dict]:
 
 def _on(value, *, any_value: bool = False) -> bool:
     text = '' if value is None else str(value).strip()
-    return bool(text) and (any_value or text.lower() not in ('0', 'false', 'off', 'no'))
+    return bool(text) and (any_value or text.lower() not in ('0', 'false', 'off', 'no', 'none'))
+
+
+def _switched(d: Mapping, env: Mapping[str, str]) -> tuple:
+    """(is this ``disabled_by`` switch set so that it turns the setting off?, does it do so for sure?)
+
+    ``when: off`` = the switch does it when it is set to off. ``unless`` names a variable that can win
+    over the switch, and ``certain: false`` marks one whose effect depends on the build."""
+    value = env.get(d['var'])
+    if d.get('when') == 'off':
+        active = _on(value, any_value=True) and not _on(value)
+    else:
+        active = _on(value, any_value=d.get('any_value', False))
+    return active, d.get('certain', True) and not (d.get('unless') and _on(env.get(d['unless'])))
+
+
+def has_rule(name: str) -> bool:
+    return bool(matching_rules(name)) or name in compatibility.rules()
 
 
 def explain(name: str, env: Mapping[str, str]) -> dict:
@@ -59,13 +76,15 @@ def explain(name: str, env: Mapping[str, str]) -> dict:
             seen_req.add(q['var'])
             requires.append({'var': q['var'], 'value': env.get(q['var'], ''),
                              'satisfied': _on(env.get(q['var'])),
-                             'missing': q.get('missing', 'unknown'), 'note': q.get('note', '')})
+                             'missing': q.get('missing', 'unknown'), 'note': q.get('note', ''),
+                             'suggest': q.get('suggest', '1')})
         for d in r.get('disabled_by', ()):
             if d['var'] in seen_dis:
                 continue
             seen_dis.add(d['var'])
+            active, certain = _switched(d, env)
             disabled_by.append({'var': d['var'], 'value': env.get(d['var'], ''),
-                                'active': _on(env.get(d['var']), any_value=d.get('any_value', False)),
+                                'active': active, 'certain': certain,
                                 'note': d.get('note', '')})
     version = compatibility.rules().get(name)
     if version:
@@ -80,18 +99,20 @@ def explain(name: str, env: Mapping[str, str]) -> dict:
     if not is_set:
         expected = 'not-set'
         reasons.append('the setting has no value in this configuration')
-    elif any(d['active'] for d in disabled_by):
+    elif any(d['active'] and d['certain'] for d in disabled_by):
         expected = 'overridden'
         reasons += [f"{d['var']}={d['value']} turns it off" + (f" ({d['note']})" if d['note'] else '')
-                    for d in disabled_by if d['active']]
+                    for d in disabled_by if d['active'] and d['certain']]
     elif any(not q['satisfied'] and q['missing'] == 'inactive' for q in requires):
         expected = 'inactive'
         reasons += [f"needs {q['var']}" + (f" ({q['note']})" if q['note'] else '')
                     for q in requires if not q['satisfied'] and q['missing'] == 'inactive']
-    elif any(not q['satisfied'] for q in requires) or conditions:
+    elif any(not q['satisfied'] for q in requires) or conditions or any(d['active'] for d in disabled_by):
         expected = 'unknown'
         reasons += [f"may need {q['var']}" + (f" ({q['note']})" if q['note'] else '')
                     for q in requires if not q['satisfied']]
+        reasons += [f"{d['var']}={d['value']} may turn it off" + (f" ({d['note']})" if d['note'] else '')
+                    for d in disabled_by if d['active']]
         reasons += [f'depends on: {c}' for c in conditions]
     else:
         expected = 'active'

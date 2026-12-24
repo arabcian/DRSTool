@@ -51,6 +51,11 @@ class HistoryMixin:
         if label is not None:
             self._pending_label = label
         self._on_state_settled()
+    def _refresh_effects(self, cur: dict):
+        """The badge of the open page can depend on any other setting."""
+        self._setting_editor.refresh_effect(cur)
+        self._env_editor.refresh_effect(cur)
+
     def _on_state_settled(self):
         if self._timeline is None:
             return
@@ -64,6 +69,7 @@ class HistoryMixin:
         self._update_undo_ui()
         self._reeval_dirty(cur)
         self._update_saved_hint(cur)
+        self._refresh_effects(cur)
         self._draft_timer.start()
     def _saved_state(self) -> Optional[dict]:
         name = self.settings_manager.get_current_profile()

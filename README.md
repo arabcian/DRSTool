@@ -69,6 +69,7 @@ Builds `gamescope` command lines from a flag catalog (upscaling, frame pacing, i
 - **Unsaved edits** survive a crash, a logout or closing the program without a profile: they are back at the next start, with a *Discard* button
 - **Right-click** an entry of the DRS or Environment list to copy, pause or remove it; **Del** removes the selected one. Where the open entry differs from the saved profile, *↺ Saved: …* next to it brings the saved value back
 - **Active settings** (Ctrl+E, or click the counts next to *Launch string*) lists everything in the launch string on one page: open an entry, remove it, or untick it to **pause** it. A paused entry leaves the launch string but keeps its value until you resume it, load another profile or close the program
+- **Effect badge**: next to a set variable or DRS setting, and in a column of *Active settings*: *No effect*, *Overridden*, *Not supported here*, *Driver note*, *Depends* or *No known obstacle*. It merges the dependency rules, the system probe and the driver notes; a click lists the reasons and their source and can add the missing variable after a preview. Settings without a rule get no badge, and no badge proves that the game uses a setting
 - **Ctrl+P** or a click on the profile name in the top bar switches profiles from any page
 - **F8** folds the launch string and **F9** hides the side list when the page needs the room
 - **F1** (or Ctrl+/) opens the keyboard-shortcut sheet; **Ctrl+,** opens *Appearance*. Ctrl+K also lists the last things you picked first, so the empty palette doubles as "recent"
