@@ -303,6 +303,7 @@ install.sh / uninstall.sh  her dağıtım için etkileşimli kurulum
 drstool_core/              Qt'siz kod: katalog (modeller, yükleyici, data/*.json), paylaşım kodu, Steam kısayolları, oyun / DLL tarama, DLL değiştirme, oyun bilgisi ve profil–oyun bağlantıları
 tests/                     birim testleri (core) ve ekransız arayüz testleri
 assets/drstool.png         uygulama simgesi
+assets/drstool-256.png     aynı simgenin açılışta yüklenen, pencere boyutundaki kopyası
 data/drstool.desktop       masaüstü girdisi (pip / Arch)
 drstool-9999.ebuild        Gentoo ebuild
 packaging/arch/PKGBUILD    Arch Linux paketi (drstool-git)

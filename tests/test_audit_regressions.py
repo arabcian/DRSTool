@@ -376,6 +376,7 @@ class WorkerCancellationRegressions(unittest.TestCase):
                'Dict': dict, 'List': list, 'Optional': object,
                'PD_COMPONENTS': [], 'read_prefix_manifest': lambda _: {},
                'detect_installed': lambda *_args, **_kw: {},
+               'save_dll_versions': lambda: None,
                'DllGameState': lambda *args: types.SimpleNamespace(game=args[0], dlls=args[1], prefix=args[2])}
         gui_snippets('drstool_gui/dll_manager.py', {'_DllScanWorker'}, env)
         games = [types.SimpleNamespace(name=str(i), prefix=None, prefix_manager='') for i in range(3)]

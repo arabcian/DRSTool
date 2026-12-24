@@ -125,7 +125,7 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         self._closing_poll_started = 0.0
 
         self.setWindowTitle(APP_TITLE)
-        if ICON_PATH.is_file():
+        if QApplication.windowIcon().isNull() and ICON_PATH.is_file():      # app.main() sets it for all windows
             self.setWindowIcon(QIcon(str(ICON_PATH)))
         self.setMinimumSize(980, 640)
         self.setStyleSheet(f"""
@@ -241,6 +241,7 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         self._tasks_btn.setFixedHeight(28)
         self._tasks_btn.clicked.connect(self._tasks_menu)
         self._tasks_btn.hide()
+        self._tasks_shown = None                       # (text, colour, tooltip) on the button
         nav_layout.addWidget(self._tasks_btn)
         TASKS.changed.connect(self._update_tasks_btn)
         nav_layout.addSpacing(4)
@@ -468,7 +469,7 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
             self._sync_pages[title] = widget
 
         def _lazy_tab(factory, title, scrolled=False):
-            # Built on the first visit: these five held a quarter of all widgets of the window.
+            # Built on the first visit: these held a third of all widgets of the window.
             page = QScrollArea() if scrolled else QWidget()
             if scrolled:
                 page.setWidgetResizable(True)
@@ -483,12 +484,8 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         self._lutris_sync_widget = LutrisSyncWidget(self.settings_manager)
         self._env_widget.env_changed.connect(self._lutris_sync_widget.schedule_preview)
         _scrolled_tab(self._lutris_sync_widget, "Lutris")
-        self._steam_sync = LauncherSyncWidget(SteamBackend())
-        self._heroic_sync = LauncherSyncWidget(HeroicBackend())
-        self._bottles_sync = LauncherSyncWidget(BottlesBackend())
-        for _w, _t in ((self._steam_sync, "Steam"), (self._heroic_sync, "Heroic"),
-                       (self._bottles_sync, "Bottles")):
-            _scrolled_tab(_w, _t)
+        for _backend, _t in ((SteamBackend, "Steam"), (HeroicBackend, "Heroic"), (BottlesBackend, "Bottles")):
+            _lazy_tab(lambda b=_backend: self._launcher_sync(b()), _t, scrolled=True)
         _lazy_tab(DxvkConfWidget, "dxvk.conf")
         _lazy_tab(ShortcutWidget, "Shortcut")
         _lazy_tab(SteamShortcutsWidget, "Add to Steam", scrolled=True)
@@ -497,8 +494,10 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         self._sync_tabs.currentChanged.connect(self._on_sync_tab)
 
         # Page 7: Game card (Games tab)
-        self._game_card = GameCardWidget(self.settings_manager, self._right_stack)
-        self._right_stack.addWidget(self._game_card)
+        self._game_page = QWidget()                    # the card is built on first use, see _game_card
+        QVBoxLayout(self._game_page).setContentsMargins(0, 0, 0, 0)
+        self._built_game_card: Optional[GameCardWidget] = None
+        self._right_stack.addWidget(self._game_page)
         self._games_list.game_selected.connect(self._open_game)
 
         # Page 8: Crash Lab (triage + breaking-setting search)
@@ -548,8 +547,7 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         self.settings_manager.profiles_changed.connect(self._update_window_title)
         # Profile ↔ game links: every write from a sync tab is remembered per game, and saving
         # a profile offers to bring the games that use it up to date.
-        for _w in (self._lutris_sync_widget, self._steam_sync, self._heroic_sync, self._bottles_sync):
-            _w.applied.connect(self._on_game_written)
+        self._lutris_sync_widget.applied.connect(self._on_game_written)     # the others: _launcher_sync
         self.settings_manager.profile_saved.connect(self._suggest_linked_update)
         LINKS.changed.connect(self._refresh_badges)
 
@@ -648,6 +646,18 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
             ev = env_def(name)
             if ev:
                 self._env_editor.set_var(ev)
+
+    @property
+    def _game_card(self) -> GameCardWidget:
+        if self._built_game_card is None:
+            self._built_game_card = card = GameCardWidget(self.settings_manager, self._game_page)
+            self._game_page.layout().addWidget(card)
+        return self._built_game_card
+
+    def _launcher_sync(self, backend) -> LauncherSyncWidget:
+        w = LauncherSyncWidget(backend)
+        w.applied.connect(self._on_game_written)
+        return w
 
     def sync_page(self, title: str) -> QWidget:
         """The widget of a launcher sync tab, by its untranslated title. Built on first use."""
@@ -1184,6 +1194,9 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         else:
             txt, col = "\u2716", T["danger"]
             tip = tr("Last task: ") + ts[-1]["title"]
+        if self._tasks_btn.isVisible() and (txt, col, tip) == self._tasks_shown:
+            return                                    # a scan reports every game: do not restyle each time
+        self._tasks_shown = (txt, col, tip)
         self._tasks_btn.setText(txt)
         self._tasks_btn.setToolTip(tip + tr("\nClick for the task list"))
         self._tasks_btn.setAccessibleName(tr("Background tasks"))
@@ -1413,7 +1426,8 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
             _log.debug("ignored error", exc_info=True)
         try:
             SYSHUB.shutdown()
-            self._game_card.shutdown()
+            if self._built_game_card is not None:
+                self._built_game_card.shutdown()
             if self._extra_tools.is_built("dllmgr"):
                 self._extra_tools.dllmgr.shutdown()
             if self._extra_tools.is_built("frametime"):

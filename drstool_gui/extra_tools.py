@@ -98,7 +98,10 @@ QTabBar::tab:hover:!selected {{ color:{T['text2']}; border-bottom:2px solid {T['
         lazy("Live process", "live", LiveProcessWidget)
         lazy("Logs", "logview", LogViewerWidget)
         tabs.currentChanged.connect(lambda i: self._build_lazy(tabs.tabText(i)))
-        self._build_lazy(tabs.tabText(tabs.currentIndex()))
+
+    def showEvent(self, ev):               # noqa: N802
+        self._build_lazy(self._tabs.tabText(self._tabs.currentIndex()))     # no currentChanged for the first page
+        super().showEvent(ev)
 
     def _build_lazy(self, title: str):
         ent = self._lazy.pop(title, None)

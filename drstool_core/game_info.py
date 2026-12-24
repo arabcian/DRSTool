@@ -28,7 +28,7 @@ _SKIP = {"windows", "shadercache", "__pycache__", ".git", "dosdevices"}
 
 # Only the names of files matter here. Directory metadata detects additions,
 # removals and renames without opening every file again when a game card reopens.
-_FILES_CACHE_LIMIT = 64
+_FILES_CACHE_LIMIT = 2048
 _FILES_DIR_LIMIT = 5000
 _FILES_CACHE: OrderedDict[tuple, tuple] = OrderedDict()
 _FILES_CACHE_LOCK = threading.RLock()
@@ -242,8 +242,7 @@ def game_files(game, max_entries: int = 30_000, max_depth: int = 4) -> Dict[str,
         with _FILES_CACHE_LOCK:
             _FILES_CACHE[key] = snapshot
             _FILES_CACHE.move_to_end(key)
-            while len(_FILES_CACHE) > _FILES_CACHE_LIMIT:
-                _FILES_CACHE.popitem(last=False)
+            game_scan._trim_scan_cache(_FILES_CACHE, _FILES_CACHE_LIMIT)
     return result
 
 

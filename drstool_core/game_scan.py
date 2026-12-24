@@ -62,7 +62,11 @@ _SKIP_DIRS = {"shadercache", "compatdata", "__pycache__", ".git", "$recycle.bin"
 MAX_DEPTH = 9
 MAX_ENTRIES = 250_000
 _DLL_CACHE_VERSION = 1
-_DLL_CACHE_LIMIT = 64
+# Games kept in a scan cache. It must hold a whole library: every rescan walks the games in the
+# same order, so a smaller LRU drops each game just before its turn and never hits. The memory
+# is in the folder stamps, so those are capped over all games together.
+_DLL_CACHE_LIMIT = 2048
+_CACHED_DIRS_LIMIT = 60_000
 _DLL_DIR_LIMIT = 5000
 _DLL_CACHE: OrderedDict[tuple, tuple] = OrderedDict()
 _DLL_CACHE_LOCK = threading.RLock()
@@ -96,6 +100,13 @@ def _dir_unchanged(path: str, stamp: tuple) -> bool:
     if _stat_key(path) != key:
         return False
     return names is None or tuple(sorted(os.listdir(path))) == names
+
+
+def _trim_scan_cache(cache: OrderedDict, limit: int) -> None:
+    """Drop the least recently used games; an entry's first item is its list of folder stamps."""
+    dirs = sum(len(entry[0]) for entry in cache.values())
+    while cache and (len(cache) > limit or dirs > _CACHED_DIRS_LIMIT):
+        dirs -= len(cache.popitem(last=False)[1][0])
 
 
 def clear_dll_scan_cache(game_key: Optional[str] = None):
@@ -607,8 +618,7 @@ def find_dlls(game: GameEntry, max_entries: int = MAX_ENTRIES,
                 with _DLL_CACHE_LOCK:
                     _DLL_CACHE[key] = (dir_stamps, file_stamps, copy.deepcopy(res))
                     _DLL_CACHE.move_to_end(key)
-                    while len(_DLL_CACHE) > _DLL_CACHE_LIMIT:
-                        _DLL_CACHE.popitem(last=False)
+                    _trim_scan_cache(_DLL_CACHE, _DLL_CACHE_LIMIT)
         except OSError:
             pass  # Racing game updates: return result but do not cache it.
     return res

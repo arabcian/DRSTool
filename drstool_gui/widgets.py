@@ -11,7 +11,8 @@ from typing import TYPE_CHECKING
 from PySide6.QtCore import QEasingCurve, QEvent, QObject, QPropertyAnimation, QRect, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
 from PySide6.QtWidgets import (
-    QApplication, QButtonGroup, QFrame, QHBoxLayout, QLabel, QLayout, QListWidget, QListWidgetItem, QPushButton,
+    QApplication, QButtonGroup, QFrame, QHBoxLayout, QLabel, QLayout, QListWidget, QListWidgetItem, QProgressBar,
+    QPushButton,
     QSizePolicy, QStyle, QStyledItemDelegate, QVBoxLayout, QWidgetItem, QWidget,
 )
 
@@ -721,6 +722,16 @@ class _NoScrollFilter(QObject):
 
 # Singleton — one instance shared across all widgets that need it.
 _NO_SCROLL_FILTER = _NoScrollFilter()
+
+
+def set_progress(bar: QProgressBar, value: int) -> None:
+    """QProgressBar.setValue() repaints at once and waits for it, which made a fast scan spend its
+    time painting. With updates off for the call, Qt draws the bar with the next frame instead."""
+    if value == bar.value():
+        return
+    bar.setUpdatesEnabled(False)
+    bar.setValue(value)
+    bar.setUpdatesEnabled(True)
 
 
 def _set_layout_enabled(layout, enabled: bool, skip: int = 0) -> None:

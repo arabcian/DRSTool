@@ -19,7 +19,6 @@ from .base import _CORE_ERR, APP_TITLE, share_code
 from .launch_line import build_launch_line
 from .lint import lint_config
 from .lookup import _ENV_NAME_RX, canonical_drs_key, canonical_drs_value, drs_lookup
-from .nip_import import decode_nip_bytes, NipImportWidget, parse_nip
 from .profile_io import lint_profile, profile_share_code
 from .settings_manager import SettingsManager
 from .state import _flat_profile, overlay_profile, state_from_profile, state_payload
@@ -896,6 +895,7 @@ def _cli_dispatch(a) -> int:
         return 0
 
     if a.import_nip:
+        from .nip_import import decode_nip_bytes, NipImportWidget, parse_nip
         try:
             profs = parse_nip(decode_nip_bytes(Path(a.import_nip).expanduser().read_bytes()))
         except Exception as ex:

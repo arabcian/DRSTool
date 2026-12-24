@@ -3,7 +3,6 @@
 
 import logging
 import bisect
-from collections import OrderedDict
 import hashlib as _hashlib
 from heapq import merge
 from itertools import groupby, islice
@@ -35,6 +34,7 @@ from drstool_core import safe_archive, file_transactions as tx
 from drstool_core import net
 from drstool_core.catalog import DATA_DIR
 from drstool_core.textmatch import matches, words
+from drstool_core.version_cache import VersionCache
 
 from .i18n import tr
 from .base import _CORE_ERR, _proc_running, APP_ID, dll_ops, game_scan, pe_version, user_cache_dir
@@ -48,7 +48,7 @@ from .toasts import toast
 from .tool_ui import _tool_btn
 from .widgets import (
     _COMBO_QSS, _desc_label, _LINEEDIT_QSS, _MONO_BOX_QSS, _pack2_table_ss, _pack2_title,
-    _title_label, ElidedLabel, FlowLayout,
+    _title_label, ElidedLabel, FlowLayout, set_progress,
 )
 
 _log = logging.getLogger(__name__)
@@ -78,33 +78,36 @@ def _vcmp(a: tuple, b: tuple) -> int:
     return (a2 > b2) - (a2 < b2)
 
 
-_DLL_VER_CACHE: OrderedDict[tuple, Optional[str]] = OrderedDict()
-_DLL_VER_CACHE_LIMIT = 512
-_DLL_VER_CACHE_LOCK = threading.RLock()
 _DLL_SCAN_CHUNK = 1024 * 1024
 _DLL_SCAN_MAX_BYTES = 80 * 1024 * 1024
 _VERSION_MARKER_DISTANCE = 4096
+_DLL_SCAN_RULES = 1             # raise it when _scan_dll_version() can give another answer for the same file
+_DLL_VERSIONS = VersionCache(f"{_DLL_SCAN_RULES}:" + _hashlib.sha256(
+    json.dumps([[c["id"], c["repo"], c["ver_prefix_required"], [m.decode() for m in c["markers"]]]
+                for c in PD_COMPONENTS]).encode()).hexdigest()[:16])
+
+
+def _dll_versions_file() -> Path:
+    return user_cache_dir() / "dll-versions.json"
 
 
 def scan_dll_version(path: Path, comp: dict) -> Optional[str]:
-    """Bounded metadata cache for costly DLL marker scans (thread-safe)."""
+    """Version of a component's DLL; an unchanged file is not searched again (thread-safe)."""
     try:
         st = path.stat()
-        key = (str(path), st.st_mtime_ns, st.st_ctime_ns, st.st_size,
-               st.st_ino, st.st_dev, comp["id"])
     except OSError:
         return _scan_dll_version(path, comp)
-    with _DLL_VER_CACHE_LOCK:
-        if key in _DLL_VER_CACHE:
-            _DLL_VER_CACHE.move_to_end(key)
-            return _DLL_VER_CACHE[key]
-    version = _scan_dll_version(path, comp)
-    with _DLL_VER_CACHE_LOCK:
-        _DLL_VER_CACHE[key] = version
-        _DLL_VER_CACHE.move_to_end(key)
-        while len(_DLL_VER_CACHE) > _DLL_VER_CACHE_LIMIT:
-            _DLL_VER_CACHE.popitem(last=False)
+    _DLL_VERSIONS.load(_dll_versions_file())
+    known, version = _DLL_VERSIONS.get(path, comp["id"], st)
+    if not known:
+        version = _scan_dll_version(path, comp)
+        _DLL_VERSIONS.put(path, comp["id"], st, version)
     return version
+
+
+def save_dll_versions() -> None:
+    """Call from the worker that scanned, not from the GUI thread."""
+    _DLL_VERSIONS.save(_dll_versions_file())
 
 
 def _find_dll_marker(stream, size: int, markers: list[bytes]) -> int:
@@ -695,6 +698,8 @@ class _DllScanWorker(QThread):
 
     def run(self):
         errors: List[str] = []
+        if self._force_full:
+            _DLL_VERSIONS.clear()
         if self._only is None:
             self.progress.emit(0.0, "finding games …")
             res = game_scan.scan_all(custom=self._custom)
@@ -732,6 +737,7 @@ class _DllScanWorker(QThread):
                         errors.append(f"{g.name} ({c['name']}): {ex}")
             scanned += 1
             self.game_ready.emit(DllGameState(g, dlls, pref))
+        save_dll_versions()
         cancelled = self._cancel.is_set()
         if not cancelled:
             self.progress.emit(1.0, "")
@@ -1300,7 +1306,7 @@ class DllManagerWidget(QWidget):
         self._sync_buttons()
 
     def _on_progress(self, frac: float, label: str):
-        self._bar.setValue(int(frac * 1000))
+        set_progress(self._bar, int(frac * 1000))
         if label:
             self._bar_lbl.setText(label)
 

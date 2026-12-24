@@ -98,17 +98,15 @@ def _log_analyse(lines: List[str]):
 class LogHighlighter(QSyntaxHighlighter):
     def __init__(self, doc):
         super().__init__(doc)
-        self._fmts = []
-        for rx, col in ((_LOG_ERR, T["danger"]), (_LOG_WARN, T["warn"]), (_LOG_FIXME, T["muted"])):
-            f = QTextCharFormat()
+        self._fmts = {}
+        for level, col in (("err", T["danger"]), ("warn", T["warn"]), ("fixme", T["muted"])):
+            f = self._fmts[level] = QTextCharFormat()
             f.setForeground(QColor(col))
-            self._fmts.append((rx, f))
 
     def highlightBlock(self, text):        # noqa: N802
-        for rx, f in self._fmts:
-            if rx.search(text):
-                self.setFormat(0, len(text), f)
-                return
+        f = self._fmts.get(_log_level(text))
+        if f is not None:
+            self.setFormat(0, len(text), f)
 
 
 _LOG_SIG = 64      # bytes before the read position kept to notice a log rewritten in place
@@ -162,6 +160,7 @@ class LogViewerWidget(QWidget):
         self._lines: List[str] = []
         self._levels: List[str] = []
         self._hits: Dict[str, int] = {}
+        self._rules_shown: Optional[Dict[str, int]] = None     # the hits the table was filled from
         self._matches: List[int] = []
         self._match_index = -1
         self._context_lines: List[str] = []
@@ -536,9 +535,7 @@ class LogViewerWidget(QWidget):
             sb.setValue(sb.maximum())
         self._render_summary()
 
-    def _render_summary(self):
-        trimmed = self._n_shown > self.MAX_SHOW
-        # signature scan over the whole buffer
+    def _fill_rules(self):
         self._rules.setRowCount(0)
         w = self.window()
         for code, rx, title, hint, fixes in _LOG_RULES:
@@ -558,6 +555,12 @@ class LogViewerWidget(QWidget):
                 b.clicked.connect(lambda _c=False, fx=fixes: [w.set_env_var(k, v) for k, v in fx])
                 self._rules.setCellWidget(r, 3, b)
         self._rules.resizeRowsToContents()
+
+    def _render_summary(self):
+        trimmed = self._n_shown > self.MAX_SHOW
+        if self._hits != self._rules_shown:          # following a log: most seconds bring no new match
+            self._rules_shown = dict(self._hits)
+            self._fill_rules()
         n_err = self._levels.count("err")
         self._status.setText(tr('{value_1}: {value_2} lines, {value_3} error line(s)').format(value_1=self._path.name if self._path else '',
                                 value_2=len(self._lines),

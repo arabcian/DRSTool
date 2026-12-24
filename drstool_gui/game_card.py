@@ -37,7 +37,7 @@ from drstool_core.textmatch import matches, words
 from .state import state_from_profile, state_payload
 
 from .base import _CORE_ERR, APP_ID, game_scan, winetricks
-from .dll_manager import detect_installed, PD_COMPONENTS, read_prefix_manifest
+from .dll_manager import detect_installed, PD_COMPONENTS, read_prefix_manifest, save_dll_versions
 from . import game_hints as _gh
 from .i18n import caps, tr
 from .favorites import FAVS
@@ -226,6 +226,7 @@ class _CardWorker(QThread):
             for c in PD_COMPONENTS:
                 st = detect_installed(g.prefix, c, manifest_data=manifest)
                 out["prefix"][c["name"]] = (st["state"], st["version"])
+            save_dll_versions()
         return out
 
     def _files(self, _info):
