@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
     QPushButton, QSizePolicy, QVBoxLayout, QWidget,
 )
 
+from drstool_core import lutris_config
 from drstool_core.models import GamescopeFlagDef
 
 from .i18n import tr
@@ -47,8 +48,8 @@ class GamescopeFlagsWidget(QWidget):
     # Pseudo-flag key for the MangoHud prefix. Deliberately not '-'-prefixed
     # so it can never be mistaken for a real gamescope argument by the
     # leftover-flag packer or the CLI parser.
-    MANGOHUD_KEY = "mangohud"
-    MANGOHUD_PREFIX = "mangohud --dlsym"
+    MANGOHUD_KEY = lutris_config.MANGOHUD_KEY
+    MANGOHUD_PREFIX = lutris_config.MANGOHUD_PREFIX
 
     """
     CLI-flag builder for `gamescope` itself (see GAMESCOPE_FLAGS).

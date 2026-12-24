@@ -38,7 +38,7 @@ bölüneceğidir.
 | 14 | 18 | Güncelleme bildirimi | 3 | S | 1 | 24 | Başlamadı |
 | 15 | 30c | Ana pencere kurulumunu bölme | 3 | M | 1 | yok | Tamamlandı |
 | 16 | 5 | "Ne değişti?" paneli | 3 | M | 2 | 18, 30c | Başlamadı |
-| 17 | 30d | Lutris yazma mantığını çekirdeğe taşıma | 3 | M | 1 | 29 | Başlamadı |
+| 17 | 30d | Lutris yazma mantığını çekirdeğe taşıma | 3 | M | 1 | 29 | Tamamlandı |
 | 18 | 6 | Toplu Proton taşıma | 3 | M | 2 | 30d | Başlamadı |
 | 19 | 22 | Tam yedek ve makine taşıma | 3 | M | 2 | 20 | Başlamadı |
 | 20 | 16 | Tarifleri düzenleme ve paylaşma | 4 | M | 2 | 20 | Başlamadı |

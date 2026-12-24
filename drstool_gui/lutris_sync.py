@@ -1,19 +1,7 @@
 """Lutris game-config sync (reads and writes a game's YAML)."""
 
 import logging
-import glob
-import hashlib
-import json
-from drstool_core.file_transactions import atomic_write_json
-from drstool_core.yaml_merge import merge_lutris_yaml
-from drstool_core.lutris_config_scan import scan_game_configs
-import os
-import re
-import shlex
-import shutil
-import tempfile
 import time
-from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -23,6 +11,9 @@ from PySide6.QtWidgets import (
     QPlainTextEdit, QPushButton, QSpinBox, QVBoxLayout, QWidget,
 )
 
+from drstool_core import lutris_config as core
+from drstool_core.lutris_config import ForeignPrefixError
+from drstool_core.lutris_config_scan import scan_game_configs
 from drstool_core.models import GamescopeFlagDef
 
 from .base import _HAVE_YAML, _PENDING_BAKS, _YAML_LOADER, yaml
@@ -40,10 +31,6 @@ from .theme import btn_ss, HINT_SS, LABEL_SS, state_ss, TITLE_SS
 from .widgets import _LINEEDIT_QSS, _MONO_BOX_QSS
 
 _log = logging.getLogger(__name__)
-
-
-class ForeignPrefixError(ValueError):
-    """The game has its own command prefix, which Game Tune must not replace."""
 
 
 # ============================================================================
@@ -142,35 +129,11 @@ class LutrisSyncWidget(QWidget):
       Lutris config" dialog.
     """
 
-    # ── Gamescope CLI flag → Lutris system.* key mappings ─────────────────────
-    # Single flag → single Lutris key (string value, passed through as-is)
-    _FLAG_TO_LUTRIS: Dict[str, str] = {
-        "--framerate-limit":            "gamescope_fps_limiter",
-        "--sharpness":                  "gamescope_fsr_sharpness",
-    }
-    # Single flag → single Lutris key (bare toggle -> Python bool)
-    _FLAG_TO_LUTRIS_BOOL: Dict[str, str] = {
-        "--hdr-enabled":       "gamescope_hdr",
-        "--force-grab-cursor": "gamescope_force_grab_cursor",
-    }
-    # Two flags (W, H) → one Lutris key as "WxH" string
-    _FLAG_PAIR_TO_LUTRIS: Dict[str, tuple] = {
-        "gamescope_output_res": ("--output-width",  "--output-height"),
-        "gamescope_game_res":   ("--nested-width",   "--nested-height"),
-    }
-    # lutris-game-tune-wrapper install path (kept in sync with LGTUNE_WRAPPER)
     # After a successful write: {"kind": "lutris", "key": <yml stem>, "path", "title"}
     applied = Signal(dict)
 
-    _LGTUNE_WRAPPER_PATH = "/usr/local/bin/lutris-game-tune-wrapper"
-    # system.* keys wired to the lutris-game-tune checkbox
-    _LGTUNE_SESSION_PATH = "/usr/local/lib/lutris-game-tune/lgtune-session.py"
-    _LGTUNE_KEYS = ("prelaunch_command", "postexit_command", "prefix_command")
-
-
-    # Env vars are derived from the DRS grid + arch selector rather than typed
-    # into the Env Vars tab, so they never appear in ALL_ENV_VARS.
-    _DERIVED_ENV_KEYS = ("DXVK_NVAPI_DRS_SETTINGS", "DXVK_NVAPI_GPU_ARCH")
+    _LGTUNE_WRAPPER_PATH = core.LGTUNE_WRAPPER
+    _LGTUNE_SESSION_PATH = core.LGTUNE_SESSION
 
     @classmethod
     def _managed_env_keys(cls) -> set:
@@ -192,7 +155,7 @@ class LutrisSyncWidget(QWidget):
         # They were DRSTool's own catalogue entries, so they are still ours
         # to remove: listing them here makes "Apply" clean old Lutris YAMLs
         # instead of reporting them as unrecognised forever.
-        return ({v.name for v in ALL_ENV_VARS} | set(cls._DERIVED_ENV_KEYS)
+        return ({v.name for v in ALL_ENV_VARS} | set(core.DERIVED_ENV)
                 | set(FLM_LEGACY_ENV_KEYS))
 
     def __init__(self, settings_manager: SettingsManager, parent=None):
@@ -357,10 +320,7 @@ class LutrisSyncWidget(QWidget):
 
     # ── Discovery ─────────────────────────────────────────────────────────────
 
-    @staticmethod
-    def _default_games_dir() -> Path:
-        data_home = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
-        return data_home / "lutris" / "games"
+    _default_games_dir = staticmethod(core.games_dir)
 
     def _browse_games_dir(self):
         chosen = QFileDialog.getExistingDirectory(
@@ -482,45 +442,7 @@ class LutrisSyncWidget(QWidget):
 
     @staticmethod
     def _flag_lookup() -> Dict[str, "GamescopeFlagDef"]:
-        """Long flag AND short flag -> definition, for parsing a raw CLI string."""
-        table: Dict[str, GamescopeFlagDef] = {}
-        for gf in GAMESCOPE_FLAGS:
-            table[gf.flag] = gf
-            if gf.short:
-                table[gf.short] = gf
-        return table
-
-    @classmethod
-    def _parse_gamescope_flags_string(cls, raw: str) -> Dict[str, str]:
-        """Turn a gamescope_flags CLI string back into {long_flag: value}.
-
-        Unknown tokens are skipped rather than guessed at: writing them back in
-        a mangled form would be worse than dropping them, and the preview shows
-        exactly what is about to be written either way.
-        """
-        table = cls._flag_lookup()
-        out: Dict[str, str] = {}
-        try:
-            tokens = shlex.split(raw or "")
-        except ValueError:
-            return out
-        i = 0
-        while i < len(tokens):
-            tok = tokens[i]
-            gf = table.get(tok)
-            if gf is None:
-                i += 1
-                continue
-            if gf.kind == "toggle":
-                out[gf.flag] = ""
-                i += 1
-            else:
-                if i + 1 < len(tokens) and not tokens[i + 1].startswith("-"):
-                    out[gf.flag] = tokens[i + 1]
-                    i += 2
-                else:
-                    i += 1
-        return out
+        return core.flag_lookup(GAMESCOPE_FLAGS)
 
     def _unrecognised_env_vars(self) -> set:
         """Vars in the selected file that carry one of our prefixes but are not
@@ -528,18 +450,10 @@ class LutrisSyncWidget(QWidget):
         if self._current_yaml_text is None:
             return set()
         try:
-            data = yaml.load(self._current_yaml_text, Loader=_YAML_LOADER) or {}
+            return core.unrecognised_env(self._current_yaml_text, self._managed_env_keys())
         except Exception:
             _log.debug("ignored error", exc_info=True)
             return set()
-        sysdict = data.get("system") or {}
-        env_sec = (sysdict.get("env") or {}) if isinstance(sysdict, dict) else {}
-        if not isinstance(env_sec, dict):
-            return set()
-        prefixes = ("FLM_", "DXVK_", "VKD3D_", "PROTON_", "NVPRESENT_")
-        known = self._managed_env_keys()
-        return {str(k) for k in env_sec
-                if str(k).startswith(prefixes) and str(k) not in known}
 
     def _import_from_yaml(self):
         """Populate DRSTool's controls from the selected game's YAML.
@@ -553,13 +467,10 @@ class LutrisSyncWidget(QWidget):
             self._status_label.setText(tr("Select a game first."))
             return
         try:
-            data = yaml.load(self._current_yaml_text, Loader=_YAML_LOADER) or {}
+            found = core.read_config(self._current_yaml_text, self._flag_lookup())
         except Exception as e:
             QMessageBox.critical(self, tr("Parse failed"), tr('Could not parse YAML: {value_1}').format(value_1=e))
             return
-        sysdict = data.get("system") or {}
-        if not isinstance(sysdict, dict):
-            sysdict = {}
 
         reply = QMessageBox.question(
             self, tr("Load from Lutris config"),
@@ -573,108 +484,33 @@ class LutrisSyncWidget(QWidget):
 
         notes: List[str] = []
 
-        # ── Gamescope: native system.* keys + the raw catch-all string ─────────
         if self._gamescope_widget is not None:
-            flags: Dict[str, str] = {}
-            enabled = bool(sysdict.get("gamescope", False))
+            self._gamescope_widget.load_flag_values(found.gamescope, found.flags)
+            notes += found.gamescope_notes
 
-            for flag, key in self._FLAG_TO_LUTRIS.items():
-                val = sysdict.get(key)
-                if val not in (None, ""):
-                    flags[flag] = str(val)
-
-            for flag, key in self._FLAG_TO_LUTRIS_BOOL.items():
-                if sysdict.get(key):
-                    flags[flag] = ""
-
-            for key, (flag_w, flag_h) in self._FLAG_PAIR_TO_LUTRIS.items():
-                raw = str(sysdict.get(key, "") or "").strip().lower()
-                if not raw:
-                    continue
-                parts = raw.split("x")
-                if len(parts) == 2 and parts[0].strip().isdigit() and parts[1].strip().isdigit():
-                    flags[flag_w] = parts[0].strip()
-                    flags[flag_h] = parts[1].strip()
-                else:
-                    notes.append(f"{key}={raw!r} is not a WxH pair — skipped")
-
-            raw_flags = str(sysdict.get("gamescope_flags", "") or "")
-            if raw_flags:
-                parsed = self._parse_gamescope_flags_string(raw_flags)
-                flags.update(parsed)
-                known = set(parsed)
-                try:
-                    tok_flags = {t for t in shlex.split(raw_flags) if t.startswith("-")}
-                except ValueError:
-                    tok_flags = set()
-                table = self._flag_lookup()
-                unknown = {t for t in tok_flags
-                           if t not in table or table[t].flag not in known}
-                if unknown:
-                    notes.append("gamescope_flags: unrecognised token(s) dropped: "
-                                 + " ".join(sorted(unknown)))
-
-            # prefix_command round-trip: a MangoHud prefix written by a
-            # previous sync (alone, or trailing the lutris-game-tune wrapper)
-            # comes back as the pseudo-flag.
-            if GamescopeFlagsWidget.MANGOHUD_PREFIX in str(
-                    sysdict.get("prefix_command", "") or ""):
-                flags[GamescopeFlagsWidget.MANGOHUD_KEY] = \
-                    GamescopeFlagsWidget.MANGOHUD_PREFIX
-
-            self._gamescope_widget.load_flag_values(enabled, flags)
-
-        # ── Env vars + DRS settings + GPU arch ─────────────────────────
-        env_sec = sysdict.get("env") or {}
-        if not isinstance(env_sec, dict):
-            env_sec = {}
-        # DXVK_NVAPI_DRS_SETTINGS / DXVK_NVAPI_GPU_ARCH are DERIVED from the
-        # DRS settings grid + arch selector, so they must not land in the env
-        # widget (a second, conflicting source of truth). They go to the
-        # SettingsManager instead, mirroring what _apply_to_game wrote.
-        derived = {"DXVK_NVAPI_DRS_SETTINGS", "DXVK_NVAPI_GPU_ARCH"}
+        # The DRS string and the GPU arch go to the SettingsManager, not to the env widget:
+        # that would be a second, conflicting source of truth.
         win = self.window()
         if win is not None and hasattr(win, "_env_widget"):
-            vals = {str(k): str(v) for k, v in env_sec.items() if str(k) not in derived}
-            win._env_widget.load_values(vals)
-
+            win._env_widget.load_values(found.env)
         parsed = ParsedLaunch()
-        drs_raw = env_sec.get("DXVK_NVAPI_DRS_SETTINGS")
-        if drs_raw not in (None, ""):
-            _parse_drs_string(str(drs_raw), parsed)
+        if found.drs:
+            _parse_drs_string(found.drs, parsed)
         arch_code: Optional[str] = None
-        arch_raw = env_sec.get("DXVK_NVAPI_GPU_ARCH")
-        if arch_raw not in (None, ""):
-            a = arch_by_code(str(arch_raw).strip().upper())
+        if found.arch:
+            a = arch_by_code(found.arch.strip().upper())
             if a:
                 arch_code = a.code
             else:
-                notes.append(f"DXVK_NVAPI_GPU_ARCH={arch_raw!r} is not a known arch — skipped")
+                notes.append(f"DXVK_NVAPI_GPU_ARCH={found.arch!r} is not a known arch — skipped")
         notes.extend(text for sev, text in parsed.notes if sev == "warn")
         self.settings_manager.replace_state(parsed.drs, arch_code)
 
-        # ── lutris-game-tune ───────────────────────────────────────
-        prefix_cmd = str(sysdict.get("prefix_command", "") or "")
-        lgtune_on = (self._LGTUNE_WRAPPER_PATH in prefix_cmd or self._LGTUNE_SESSION_PATH in prefix_cmd)
-        self._chk_lgtune.setChecked(lgtune_on)
-        self._lgtune_profile.clear()
-        if lgtune_on:
-            try:
-                parts = shlex.split(prefix_cmd)
-            except ValueError:
-                parts = prefix_cmd.split()
-            if "--profile" in parts:
-                idx = parts.index("--profile")
-                if idx + 1 < len(parts):
-                    self._lgtune_profile.setText(parts[idx + 1])
-            if "RUN" in parts or "--nice" in parts:
-                idx = parts.index("--nice" if "--nice" in parts else "RUN")
-                if idx + 1 < len(parts):
-                    try:
-                        self._lgtune_nice.setValue(int(parts[idx + 1]))
-                    except ValueError:
-                        notes.append(f"prefix_command: could not read the nice value "
-                                     f"from {prefix_cmd!r}")
+        self._chk_lgtune.setChecked(found.tune is not None)
+        self._lgtune_profile.setText(found.tune.profile if found.tune else "")
+        if found.tune_nice_found:
+            self._lgtune_nice.setValue(found.tune.nice)
+        notes += found.tune_notes
 
         self._update_preview()
         msg = tr("Loaded from YAML.")
@@ -683,132 +519,21 @@ class LutrisSyncWidget(QWidget):
         self._status_label.setText(msg)
 
     def _split_gamescope(self, env: Dict[str, str]):
-        """Split settings into (system_keys, remaining_env).
-
-        system_keys: {lutris_key: value} — goes into system.*
-        remaining_env: {var: value}       — goes into system.env
-
-        `env` here is genuine env vars only (Gamescope's real STEAM_GAMESCOPE_*
-        / ENABLE_GAMESCOPE_WSI vars included) — they all pass straight through
-        to system.env. Gamescope's CLI flags (resolution, HDR, VRR, ...) come
-        from self._gamescope_widget separately and are the only things mapped
-        into system.* here.
-        """
-        system_keys: Dict[str, object] = {}
-        remaining: Dict[str, str] = dict(env)
-        warnings: List[str] = []
-
-        flags: Dict[str, str] = {}
-        gamescope_on = False
-        if self._gamescope_widget is not None:
-            gamescope_on = self._gamescope_widget.is_enabled()
-            flags = self._gamescope_widget.get_flag_values()
-
-        # Master toggle -> Lutris's own native "run this game through
-        # gamescope" boolean. Lutris builds the actual gamescope invocation
-        # itself from this + the gamescope_* keys below; we never write a
-        # raw "gamescope ..." command string into the YAML.
-        # Written EITHER WAY. Emitting the key only when the toggle is on made
-        # turning gamescope OFF a no-op: the YAML kept its old `gamescope: true`
-        # and Lutris went on launching the game through gamescope while the GUI
-        # showed it disabled.
-        system_keys["gamescope"] = bool(gamescope_on)
-
-        # Flags consumed by an explicit native-key mapping below — anything
-        # left over falls through to the gamescope_flags catch-all string.
-        consumed_flags = set(self._FLAG_TO_LUTRIS) | set(self._FLAG_TO_LUTRIS_BOOL)
-        for flag_w, flag_h in self._FLAG_PAIR_TO_LUTRIS.values():
-            consumed_flags.add(flag_w)
-            consumed_flags.add(flag_h)
-
-        # Single → single string mappings
-        for flag, lutris_key in self._FLAG_TO_LUTRIS.items():
-            if flag in flags and flags[flag]:
-                system_keys[lutris_key] = str(flags[flag])
-
-        # Single → single bool mappings. Absent = explicit False, not "skip":
-        # a skipped key left the previous `gamescope_hdr: true` in place, so
-        # unchecking the box in the GUI changed nothing on disk.
-        for flag, lutris_key in self._FLAG_TO_LUTRIS_BOOL.items():
-            if gamescope_on:
-                system_keys[lutris_key] = flag in flags
-
-        # Pair → "WxH" string mappings.
-        # A Lutris resolution key is a single "WxH" string, so it needs BOTH
-        # halves. The old code silently skipped the key whenever either half
-        # was missing or unparseable — which is why filling in only the width
-        # (or clearing only the height) appeared to "not take": the stale
-        # WxH already in the YAML simply survived untouched. Now a partial
-        # pair is surfaced as a warning, and the key is still emitted as a
-        # removal so the file never disagrees with the GUI.
-        for lutris_key, (flag_w, flag_h) in self._FLAG_PAIR_TO_LUTRIS.items():
-            w_raw = str(flags.get(flag_w, "")).strip()
-            h_raw = str(flags.get(flag_h, "")).strip()
-            if not gamescope_on:
-                continue
-            if not w_raw and not h_raw:
-                continue                      # deliberately unset → managed removal
-            try:
-                w_int, h_int = int(w_raw), int(h_raw)
-            except (ValueError, TypeError):
-                warnings.append(
-                    tr("{value_1}: needs both {value_2} and {value_3} (got {value_4}) — key will be removed "
-                       "instead of written").format(
-                        value_1=lutris_key, value_2=flag_w, value_3=flag_h,
-                        value_4=f"{flag_w}={w_raw or '—'}, {flag_h}={h_raw or '—'}")
-                )
-                continue
-            if w_int > 0 and h_int > 0:
-                system_keys[lutris_key] = f"{w_int}x{h_int}"
-            else:
-                warnings.append(
-                    tr("{value_1}: {value_2} must both be > 0 (got {value_3}) — key will be removed "
-                       "instead of written").format(
-                        value_1=lutris_key, value_2=f"{flag_w}/{flag_h}", value_3=f"{w_int}x{h_int}")
-                )
-
-        # Everything else currently set (--filter, --scaler, --adaptive-sync,
-        # --rt, --nested-unfocused-refresh, ...) has no native Lutris key —
-        # pack it into one raw CLI-flag string, e.g.:
-        #   gamescope_flags: --scaler integer --filter nearest --adaptive-sync --rt
-        if gamescope_on:
-            leftover_parts: List[str] = []
-            for gf in GAMESCOPE_FLAGS:
-                flag = gf.flag
-                if flag in consumed_flags or flag not in flags:
-                    continue
-                val = flags[flag]
-                leftover_parts.append(flag if val == "" else f"{flag} {shlex.quote(val)}")
-            if leftover_parts:
-                system_keys["gamescope_flags"] = " ".join(leftover_parts)
-
-        # MangoHud. Lutris builds the gamescope invocation itself, so there is
-        # no '--' here to hang the prefix off — its equivalent is
-        # system.prefix_command, which Lutris puts in front of the game's
-        # execution command (i.e. exactly where `-- mangohud --dlsym` would
-        # have landed in a hand-written command line).
-        mangohud_on = (self._gamescope_widget is not None
-                       and self._gamescope_widget.mangohud_enabled())
-
-        # lutris-game-tune wiring — written straight into system.* like
-        # everything else here; no separate confirmation prompt.
+        """(system.* keys, system.env variables, warnings) for the current settings."""
+        gs = self._gamescope_widget
+        tune = None
         if self._chk_lgtune.isChecked():
-            nice = self._lgtune_nice.value()
-            polkit = " --polkit" if lgtune_mode() == "polkit" else ""
-            profile = self._lgtune_profile.text().strip()
-            profile_arg = f" --profile {shlex.quote(profile)}" if profile else ""
-            prefix = f"{self._LGTUNE_SESSION_PATH}{polkit} --nice {nice}{profile_arg} --"
+            tune = core.GameTune(self._lgtune_nice.value(), self._lgtune_profile.text().strip(),
+                                 lgtune_mode() == "polkit")
+        system, remaining, warnings = core.split_settings(
+            env, gamescope=gs is not None and gs.is_enabled(), flags=gs.get_flag_values() if gs is not None else {},
+            mangohud=gs is not None and gs.mangohud_enabled(), tune=tune, flag_defs=GAMESCOPE_FLAGS, tr=tr)
+        if tune is not None:
             if not self._lgtune_available():
                 warnings.append(lgtune_install_error(self._LGTUNE_SESSION_PATH, self._LGTUNE_WRAPPER_PATH))
-            if not valid_lgtune_profile(profile):
+            if not valid_lgtune_profile(tune.profile):
                 warnings.append(tr("Invalid or missing Game Tune profile."))
-            if mangohud_on:
-                prefix += f" {GamescopeFlagsWidget.MANGOHUD_PREFIX}"
-            system_keys["prefix_command"] = prefix
-        elif mangohud_on:
-            system_keys["prefix_command"] = GamescopeFlagsWidget.MANGOHUD_PREFIX
-
-        return system_keys, remaining, warnings
+        return system, remaining, warnings
 
     def showEvent(self, ev):               # noqa: N802
         super().showEvent(ev)
@@ -930,62 +655,9 @@ class LutrisSyncWidget(QWidget):
     @classmethod
     def _merge_yaml(cls, original_text: str, system_keys: Dict[str, object],
                     env_vars: Dict[str, str], owned: Optional[dict] = None):
-        """Non-destructive Lutris merge; see the Qt-free core implementation."""
-        proposed = system_keys.get("prefix_command")
-        if proposed:
-            data = yaml.load(original_text, Loader=_YAML_LOADER) or {}
-            existing = (data.get("system") or {}).get("prefix_command") or ""
-            if existing and existing != proposed:
-                known_session = re.fullmatch(
-                    re.escape(cls._LGTUNE_SESSION_PATH) + r"(?: --polkit)? --nice -[0-9]+"
-                    r"(?: --profile [A-Za-z0-9][A-Za-z0-9._-]{0,63})? --"
-                    r"(?: " + re.escape(GamescopeFlagsWidget.MANGOHUD_PREFIX) + r")?", str(existing))
-                known_legacy = re.fullmatch(re.escape(cls._LGTUNE_WRAPPER_PATH) +
-                                            r" RUN(?: -[0-9]+)?(?: --)?", str(existing))
-                if not (known_session or known_legacy or existing == GamescopeFlagsWidget.MANGOHUD_PREFIX):
-                    if cls._LGTUNE_SESSION_PATH not in str(proposed):
-                        raise ForeignPrefixError(tr("Custom command prefix preserved; remove or integrate it explicitly before enabling MangoHud."))
-                    raise ForeignPrefixError(tr("Custom command prefix preserved; remove or integrate it explicitly before enabling Game Tune."))
-        return merge_lutris_yaml(original_text, system_keys, env_vars, owned)
+        return core.merge(original_text, system_keys, env_vars, owned, tr=tr)
 
-    @staticmethod
-    def _ownership_path(target: Path) -> Path:
-        state = Path(os.environ.get('XDG_STATE_HOME') or Path.home() / '.local/state')
-        digest = hashlib.sha256(str(target.resolve()).encode('utf-8')).hexdigest()
-        return state / 'drstool' / 'lutris-ownership' / (digest + '.json')
-
-    @classmethod
-    def _owned(cls, target: Path) -> dict:
-        try:
-            state = json.loads(cls._ownership_path(target).read_text(encoding='utf-8'))
-            if state.get('target') == str(target.resolve()):
-                return {'system': state.get('system', {}), 'env': state.get('env', {})}
-        except (OSError, ValueError, AttributeError):
-            pass
-        return {'system': {}, 'env': {}}
-
-    @classmethod
-    def _save_owned(cls, target: Path, system: dict, env: dict, old: dict,
-                    sys_changed: set, env_changed: set) -> None:
-        # Identical values initially written by a user must NOT become ours.
-        owners = {'target': str(target.resolve()),
-                  'system': {k: v for k, v in system.items()
-                             if k in old.get('system', {}) or k in sys_changed},
-                  'env': {k: str(v) for k, v in env.items()
-                          if k in old.get('env', {}) or k in env_changed}}
-        atomic_write_json(cls._ownership_path(target), owners)
-
-    _BACKUP_KEEP = 20
-
-    @classmethod
-    def _prune_backups(cls, target: Path):
-        """Keep only the newest few timestamped .bak files of this game."""
-        try:
-            olds = sorted(target.parent.glob(glob.escape(target.name) + ".*.bak"))
-            for p in olds[:-cls._BACKUP_KEEP]:
-                p.unlink(missing_ok=True)
-        except OSError:
-            pass
+    _owned = staticmethod(core.owned)
 
     def _lgtune_available(self) -> bool:
         return not lgtune_install_error(self._LGTUNE_SESSION_PATH, self._LGTUNE_WRAPPER_PATH)
@@ -1012,10 +684,7 @@ class LutrisSyncWidget(QWidget):
             if expected_text is not None and original_text != expected_text:
                 self._status_label.setText(tr("Lutris config changed after preview. Preview it again."))
                 return False
-            ownership = self._owned(entry.path)
-            new_text, sys_changed, env_changed, sys_removed, env_removed = self._merge_yaml(
-                original_text, system_keys, env_vars, ownership
-            )
+            todo = core.plan(entry.path, original_text, system_keys, env_vars, tr=tr)
         except Exception as e:
             QMessageBox.critical(self, tr("Merge failed"), tr('Could not merge: {value_1}').format(value_1=e))
             return False
@@ -1023,8 +692,9 @@ class LutrisSyncWidget(QWidget):
         # A removal-only round is still a real change. The old guard bailed
         # out whenever nothing was being WRITTEN, so clearing a control in
         # the GUI could never propagate to disk.
-        total = (len(sys_changed) + len(env_changed)
-                 + len(sys_removed) + len(env_removed))
+        total = todo.total
+        sys_changed, env_changed, sys_removed, env_removed = (
+            todo.sys_changed, todo.env_changed, todo.sys_removed, todo.env_removed)
         if total == 0:
             self._status_label.setText(tr("Nothing to write — file already matches the GUI."))
             self.applied.emit(self._target(entry))
@@ -1053,59 +723,23 @@ class LutrisSyncWidget(QWidget):
         # Lutris (or the user) may have touched the file while the dialog was
         # open; merging into stale text would silently overwrite that change.
         try:
-            with open(entry.path, "r", encoding="utf-8") as f:
-                fresh = f.read()
-        except Exception as e:
-            QMessageBox.critical(self, tr("Write failed"), tr('Could not re-read {value_1}: {value_2}').format(value_1=entry.path,
-                                                              value_2=e))
-            return False
-        if fresh != original_text:
-            self._current_yaml_text = fresh
-            self._update_preview()
+            target, backup_path, owner_error = core.write(todo)
+        except core.ConfigChanged:
+            self.refresh_yaml_from_disk()
             QMessageBox.warning(
                 self, tr("File changed on disk"),
                 tr('{value_1} was modified while the confirmation dialog was open.\nNothing was written. The preview has been refreshed — review it and apply again.').format(value_1=entry.path.name))
             return False
-
-        try:
-            # Resolve symlinks first: os.replace() on the link itself would
-            # swap the symlink for a regular file.
-            target = Path(os.path.realpath(entry.path))
-            # Microseconds: two writes in the same second used to reuse one
-            # name, so the second copy2 overwrote the backup of the original.
-            stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-            backup_path = target.with_name(f"{target.name}.{stamp}.bak")
-            shutil.copy2(target, backup_path)
-            _PENDING_BAKS.append((target, backup_path, time.monotonic()))
-            fd, tmp_name = tempfile.mkstemp(dir=str(target.parent),
-                                            prefix=f".{target.name}.", suffix=".tmp")
-            try:
-                with os.fdopen(fd, "w", encoding="utf-8") as f:
-                    f.write(new_text)
-                    f.flush()
-                    os.fsync(f.fileno())
-                shutil.copymode(target, tmp_name)   # mkstemp is 0600; keep the original mode
-                os.replace(tmp_name, target)
-            except BaseException:
-                try:
-                    os.unlink(tmp_name)
-                except OSError:
-                    pass
-                raise
-            self._prune_backups(target)
-            try:
-                self._save_owned(target, system_keys, env_vars, ownership, sys_changed, env_changed)
-            except OSError as ex:
-                # The YAML write succeeded; a sidecar failure must be
-                # reported accurately and not misrepresented as a failed save.
-                QMessageBox.warning(self, tr('Ownership record unavailable'),
-                                    tr('Lutris YAML was updated, but DRSTool could not save its ownership record: {value_1}\nFuture updates will preserve untracked values rather than delete them.').format(value_1=ex))
         except Exception as e:
             QMessageBox.critical(self, tr("Write failed"), tr('Could not write {value_1}: {value_2}').format(value_1=entry.path,
                                                               value_2=e))
             return False
+        _PENDING_BAKS.append((target, backup_path, time.monotonic()))
+        if owner_error is not None:
+            QMessageBox.warning(self, tr('Ownership record unavailable'),
+                                tr('Lutris YAML was updated, but DRSTool could not save its ownership record: {value_1}\nFuture updates will preserve untracked values rather than delete them.').format(value_1=owner_error))
 
-        self._current_yaml_text = new_text
+        self._current_yaml_text = todo.text
         w = self.window()
         if hasattr(w, "_ext_mark_lutris"):
             w._ext_mark_lutris()
