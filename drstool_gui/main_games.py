@@ -76,13 +76,14 @@ class GameLinksMixin:
         ln = LINKS.get(game.key)
         prof = ln.get("profile")
         edited = bool(prof) and self._dirty and self.settings_manager.get_current_profile() == prof
-        behind = link_status(ln, self.settings_manager.get_profiles())[0] in ("behind", "never")
+        code, state = link_status(ln, self.settings_manager.get_profiles())
+        behind = code in ("behind", "never", "moved")
         target = ln.get("target") or default_target(game)
         if target and (edited or behind):
-            why = (tr("The editor has unsaved changes to “{profile}”, the profile of this game.") if edited else
+            why = state if code == "moved" and not edited else (tr("The editor has unsaved changes to “{profile}”, the profile of this game.") if edited else
                    tr("“{profile}” has changes that were not written to this game yet.")).format(profile=prof)
             box = QMessageBox(QMessageBox.Question, tr("Play {game}").format(game=game.name), why, parent=self)
-            write = box.addButton((tr("Save and play") if is_live(ln) else tr("Save, write and play")) if edited else tr("Write and play"), QMessageBox.AcceptRole)
+            write = box.addButton((tr("Save and play") if is_live(ln) and code != "moved" else tr("Save, write and play")) if edited else tr("Write and play"), QMessageBox.AcceptRole)
             plain = box.addButton(tr("Play without them"), QMessageBox.ActionRole)
             box.addButton(QMessageBox.Cancel)
             box.setDefaultButton(write)
@@ -92,7 +93,7 @@ class GameLinksMixin:
                     self._output_bar._save_to_profile()
                     if self._dirty:
                         return                       # the save failed or was cancelled
-                if is_live(ln):                      # saving was enough
+                if is_live(ln) and code != "moved":  # saving was enough
                     self._start_game(game)
                     return
                 results = self.write_profile_to_games(prof, [(game.key, game.name, target)], confirm=False,

@@ -36,7 +36,7 @@ assumed to match an FPS cap.
 | drstool_core | `drstool_core/` | Qt-free code used by the GUI and the CLI: the catalog (DRS settings, env vars, gamescope flags … as JSON in `drstool_core/data/`), share codes, Steam `shortcuts.vdf`, game / DLL discovery, DLL swapping with backups (unit-tested in `tests/`) |
 | vk_flip_meter (FLM) | `vk-flip-meter-main/` | Vulkan implicit layer for frame pacing on VRR panels and a precise FPS limiter. See its [README](vk-flip-meter-main/README.md) |
 | lutris-game-tune | `lutris-game-tune-main/` | Pre/post-game system tuning for Lutris, CCD/CCX core isolation, and lower-nice game startup (C wrapper — setuid or polkit, see below — + Bash) |
-| Packaging | `drstool-9999.ebuild`, `packaging/arch/PKGBUILD`, `pyproject.toml` | Gentoo live ebuild (`games-util/drstool`), Arch `drstool-git` PKGBUILD, pip / pipx install |
+| Packaging | `drstool-9999.ebuild`, `packaging/arch/PKGBUILD`, `pyproject.toml`, `scripts/build-appimage.sh` | Gentoo live ebuild (`games-util/drstool`), Arch `drstool-git` PKGBUILD, pip / pipx install, AppImage |
 
 ## Features
 
@@ -272,6 +272,18 @@ python3 DRSTool.py
 
 Keep `drstool_gui/` and `drstool_core/` next to `DRSTool.py` — the GUI package and the catalog data live there.
 
+## AppImage
+
+One file with Python and Qt inside, for x86-64 and glibc 2.35 or newer (Ubuntu 22.04 and later). It is part of each release, next to `SHA256SUMS`:
+
+```bash
+chmod +x DRSTool-*-x86_64.AppImage && ./DRSTool-*-x86_64.AppImage
+```
+
+Launch lines that DRSTool writes name the AppImage file itself, so keep it in a fixed place and keep the `.AppImage` ending. If you move it, the game card says that the game starts a file that is gone; *Write to game* fixes it. Nothing of the AppImage's environment reaches games, Steam, `pkexec` or `nvidia-smi`. vk_flip_meter and lutris-game-tune are still built and installed separately from *Extra Tools*; their sources are copied to `~/.cache/drstool/appimage/` first, because root cannot read the mounted image. Tools such as `zstd`, `cmake` and `notify-send` are taken from your system.
+
+To build it yourself: `python -m build --wheel`, then `scripts/build-appimage.sh dist/drstool-*.whl` on a system no newer than Ubuntu 22.04 (or in its container, as in `ci.yml`). `scripts/appimage-smoke.sh FILE` checks the result.
+
 ## Installing with pip / pipx
 
 ```bash
@@ -302,7 +314,7 @@ scripts/test-flm-runtime.sh                                     # FLM under the 
 
 ### Releases
 
-`drstool --version` and the bottom of the *Menu* show the version (from a git checkout also the commit). To publish one: set `VERSION` in `drstool_core/version.py`, add its entry to `CHANGELOG.md`, and push the tag `v<version>`. The release workflow stops if the three differ, runs the whole CI, and publishes the wheel, the source package and `SHA256SUMS`.
+`drstool --version` and the bottom of the *Menu* show the version (from a git checkout also the commit). To publish one: set `VERSION` in `drstool_core/version.py`, add its entry to `CHANGELOG.md`, and push the tag `v<version>`. The release workflow stops if the three differ, runs the whole CI, and publishes the wheel, the source package, the AppImage and `SHA256SUMS`.
 
 ## Installing on Gentoo
 

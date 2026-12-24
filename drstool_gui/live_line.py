@@ -20,6 +20,7 @@ class LiveLineCheck(QCheckBox):
                    "Later profile changes, and another profile linked on the Games page, apply without writing again."),
             "sandbox": tr("Not available: this launcher runs in a sandbox (Flatpak / Snap) that cannot start drstool."),
             "not-installed": tr("Not available: there is no drstool command on the PATH (DRSTool runs from its folder)."),
+            "renamed": tr("Not available: the name of the DRSTool file must end in .AppImage."),
         }
         self.setToolTip(self._why[""])
         # Its own checkbox; the page puts it below this one.
@@ -37,7 +38,7 @@ class LiveLineCheck(QCheckBox):
         """What a link remembers about the written line."""
         if not self.isChecked():
             return {}
-        return {"mode": "live", **({"guard": True} if self.guard.isChecked() else {})}
+        return run_target.mark(self.guard.isChecked())
 
     def use_for(self, data_path, written: bool, guarded: bool = False) -> None:
         """A game was selected: `written` = its launcher config holds the live line now."""

@@ -773,7 +773,7 @@ class LauncherSyncWidget(QWidget):
 
     def _target(self, e: LEntry, live: bool, guard: bool = False) -> dict:
         return {"kind": self.backend.name.lower(), "key": e.key, "path": str(e.path), "title": e.title,
-                **({"mode": "live"} if live else {}), **({"guard": True} if live and guard else {})}
+                **(run_target.mark(guard) if live else {})}
 
     def apply_target(self, target: dict) -> tuple:
         """Write the current configuration to a target recorded by `applied` earlier, without
@@ -952,7 +952,7 @@ class LaunchLineWidget(QWidget):
             self._status.setText(tr("⚠ Save this configuration as a profile first: the live line names a profile."))
             return
         cmd = self._cmd.text().strip() or "%command%"
-        QApplication.clipboard().setText(f"drstool --run {shlex.quote(name)} -- {cmd}")
+        QApplication.clipboard().setText(f"{run_target.program_line()} --run {shlex.quote(name)} -- {cmd}")
         self._status.setText(tr('Copied. The game reads the saved profile "{value_1}" at every start.').format(value_1=name))
 
     def _copy_any_game(self):

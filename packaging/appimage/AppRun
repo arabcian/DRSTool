@@ -1,0 +1,5 @@
+#!/bin/sh
+# Sets no variables on purpose: what is set here would reach the games (see drstool_core/appimage.py).
+# -I keeps PYTHONPATH, PYTHONHOME and the user's site-packages out.
+here=$(dirname -- "$(readlink -f -- "$0")")
+exec "$here/usr/bin/python3" -I "$here/usr/bin/drstool_launch.py" "$@"

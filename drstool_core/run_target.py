@@ -15,10 +15,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Mapping, Optional
 
+from . import appimage
+
 AUTO = "@game"
 KEY_ENV = "DRSTOOL_GAME_KEY"            # set for the game, so its process can be found later
 _KEY_RE = re.compile(r"(steam|lutris|heroic|bottles|custom):[^\x00-\x1f]{1,4096}")
-_LIVE_RE = re.compile(r"(?:'[^']*/drstool'|[^\s']*?\bdrstool) --run @game(?: --guard)?(?: --game-key (?:'[^']+'|[^\s']+))? --")
+_LIVE_RE = re.compile(r"(?:'[^']*/(?:drstool|[^'/]+\.(?i:AppImage))'|[^\s']*?\bdrstool|/[^\s']+\.(?i:AppImage)) --run @game(?: --guard)?(?: --game-key (?:'[^']+'|[^\s']+))? --")
 
 
 def valid_key(key: str) -> bool:
@@ -67,7 +69,10 @@ def find(links: Mapping[str, dict], profiles: Mapping[str, object], *, explicit:
 # ── the line itself ─────────────────────────────────────────────────────────
 
 def _program() -> str:
-    """`drstool`, or its full path when it is not in a folder every launcher has on its PATH."""
+    """`drstool`, or its full path when it is not in a folder every launcher has on its PATH.
+    From an AppImage it is that file: the folder it is mounted on is gone after this run."""
+    if appimage.path():
+        return appimage.path()
     found = shutil.which("drstool")
     return "drstool" if not found or str(Path(found).parent) in ("/usr/bin", "/usr/local/bin", "/bin") else found
 
@@ -76,13 +81,32 @@ def live_unavailable(data_path) -> str:
     """Why a launcher whose files are at `data_path` cannot use the line: "" | sandbox | not-installed."""
     if re.search(r"/\.var/app/|/snap/", str(data_path or "")):
         return "sandbox"
+    if appimage.path():                       # the line is recognised by this ending later
+        return "" if appimage.path().lower().endswith(".appimage") else "renamed"
     return "" if shutil.which("drstool") else "not-installed"
 
 
 def live_command(game_key: str = "", *, guard: bool = False) -> str:
     """Everything in front of the game command, ending in ``--``."""
     key = f" --game-key {shlex.quote(game_key)}" if game_key else ""
-    return f"{shlex.quote(_program())} --run {AUTO}{' --guard' if guard else ''}{key} --"
+    return f"{program_line()} --run {AUTO}{' --guard' if guard else ''}{key} --"
+
+
+def program_line() -> str:
+    """The program as it is written into a launch line."""
+    return shlex.quote(_program())
+
+
+def mark(guard: bool = False) -> dict:
+    """What a game link remembers about the line that was written."""
+    program = _program()
+    return {"mode": "live", **({"guard": True} if guard else {}), **({"program": program} if "/" in program else {})}
+
+
+def missing_program(target: Mapping[str, object]) -> str:
+    """The file the written line starts, if it is gone: an AppImage that was moved or deleted."""
+    program = str((target or {}).get("program") or "") if (target or {}).get("mode") == "live" else ""
+    return program if program.startswith("/") and not os.path.exists(program) else ""
 
 
 def has_live_command(text: str) -> bool:

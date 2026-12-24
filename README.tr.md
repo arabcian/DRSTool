@@ -31,7 +31,7 @@ drstool --compat-check "Gaming" --dxvk-version 3.0 --dxvk-build upstream
 | vk_flip_meter (FLM) | `vk-flip-meter-main/` | VRR panellerde kare sıralaması (frame pacing) ve hassas FPS sınırlayıcısı sağlayan Vulkan katmanı. Ayrıntılar için [README](vk-flip-meter-main/README.tr.md) |
 | lutris-game-tune | `lutris-game-tune-main/` | Lutris için oyun öncesi/sonrası sistem ayarları, CCD/CCX çekirdek izolasyonu ve daha düşük nice değeriyle oyun başlatma (C sarmalayıcı — setuid ya da polkit, aşağıya bakın — + Bash) |
 | drstool_core | `drstool_core/` | Arayüzün ve komut satırının kullandığı Qt'siz kod: katalog (DRS ayarları, ortam değişkenleri, Gamescope bayrakları … `drstool_core/data/` altında JSON), paylaşım kodları, Steam `shortcuts.vdf`, oyun / DLL bulma, yedekli DLL değiştirme (`tests/` altında birim testli) |
-| Paketleme | `drstool-9999.ebuild`, `packaging/arch/PKGBUILD`, `pyproject.toml` | Gentoo live ebuild (`games-util/drstool`), Arch `drstool-git` PKGBUILD, pip / pipx kurulumu |
+| Paketleme | `drstool-9999.ebuild`, `packaging/arch/PKGBUILD`, `pyproject.toml`, `scripts/build-appimage.sh` | Gentoo live ebuild (`games-util/drstool`), Arch `drstool-git` PKGBUILD, pip / pipx kurulumu, AppImage |
 
 ## Özellikler
 
@@ -267,6 +267,18 @@ python3 DRSTool.py
 
 `drstool_gui/` ve `drstool_core/` klasörlerini `DRSTool.py`'nin yanında tutun — arayüz paketi ve katalog verisi orada durur.
 
+## AppImage
+
+Python ve Qt'yi içinde taşıyan tek dosya; x86-64 ve glibc 2.35 veya yenisi için (Ubuntu 22.04 ve sonrası). Her sürümde `SHA256SUMS` ile birlikte yayımlanır:
+
+```bash
+chmod +x DRSTool-*-x86_64.AppImage && ./DRSTool-*-x86_64.AppImage
+```
+
+DRSTool'un yazdığı başlatma satırları AppImage dosyasının kendi yolunu kullanır; bu yüzden dosyayı sabit bir yerde tutun ve `.AppImage` uzantısını koruyun. Taşırsanız oyun kartı, oyunun artık orada olmayan bir dosyayı başlattığını söyler; *Oyuna yaz* bunu düzeltir. AppImage'ın ortamından hiçbir şey oyunlara, Steam'e, `pkexec` veya `nvidia-smi` komutlarına geçmez. vk_flip_meter ve lutris-game-tune yine *Ek Araçlar* sayfasından ayrıca derlenip kurulur; root bağlanan imajı okuyamadığı için kaynakları önce `~/.cache/drstool/appimage/` altına kopyalanır. `zstd`, `cmake`, `notify-send` gibi araçlar sisteminizden kullanılır.
+
+Kendiniz üretmek için: `python -m build --wheel`, ardından Ubuntu 22.04'ten yeni olmayan bir sistemde (ya da `ci.yml` dosyasındaki gibi onun kapsayıcısında) `scripts/build-appimage.sh dist/drstool-*.whl`. `scripts/appimage-smoke.sh DOSYA` sonucu denetler.
+
 ## pip / pipx ile kurulum
 
 ```bash
@@ -297,7 +309,7 @@ scripts/test-flm-runtime.sh                                     # FLM, gerçek V
 
 ### Sürümler
 
-`drstool --version` ve *Menü*'nün en altı sürümü gösterir (git kopyasında commit de görünür). Yayımlamak için: `drstool_core/version.py` içinde `VERSION` değerini yaz, `CHANGELOG.md` dosyasına kaydını ekle ve `v<sürüm>` etiketini gönder. Üçü farklıysa yayın durur; aynıysa bütün CI çalışır, ardından wheel, kaynak paketi ve `SHA256SUMS` yayımlanır.
+`drstool --version` ve *Menü*'nün en altı sürümü gösterir (git kopyasında commit de görünür). Yayımlamak için: `drstool_core/version.py` içinde `VERSION` değerini yaz, `CHANGELOG.md` dosyasına kaydını ekle ve `v<sürüm>` etiketini gönder. Üçü farklıysa yayın durur; aynıysa bütün CI çalışır, ardından wheel, kaynak paketi, AppImage ve `SHA256SUMS` yayımlanır.
 
 ## Gentoo'ya kurulum
 

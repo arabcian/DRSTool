@@ -10,7 +10,7 @@ from PySide6.QtCore import QLibraryInfo, QTranslator
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from drstool_core import applog
+from drstool_core import appimage, applog
 
 from .i18n import current_language, tr
 from .base import APP_ID, APP_TITLE, apply_wayland_app_id, ICON_PATH
@@ -88,6 +88,7 @@ def main():
         if translator.load('qtbase_tr', QLibraryInfo.path(QLibraryInfo.TranslationsPath)):
             app.installTranslator(translator)
     app.setStyle("Fusion")
+    appimage.use_system_certificates()
     app.setApplicationName(APP_TITLE)
     app.setApplicationDisplayName(APP_TITLE)
 

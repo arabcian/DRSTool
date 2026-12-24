@@ -40,6 +40,7 @@ except ImportError as _ex:          # pragma: no cover - depends on the install
                  "package (or run DRSTool.py from the repository folder) to use this feature.")
 
 
+from drstool_core import appimage  # noqa: E402
 from drstool_core.fsutil import atomic_write  # noqa: E402
 
 
@@ -84,7 +85,7 @@ def find_bundled_dir(name: str, marker: str) -> Path:
               Path("/usr/share/drstool"), Path("/usr/local/share/drstool")]
     for root in roots:
         if (root / name / marker).is_file():
-            return root / name
+            return appimage.unpacked(root / name, user_cache_dir())
     return _SCRIPT_DIR / name
 
 

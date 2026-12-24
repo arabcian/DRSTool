@@ -1,0 +1,6 @@
+# What the AppImage bundles besides DRSTool. Essentials is PySide6 without WebEngine, 3D and charts.
+PySide6_Essentials==6.12.1
+shiboken6==6.12.1
+PyYAML>=6
+ruamel.yaml>=0.18
+setproctitle>=1.3

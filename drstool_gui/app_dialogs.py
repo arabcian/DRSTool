@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 
 from .base import APP_ID
 from .i18n import caps, tr, current_language
+from drstool_core import appimage
 from drstool_core.i18n import translate
 from drstool_core.update_check import MANUAL, OFF, WEEKLY
 from .theme import _load_appearance, ACCENT_PRESETS, APPEARANCE, btn_ss, T
@@ -246,7 +247,8 @@ class AppearanceDialog(QDialog):
 
 def _spawn_restart():
     """Start a fresh copy of this program once the current one has exited."""
-    argv = list(getattr(sys, "orig_argv", None) or [sys.executable] + sys.argv)
+    argv = [appimage.path()] + sys.argv[1:] if appimage.path() else list(
+        getattr(sys, "orig_argv", None) or [sys.executable] + sys.argv)
     QProcess.startDetached("/bin/sh", ["-c", 'sleep 0.7; exec "$@"', "sh"] + argv)
 
 

@@ -45,7 +45,7 @@ bölüneceğidir.
 | 21 | 17 | Uygulamadan bağımsız katalog güncellemesi | 4 | M | 2 | 16, 24 | Kod tamam, imza anahtarı bekliyor |
 | 22 | 15 | OptiScaler yöneticisi | 4 | L | 2 | 29 | Yol A tamam, oyunda deneme bekliyor. Yol B (dosya kurulumu) başlamadı, kullanıcı kararı |
 | 23 | 19 | Topluluk profil deposu | 4 | L | 3 | 16, 17 | Ertelendi: depo şimdilik açılmayacak (24 Aralık kararı) |
-| 24 | 25 | AppImage | 5 | M | 1 | 24 | Başlamadı |
+| 24 | 25 | AppImage | 5 | M | 1 | 24 | Kod tamam, gerçek masaüstünde deneme bekliyor |
 
 30 numara tek seferde yapılmaz. Dört parçaya bölündü ve her parça, ihtiyaç duyan özellikten hemen önceye konuldu.
 

@@ -12,6 +12,10 @@ from pathlib import Path
 if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from drstool_core import appimage  # noqa: E402
+
+appimage.leave_environment()        # before anything reads the environment or starts a program
+
 # Every game start through --run pays for these imports. The garbage collector finds nothing in
 # them, so it waits until they are done and then leaves these objects alone.
 _gc_on = gc.isenabled()

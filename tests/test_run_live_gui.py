@@ -166,5 +166,16 @@ class Pages(unittest.TestCase):
             self.assertNotIn("drstool", f.read_text())
 
 
+class MovedProgram(unittest.TestCase):
+    def test_a_line_that_starts_a_missing_file_is_a_problem(self):
+        from drstool_gui.game_card import link_status
+        link = {"profile": "P", "applied_at": 1.0, "target": {"mode": "live", "program": "/gone/DRSTool.AppImage"}}
+        code, why = link_status(link, {"P": {}})
+        self.assertEqual(code, "moved")
+        self.assertIn("/gone/DRSTool.AppImage", why)
+        link["target"]["program"] = sys.executable
+        self.assertEqual(link_status(link, {"P": {}})[0], "live")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -47,6 +47,11 @@ jobs:
         env:
           CATALOG_SIGNING_KEY: ${{ secrets.CATALOG_SIGNING_KEY }}
         run: bash scripts/build-catalog.sh dist
+      - name: AppImage that the CI jobs built and started
+        uses: actions/download-artifact@v8
+        with:
+          name: appimage
+          path: dist
       - name: Checksums and release notes
         run: |
           (cd dist && sha256sum -- * > SHA256SUMS && sha256sum -c SHA256SUMS)

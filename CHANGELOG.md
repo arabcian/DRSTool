@@ -18,6 +18,7 @@ First numbered release. It sums up the work since November 2026.
 - Optional check for new versions of DRSTool and of the installed Proton, Wine, DXVK and DLSS builds. Off by default.
 - *What changed?* page in the Games tab: new driver, other Proton / Wine builds, replaced DLLs, games behind their profile, outdated settings and new versions, each with one fix button.
 - Full backup in one file (`--backup`, `--restore-backup`, *Menu › Full backup…*), and an optional folder with one file per profile for git or Syncthing.
+- AppImage with Python and Qt inside. Games and other programs started from it get a clean environment.
 - *Move games…* in the Tool Manager and `drstool --migrate-runner`: switch many games to another Proton / Wine build in one step, with undo.
 - `--record … --telemetry`: GPU temperature, power, clocks, VRAM and slowdown reasons for a recorded session.
 - System page: connected displays with refresh rate, VRR range and HDR, read from the desktop and the EDID.

@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
 )
 
 from drstool_core import game_info
-from drstool_core import bottleneck, optiscaler
+from drstool_core import bottleneck, optiscaler, run_target
 from drstool_core.frametime_csv import load_plot_capture
 from drstool_core.performance_history import trend_report
 from drstool_core.session_recorder import SessionStore
@@ -98,6 +98,9 @@ def link_status(link: dict, profiles: dict, fingerprints: Optional[dict] = None)
     if prof not in profiles:
         return "missing", tr("profile “{value_1}” no longer exists").format(value_1=prof)
     if live:
+        if run_target.missing_program(link.get("target")):
+            return "moved", tr("the game starts {value_1}, which is not there any more: write to the game again").format(
+                value_1=run_target.missing_program(link["target"]))
         return "live", tr("live: the game reads the saved profile at every start")
     if not link.get("fp") or not link.get("applied_at"):
         return "never", tr("linked — not written to the game yet")
@@ -248,7 +251,7 @@ def _preset_test(code: str, links: dict, profiles: dict, fingerprints: Optional[
     if code == "noprofile":
         return lambda k: not ln(k).get("profile")
     if code == "behind":
-        return lambda k: link_status(ln(k), profiles, fingerprints)[0] in ("behind", "never")
+        return lambda k: link_status(ln(k), profiles, fingerprints)[0] in ("behind", "never", "moved")
     if code == "ac":
         return lambda k: bool(ln(k).get("ac"))
     if code == "olddlss":
@@ -407,7 +410,7 @@ class GameListWidget(QWidget):
                 ln = links.get(g.key) or {}
                 code, why = link_status(ln, profiles, fingerprints)
                 prof = ln.get("profile") or ""
-                val = ("⟳ " if code in ("behind", "never") else "") + prof
+                val = ("⟳ " if code in ("behind", "never") else "✖ " if code == "moved" else "") + prof
                 it = make_list_item(g.name, g.key, is_set=bool(prof), value=val, fav=g.key in pins)
                 it.setToolTip(f"{g.name}\n{g.key}" + (tr('\nProfile: {value_1} — {value_2}').format(value_1=prof,
                                                          value_2=why) if prof else ""))
@@ -739,10 +742,10 @@ class GameCardWidget(AdvisorMixin, GuardMixin, OptiScalerMixin, SessionsMixin, P
         prof = ln.get("profile") or ""
         code, why = link_status(ln, profiles)
         color = {"ok": T["accent"], "live": T["accent"], "behind": T["warn"], "never": T["warn"],
-                 "missing": T["danger"]}.get(code, T["muted"])
+                 "missing": T["danger"], "moved": T["danger"]}.get(code, T["muted"])
         lines = []
         if why:
-            glyph = {"ok": "✔", "live": "✔", "behind": "⟳", "never": "○", "missing": "✖", "noprofile": "•"}.get(code, "")
+            glyph = {"ok": "✔", "live": "✔", "behind": "⟳", "never": "○", "missing": "✖", "moved": "✖", "noprofile": "•"}.get(code, "")
             lines.append(f'<span style="color:{color}">{glyph} {_esc(why)}</span>')
         if ln.get("applied_at"):
             tgt = ln.get("target") or {}
