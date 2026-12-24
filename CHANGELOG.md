@@ -3,11 +3,6 @@
 Versions are release dates (`YYYY.M.D`, with `.N` for another release on the same day).
 A release is made by pushing the tag `v<version>`; its text comes from this file.
 
-## Unreleased
-
-### Added
-- Games card, *OptiScaler… › Files in the game folder…*: installs the newest OptiScaler release next to the game program for Proton and Wine builds that cannot add it themselves. Checked download, preview, nothing of the game is replaced, complete removal, and interrupted installations can be undone in the Recovery Center.
-
 ## 2026.12.24
 
 First numbered release. It sums up the work since November 2026.
@@ -28,6 +23,7 @@ First numbered release. It sums up the work since November 2026.
 - `--record … --telemetry`: GPU temperature, power, clocks, VRAM and slowdown reasons for a recorded session.
 - System page: connected displays with refresh rate, VRR range and HDR, read from the desktop and the EDID.
 - Games card: *OptiScaler…* turns OptiScaler on or off through Proton, shows what stands in the way, and stays off for games with anti-cheat.
+- Games card, *OptiScaler… › Files in the game folder…*: installs the newest OptiScaler release next to the game program for Proton and Wine builds that cannot add it themselves. Checked download, preview, nothing of the game is replaced, complete removal, and interrupted installations can be undone in the Recovery Center.
 - Catalog updates: a signed catalog package from the latest release, with preview and rollback, on the Upstream drift page and as `--catalog-status`, `--catalog-update`, `--catalog-rollback`.
 - Recipes of your own can be edited, duplicated, deleted, exported and shared as a `DRSTOOLR1:` code, and can carry conditions (GPU generation, driver range and others). Variables that the catalog does not know are named instead of being dropped silently.
 - Pacing dialog, `--pacing-report --detect-display` and the Gamescope page take their display values from the connected display; the pacing dialog can put a matching FPS limit into the linked profile.
