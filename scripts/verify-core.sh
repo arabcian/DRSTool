@@ -31,6 +31,7 @@ python -m unittest discover -s tests -p test_launch_check.py -v
 python -m unittest discover -s tests -p test_runner_migration.py -v
 python -m unittest discover -s tests -p test_run_target.py -v
 python -m unittest discover -s tests -p test_update_check.py -v
+python -m unittest discover -s tests -p test_change_feed.py -v
 bash lutris-game-tune-main/tests/run-tests.sh
 bash lutris-game-tune-main/tests/wrapper-tests.sh   # needs root; skips otherwise
 gcc -Wall -Wextra -Werror -fsyntax-only lutris-game-tune-main/lutris-game-tune-wrapper.c

@@ -5,12 +5,13 @@ import time
 from typing import List, Optional
 
 from PySide6.QtWidgets import (
-    QDialog, QMessageBox,
+    QDialog, QMessageBox, QVBoxLayout,
 )
 
 from drstool_core.game_links import is_live
 from drstool_core.game_launch import game_uri, launcher_argv, play_argv
 
+from .changes import ChangesPage
 from .favorites import FAVS
 from .i18n import tr
 from .game_card import default_target, link_status, LinkedGamesDialog
@@ -27,8 +28,31 @@ class GameLinksMixin:
     # ===== Games: game card and profile ↔ game links =====
     def _open_game(self, game):
         self._game_card.set_game(game)
-        if self._sidebar_stack.currentIndex() == self.TAB_GAMES:
+        # A scan that ends selects a game by itself; that must not take the "What changed?" page away.
+        if self._sidebar_stack.currentIndex() == self.TAB_GAMES and (
+                self._right_stack.currentIndex() != self.PAGE_CHANGES or self._games_list.list.hasFocus()):
             self._right_stack.setCurrentIndex(self.PAGE_GAMES)
+
+    def _on_game_clicked(self, _item):
+        if self._right_stack.currentIndex() == self.PAGE_CHANGES and self._game_card.game:
+            self._right_stack.setCurrentIndex(self.PAGE_GAMES)       # the game that was selected already
+
+    def open_changes(self):
+        if self._sidebar_stack.currentIndex() != self.TAB_GAMES:
+            self._switch_tab(self.TAB_GAMES)
+        if self._changes_page.layout() is None:                      # built on first use
+            lay = QVBoxLayout(self._changes_page)
+            lay.setContentsMargins(0, 0, 0, 0)
+            lay.addWidget(ChangesPage(self._changes, self._changes_page))
+        self._right_stack.setCurrentIndex(self.PAGE_CHANGES)
+
+    def _update_changes_btn(self):
+        n = len(self._changes.changes())
+        self._changes_btn.setVisible(bool(n))
+        self._changes_btn.setText(f"Δ {n}")
+        tip = tr("What changed? {value_1} new").format(value_1=n)
+        self._changes_btn.setToolTip(tip)
+        self._changes_btn.setAccessibleName(tip)
 
     def _on_game_written(self, target: dict):
         """A sync tab wrote the editor to a game: remember which profile it was."""
@@ -244,14 +268,16 @@ class GameLinksMixin:
                 + "\n".join(f"{'✔' if ok else '✖'} {n}: {m}" for n, ok, m in results))
         return results
 
-    def load_profile_for_game(self, name: str):
+    def load_profile_for_game(self, name: str) -> bool:
         if self._dirty and QMessageBox.question(
                 self, tr("Load profile"),
                 tr("Load “{value_1}”? The editor's unsaved changes are replaced (Ctrl+Z brings them back).").format(value_1=name),
                 QMessageBox.Ok | QMessageBox.Cancel, QMessageBox.Ok) != QMessageBox.Ok:
-            return
-        if self.load_profile_by_name(name):
-            toast(tr('Loaded “{value_1}” into the editor').format(value_1=name), "ok")
+            return False
+        if not self.load_profile_by_name(name):
+            return False
+        toast(tr('Loaded “{value_1}” into the editor').format(value_1=name), "ok")
+        return True
 
     def open_linked_games(self, name: str):
         """List the games that use a profile and update the chosen ones."""

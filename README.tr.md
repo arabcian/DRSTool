@@ -111,6 +111,8 @@ Kart yalnızca dosya okur; *Fetch*'e basmadıkça hiçbir şey indirilmez.
 
 **Profil–oyun bağlantısı.** Lutris, Steam, Heroic veya Bottles sekmesinden (ya da karttan) yapılan her yazma, hangi profilin hangi oyuna yazıldığını ve yazılanın parmak izini kaydeder. Bir profil kaydedildiğinde oyunları kontrol edilir: bazılarında eski sürüm varsa bir bildirim **Update N games…** önerir; bu, oyunları listeler (güncellenecekleri işaretleyin) ve kaydedilmiş profili her birine yazar. Aynı liste profilin sağ tık menüsünde de vardır (*Linked games…*) ve profil listesi her profili kaç oyunun kullandığını gösterir. Profil yeniden adlandırılınca bağlantılar korunur; silinince oyunların bağı kaldırılır (son yazma kaydı kalır). Steam oyunlarına yazmak için, Steam sekmesinde olduğu gibi Steam kapalı olmalıdır.
 
+**Ne değişti?** Oyunlar sekmesinde "dün çalışıyordu" sorusunun sayfası: yeni NVIDIA sürücüsü ve bilinen sorunları, başka bir Proton / Wine sürümüyle çalışan oyunlar, DRSTool'un kurup başka bir şeyin değiştirdiği DLL'ler, profilinin gerisinde kalan oyunlar, eskimiş ayarlı profiller ve güncelleme denetiminin bulduğu yeni sürümler. Her satırda ne zaman fark edildiği ve düzelten ya da doğru yeri açan tek bir düğme vardır. *Gördüm* satırı kaldırır, *⋯* o türün tamamını gizler. İlk çalıştırma yalnızca başlangıç durumunu kaydeder. Karşılaştırma açılıştan ve kitaplık taramasından sonra arka planda yapılır; üst çubuktaki `Δ` düğmesi sayıyı gösterir.
+
 ### Başlatıcılar ve senkronizasyon
 Senkronizasyon sekmeleri geçerli yapılandırmayı oyunun başlatıldığı yere yazar. Her yazmada zaman damgalı yedek alınır.
 
@@ -219,6 +221,7 @@ Kendiliğinden çalışabilen tek denetim vardır, o da siz açarsanız: *Menü 
 | `~/.local/share/drstool/launchers/` | Shortcut sekmesinin betikleri (`.desktop` dosyaları `~/.local/share/applications/drstool-*.desktop` altına gider) |
 | `~/.local/state/drstool/draft.json` | kaydedilene veya bırakılana kadar kaydedilmemiş düzenlemeler |
 | `~/.local/state/drstool/updates.json` | son güncelleme denetimi, bildirilen ve atlanan sürümler |
+| `~/.local/state/drstool/last_seen.json` | *Ne değişti?* sayfasının karşılaştırdığı durum |
 | `~/.local/state/drstool/runner-migrations/` | *Oyunları taşı* işleminden önceki başlatıcı dosyaları (son 20) |
 | `~/.cache/drstool/hints/`, `~/.cache/drstool/logs/` | Game hints önbelleği; "Enable logging vars" ile yazılan loglar |
 | `~/.local/share/drstool/dll-backups/` | DLL Manager'ın değiştirdiği DLL'lerin orijinalleri (oyun başına son 10) |

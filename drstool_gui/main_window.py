@@ -27,6 +27,7 @@ from .main_session import SessionMixin
 from .app_dialogs import _qbool, _spawn_restart, AppearanceDialog, ShortcutsDialog
 from .active_settings import ActiveSettingsDialog, PausedItems
 from .arch_widgets import ArchDetailWidget, ArchListWidget
+from .changes import ChangeWatcher
 from .crash_lab import SEARCH as CRASH_SEARCH, TRIAGE as CRASH_TRIAGE, CrashLabSidebar, CrashLabWidget
 from . import base as _base
 from .base import _CORE_ERR, APP_ID, APP_TITLE, ICON_PATH, share_code
@@ -87,7 +88,7 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
     TAB_DRS, TAB_ARCH, TAB_ENV, TAB_GAMES, TAB_PROFILES, TAB_TOOLS, TAB_CRASH = range(7)
     # Right-stack pages
     PAGE_EMPTY, PAGE_SETTING, PAGE_ARCH, PAGE_ENV, PAGE_GAMESCOPE, PAGE_TOOLS, PAGE_LUTRIS, PAGE_GAMES, \
-        PAGE_CRASH = range(9)
+        PAGE_CRASH, PAGE_CHANGES = range(10)
 
     # tab -> glyph, title, hint of the empty page
     EMPTY_HINTS = {
@@ -279,6 +280,14 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         nav_layout.addWidget(self._tasks_btn)
         TASKS.changed.connect(self._update_tasks_btn)
         nav_layout.addSpacing(4)
+        self._changes_btn = QPushButton()
+        self._changes_btn.setCursor(Qt.PointingHandCursor)
+        self._changes_btn.setFixedHeight(28)
+        self._changes_btn.setStyleSheet(pill_ss(T["warn"]))
+        self._changes_btn.clicked.connect(self.open_changes)
+        self._changes_btn.hide()
+        nav_layout.addWidget(self._changes_btn)
+        nav_layout.addSpacing(4)
 
         self._profile_chip = QPushButton()
         self._profile_chip.setFlat(True)
@@ -312,6 +321,7 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         _mm.addAction(tr("Appearance…\tCtrl+,")).triggered.connect(self.open_appearance)
         _mm.addAction(tr("Keyboard shortcuts\tF1")).triggered.connect(self.open_shortcuts)
         _mm.addAction(tr("Background tasks")).triggered.connect(self._tasks_menu)
+        _mm.addAction(tr("What changed?")).triggered.connect(self.open_changes)
         self._updates_act = _mm.addAction(tr("Check for updates"))
         self._updates_act.triggered.connect(lambda: self._updates.check_now())
         _mm.aboutToShow.connect(lambda: self._updates_act.setVisible(update_mode() != "off"))
@@ -493,11 +503,17 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         self._built_game_card: Optional[GameCardWidget] = None
         self._right_stack.addWidget(self._game_page)
         self._games_list.game_selected.connect(self._open_game)
+        self._games_list.list.itemClicked.connect(self._on_game_clicked)
+        self._games_list.changes_requested.connect(self.open_changes)
 
         # Page 8: Crash Lab (triage + breaking-setting search)
         self._crash_lab = CrashLabWidget(self)
         self._right_stack.addWidget(self._crash_lab)
         self._crash_sidebar.bind(self._crash_lab)
+
+        # Page 9: What changed? (Games tab), built by open_changes()
+        self._changes_page = QWidget()
+        self._right_stack.addWidget(self._changes_page)
 
         # Wire the Gamescope CLI-flag builder into the Lutris sync mapping
         self._lutris_sync_widget.set_gamescope_widget(self._gamescope)
@@ -653,6 +669,10 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         QTimer.singleShot(300, SYSHUB.refresh)
         QTimer.singleShot(400, recover_interrupted)
         self._updates = UpdateNotifier(self)
+        self._changes = ChangeWatcher(self)
+        self._changes.changed.connect(self._update_changes_btn)
+        self._updates.changed.connect(self._changes.schedule)
+        self._update_changes_btn()
         self._schedule_lint()
         self._timeline = UndoTimeline(self.capture_state())
         self._update_undo_ui()

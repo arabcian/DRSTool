@@ -259,6 +259,7 @@ class GameListWidget(QWidget):
     """Every game found by game_scan, grouped by launcher; linked profiles shown on the right."""
     game_selected = Signal(object)        # game_scan.GameEntry
     scanned = Signal()                    # self.games was (re)filled
+    changes_requested = Signal()
 
     def __init__(self, settings_manager, parent=None):
         super().__init__(parent)
@@ -290,6 +291,11 @@ class GameListWidget(QWidget):
                                     "folders added in the DLL Manager)"))
         self._rescan_btn.clicked.connect(self.rescan)
         row.addWidget(self._rescan_btn)
+        changes = QPushButton(tr("What changed?"))
+        changes.setCursor(Qt.PointingHandCursor)
+        changes.setStyleSheet(btn_ss("ghost", "sm"))
+        changes.clicked.connect(self.changes_requested)
+        row.addWidget(changes)
         lay.addLayout(row)
         self.list = QListWidget()
         setup_sidebar_list(self.list)

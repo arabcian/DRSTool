@@ -116,6 +116,8 @@ The card only reads files; nothing is downloaded unless you press *Fetch*.
 
 **Profile ↔ game links.** Every write from the Lutris, Steam, Heroic or Bottles sync tab (or from a card) remembers which profile went to which game, together with a fingerprint of what was written. Saving a profile then checks its games: if some of them have an older version, a toast offers **Update N games…**, which lists them (tick the ones to update) and writes the saved profile to each. The same list is in the profile's right-click menu (*Linked games…*), and the profile list shows how many games use each profile. Renaming a profile keeps its links; deleting one unlinks its games (their last write stays recorded). Writes to Steam need Steam to be closed, as in the Steam tab.
 
+**What changed?** A page in the Games tab for "it worked yesterday": a new NVIDIA driver with its known problems, games that now run with another Proton / Wine build, DLLs that DRSTool installed and something replaced, games behind their profile, profiles with outdated settings, and new versions found by the update check. Each row says when it was noticed and has one button that fixes it or opens the right place. *Got it* removes a row; *⋯* hides a whole kind. The first run only records the starting point. The comparison runs in the background after the start and after a library scan; the `Δ` button on the top bar shows the count.
+
 ### Launchers and sync
 The sync tabs write the current configuration to wherever the game is started from. Every write keeps a timestamped backup.
 
@@ -224,6 +226,7 @@ One check can run by itself, and only if you switch it on: *Menu › Appearance 
 | `~/.local/share/drstool/launchers/` | scripts created by the Shortcut tab (the `.desktop` files go to `~/.local/share/applications/drstool-*.desktop`) |
 | `~/.local/state/drstool/draft.json` | unsaved edits, until they are saved or discarded |
 | `~/.local/state/drstool/updates.json` | last update check, announced and skipped versions |
+| `~/.local/state/drstool/last_seen.json` | what the *What changed?* page compares with |
 | `~/.local/state/drstool/runner-migrations/` | launcher files before and during a *Move games* run (last 20) |
 | `~/.cache/drstool/hints/`, `~/.cache/drstool/logs/` | Game hints cache; logs written when "Enable logging vars" is used |
 | `~/.local/share/drstool/dll-backups/` | originals of DLLs replaced by the DLL Manager (last 10 per game) |
