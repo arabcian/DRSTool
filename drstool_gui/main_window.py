@@ -142,7 +142,31 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
 
         self._output_bar = OutputBarWidget(self.settings_manager, self)
 
-        # ===== Top navigation =====
+        main_layout.addWidget(self._build_nav())
+        self._ext_banner = ExternalChangeBanner()
+        main_layout.addWidget(self._ext_banner)
+        splitter = self._splitter = QSplitter(Qt.Horizontal)
+        # The sidebar is one shared widget behind every tab: if the splitter
+        # could collapse it to 0 every tab's left pane would vanish at once
+        # with no visible handle to drag it back.
+        splitter.setChildrenCollapsible(False)
+        splitter.setHandleWidth(4)
+        main_layout.addWidget(splitter, 1)
+        self._build_sidebar(splitter)
+        self._build_pages(splitter)
+        # setSizes() must run after both panes are in the splitter.
+        splitter.setStretchFactor(0, 0)
+        splitter.setStretchFactor(1, 1)
+        splitter.setSizes([340, 900])
+        main_layout.addWidget(self._output_bar)
+        self._build_status_bar()
+        self._connect_signals()
+        self._start()
+        perf.report()
+
+    # ===== Construction, in the order __init__ calls it =====
+    def _build_nav(self) -> QWidget:
+        """The bar on top: tabs, undo / redo, status pills, profile chip and menu."""
         # Used to be five buttons squeezed into the 320px sidebar, where the
         # labels were clipped ("S Settin", "PU Arch"). Now a full-width bar
         # with live badges (how many things each tab contributes).
@@ -193,6 +217,12 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         nav_layout.addWidget(seg, 0, Qt.AlignVCenter)
         nav_layout.addStretch(1)
 
+        self._build_nav_actions(nav_layout)
+        self._build_nav_status(nav_layout)
+        self._build_nav_menu(nav_layout)
+        return nav
+
+    def _build_nav_actions(self, nav_layout: QHBoxLayout):
         _nav_btn_ss = btn_ss("ghost", "sm")
         self._undo_btn = QToolButton()
         self._undo_btn.setText("↶")
@@ -222,6 +252,7 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         nav_layout.addWidget(_sep)
         nav_layout.addSpacing(10)
 
+    def _build_nav_status(self, nav_layout: QHBoxLayout):
         self._log_btn = QPushButton()
         self._log_btn.setCursor(Qt.PointingHandCursor)
         self._log_btn.setFixedHeight(28)
@@ -254,6 +285,8 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         self._style_chip(T["muted"], False)
         nav_layout.addWidget(self._profile_chip)
         nav_layout.addSpacing(6)
+
+    def _build_nav_menu(self, nav_layout: QHBoxLayout):
         self._menu_btn = QToolButton()
         self._menu_btn.setText(tr("\u2699  Menu  \u25be"))
         self._menu_btn.setToolTip(tr("Active settings, view, appearance, keyboard shortcuts, background tasks, Crash Lab"))
@@ -281,20 +314,8 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         _mm.addAction(tr("Find the breaking setting")).triggered.connect(self._open_bisect)
         self._menu_btn.setMenu(_mm)
         nav_layout.addWidget(self._menu_btn)
-        main_layout.addWidget(nav)
-        self._ext_banner = ExternalChangeBanner()
-        main_layout.addWidget(self._ext_banner)
 
-        splitter = QSplitter(Qt.Horizontal)
-        self._splitter = splitter
-        # The sidebar is one shared widget behind every tab: if the splitter
-        # could collapse it to 0 every tab's left pane would vanish at once
-        # with no visible handle to drag it back.
-        splitter.setChildrenCollapsible(False)
-        splitter.setHandleWidth(4)
-        main_layout.addWidget(splitter, 1)
-
-        # ===== Sidebar =====
+    def _build_sidebar(self, splitter: QSplitter):
         sidebar = self._sidebar = QWidget()
         sidebar.setObjectName("sidebar")
         sidebar.setAttribute(Qt.WA_StyledBackground, True)
@@ -353,6 +374,9 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
             _cl.addWidget(_c)
         sidebar_layout.addWidget(self._chips)
 
+        self._build_sidebar_pages(sidebar_layout)
+
+    def _build_sidebar_pages(self, sidebar_layout: QVBoxLayout):
         self._sidebar_stack = FadeStack()
         sidebar_layout.addWidget(self._sidebar_stack)
 
@@ -396,7 +420,8 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         self._crash_sidebar = CrashLabSidebar()
         self._sidebar_stack.addWidget(self._crash_sidebar)
 
-        # ===== Right side (editor area) =====
+    def _build_pages(self, splitter: QSplitter):
+        """The right side. The order of addWidget() is the order of the PAGE_* numbers."""
         editor = QWidget()
         editor.setObjectName("editorPane")
         editor.setAttribute(Qt.WA_StyledBackground, True)
@@ -445,6 +470,27 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         self._right_stack.addWidget(self._extra_tools)
         self._flm_sidebar.bind(self._extra_tools)
 
+        self._build_sync_tabs()                        # Page 6
+
+        # Page 7: Game card (Games tab)
+        self._game_page = QWidget()                    # the card is built on first use, see _game_card
+        QVBoxLayout(self._game_page).setContentsMargins(0, 0, 0, 0)
+        self._built_game_card: Optional[GameCardWidget] = None
+        self._right_stack.addWidget(self._game_page)
+        self._games_list.game_selected.connect(self._open_game)
+
+        # Page 8: Crash Lab (triage + breaking-setting search)
+        self._crash_lab = CrashLabWidget(self)
+        self._right_stack.addWidget(self._crash_lab)
+        self._crash_sidebar.bind(self._crash_lab)
+
+        # Wire the Gamescope CLI-flag builder into the Lutris sync mapping
+        self._lutris_sync_widget.set_gamescope_widget(self._gamescope)
+        self._gamescope.changed.connect(self._lutris_sync_widget.schedule_preview)
+
+        self._right_stack.setCurrentIndex(self.PAGE_EMPTY)
+
+    def _build_sync_tabs(self):
         # Page 6: Lutris Sync (Profiles tab)
         # Built top-down (container into the tree, stylesheet, then content): with an
         # application stylesheet every reparent re-styles the whole subtree being moved.
@@ -493,31 +539,7 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         _lazy_tab(lambda: NipImportWidget(self.settings_manager), "Import .nip")
         self._sync_tabs.currentChanged.connect(self._on_sync_tab)
 
-        # Page 7: Game card (Games tab)
-        self._game_page = QWidget()                    # the card is built on first use, see _game_card
-        QVBoxLayout(self._game_page).setContentsMargins(0, 0, 0, 0)
-        self._built_game_card: Optional[GameCardWidget] = None
-        self._right_stack.addWidget(self._game_page)
-        self._games_list.game_selected.connect(self._open_game)
-
-        # Page 8: Crash Lab (triage + breaking-setting search)
-        self._crash_lab = CrashLabWidget(self)
-        self._right_stack.addWidget(self._crash_lab)
-        self._crash_sidebar.bind(self._crash_lab)
-
-        # Wire the Gamescope CLI-flag builder into the Lutris sync mapping
-        self._lutris_sync_widget.set_gamescope_widget(self._gamescope)
-        self._gamescope.changed.connect(self._lutris_sync_widget.schedule_preview)
-
-        self._right_stack.setCurrentIndex(self.PAGE_EMPTY)
-
-        # setSizes() must run after both panes are in the splitter.
-        splitter.setStretchFactor(0, 0)
-        splitter.setStretchFactor(1, 1)
-        splitter.setSizes([340, 900])
-        main_layout.addWidget(self._output_bar)
-
-        # Status bar
+    def _build_status_bar(self):
         status_bar = ToastStatusBar()
         self.setStatusBar(status_bar)
         _install_toasts(self)
@@ -534,7 +556,7 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
                                     f" font-family:{T['mono']};")
         status_bar.addPermanentWidget(self._sys_lbl)
 
-        # Signals
+    def _connect_signals(self):
         self.settings_manager.settings_changed.connect(self._on_setting_changed)
         self.settings_manager.arch_changed.connect(self._update_arch_ui)
         self.settings_manager.profile_loaded.connect(lambda _n: self._update_window_title())
@@ -559,7 +581,10 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
             lambda: self._env_widget.set_gamescope_enabled(self._gamescope.is_enabled()))
         self._gamescope.changed.connect(self._refresh_badges)
 
-        # Feature pack: lint, system probe, favorites, launcher previews
+        self._connect_background()
+
+    def _connect_background(self):
+        """Lint, system probe, favorites, launcher previews and the external change notices."""
         self._lint_timer = QTimer(self)
         self._lint_timer.setSingleShot(True)
         self._lint_timer.setInterval(250)
@@ -586,9 +611,11 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         install_fav_menu(self._env_widget, "env", more=lambda m, k: self._item_menu(m, "env", k))
         install_fav_menu(self._games_list.list, "game", more=lambda m, _k: self._game_card.fill_menu(m))
         install_fav_menu(self._arch_list, "arch", key_of=lambda a: getattr(a, "code", None))
+
+    def _start(self):
+        """First population, the restored session and the timers that begin with the window."""
         self._seen_set_ids = frozenset()
         self._seen_env_keys = frozenset()
-
         # Initial population
         self._populate_settings()
         self._populate_arch_list()
@@ -615,7 +642,6 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         self._restore_draft()
         self.setAcceptDrops(True)
         self._install_a11y()
-        perf.report()
 
     # ===== Feature pack: launch payload / lint / system / favorites / palette =====
     def collect_launch_payload(self) -> dict:
