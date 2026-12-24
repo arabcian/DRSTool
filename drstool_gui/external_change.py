@@ -4,11 +4,12 @@ from pathlib import Path
 from typing import Dict, List
 
 from PySide6.QtCore import QFileSystemWatcher, QObject, QTimer, Signal
-from PySide6.QtWidgets import QFrame, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from .i18n import tr
 from .theme import T
-from .widgets import _file_sha, Notice
+from .tool_ui import _tool_btn
+from .widgets import _file_sha
 
 
 # ----------------------------------------------------------------------------
@@ -18,20 +19,30 @@ from .widgets import _file_sha, Notice
 class ExternalChangeBanner(QFrame):
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setObjectName("extBanner")
-        self.setStyleSheet(f"#extBanner{{background:{T['bg']};border-bottom:1px solid {T['border']};}}")
+        self.setObjectName("extBanner")          # only the banner itself: its labels are frames too
+        self.setStyleSheet(f"#extBanner{{background:#2a2410;border-bottom:1px solid {T['warn']};}}"
+                           f"QLabel{{color:{T['text']};}}")
         self._lay = QVBoxLayout(self)
-        self._lay.setContentsMargins(12, 8, 12, 8)
-        self._lay.setSpacing(6)
+        self._lay.setContentsMargins(10, 4, 10, 4)
+        self._lay.setSpacing(2)
         self._rows: Dict[str, QWidget] = {}
         self.hide()
 
     def post(self, key: str, text: str, actions: List[tuple]):
         self.drop(key)
-        row = Notice("warn", text)
+        row = QWidget()
+        h = QHBoxLayout(row)
+        h.setContentsMargins(0, 0, 0, 0)
+        lab = QLabel("⚠ " + text)
+        lab.setWordWrap(True)
+        h.addWidget(lab, 1)
         for label, cb in actions:
-            row.add_button(label, lambda _c=False, f=cb: (self.drop(key), f()), "default")
-        row.add_button(tr("Ignore"), lambda _c=False: self.drop(key))
+            b = _tool_btn(label)
+            b.clicked.connect(lambda _c=False, f=cb: (self.drop(key), f()))
+            h.addWidget(b)
+        ig = _tool_btn(tr("Ignore"))
+        ig.clicked.connect(lambda _c=False: self.drop(key))
+        h.addWidget(ig)
         self._rows[key] = row
         self._lay.addWidget(row)
         self.show()

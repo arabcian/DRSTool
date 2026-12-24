@@ -17,11 +17,11 @@ from .base import _atomic_write, _backup_file
 from .field_check import watch
 from .env_widgets import EnvVarEditorWidget
 from .steam_utils import steam_install_dirs
-from .theme import HINT_SS
+from .theme import T
 from .toasts import offer_undo
 from .tool_ui import _tool_btn
 from .widgets import (
-    _desc_label, _LINEEDIT_QSS, _MONO_BOX_QSS, _slugify, _title_label, _xdg,
+    _COMBO_QSS, _desc_label, _LINEEDIT_QSS, _MONO_BOX_QSS, _slugify, _title_label, _xdg,
 )
 
 
@@ -79,6 +79,7 @@ class DxvkConfWidget(QWidget):
         row = QHBoxLayout()
         row.addWidget(QLabel(tr("Mode:")))
         self._mode = QComboBox()
+        self._mode.setStyleSheet(_COMBO_QSS)
         self._mode.addItem(tr("dxvk.conf in the game folder"), 0)
         self._mode.addItem(tr("File in ~/.config/drstool/dxvk/ + set DXVK_CONFIG_FILE"), 1)
         self._mode.currentIndexChanged.connect(lambda _i: self.refresh())
@@ -86,6 +87,7 @@ class DxvkConfWidget(QWidget):
         lay.addLayout(row)
         row = QHBoxLayout()
         self._steam = QComboBox()
+        self._steam.setStyleSheet(_COMBO_QSS)
         self._steam.addItem(tr("Steam game…"), None)
         for label, p, _aid in steam_install_dirs():
             self._steam.addItem(label, p)
@@ -104,6 +106,7 @@ class DxvkConfWidget(QWidget):
         lay.addLayout(row)
         self._clear_env = QCheckBox(tr("clear DXVK_CONFIG from the environment after writing "
                                     "(the file replaces it)"))
+        self._clear_env.setStyleSheet(f"color:{T['text2']};")
         lay.addWidget(self._clear_env)
         self._out = QPlainTextEdit()
         self._out.setReadOnly(True)
@@ -120,7 +123,7 @@ class DxvkConfWidget(QWidget):
         lay.addLayout(btns)
         self._status = QLabel("")
         self._status.setWordWrap(True)
-        self._status.setStyleSheet(HINT_SS)
+        self._status.setStyleSheet(f"color:{T['muted']}; font-size:12px;")
         lay.addWidget(self._status)
 
     def _pick_steam(self, _i):

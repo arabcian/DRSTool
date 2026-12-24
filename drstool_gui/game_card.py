@@ -37,18 +37,17 @@ from .state import state_from_profile, state_payload
 from .base import _CORE_ERR, APP_ID, game_scan, winetricks
 from .dll_manager import detect_installed, PD_COMPONENTS, read_prefix_manifest
 from . import game_hints as _gh
-from .i18n import tr
+from .i18n import caps, tr
 from .game_hints import _HINT_CACHE_VER, _hints_cache_path, _HintWorker, pick_appid
 from .launchers import SteamBackend
 from .links import LINKS, profile_fp
 from .logs import _log_analyse, _LOG_RULES, LogViewerWidget
 from .sysinfo import SYSHUB
 from .tasks import TASKS
-from .icons import set_icon
-from .theme import btn_ss, caption, HINT_SS, T, TITLE_SS
+from .theme import btn_ss, caption, SCROLLABLE_CONTROL_QSS, T
 from .toasts import toast
 from .widgets import (
-    _LINEEDIT_QSS, ElidedLabel, make_header_item, make_list_item,
+    _COMBO_QSS, _LINEEDIT_QSS, _pack2_table_ss, ElidedLabel, make_header_item, make_list_item,
     setup_sidebar_list, FlowLayout,
 )
 
@@ -330,9 +329,8 @@ class GameListWidget(QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(6)
         row = FlowLayout()                  # the sidebar is narrow: wrap rather than squeeze "Rescan"
-        row.setContentsMargins(8, 0, 8, 0)
         self._count = QLabel("")
-        self._count.setStyleSheet(HINT_SS)
+        self._count.setStyleSheet(f"color:{T['muted']}; font-size:11px;")
         row.addWidget(self._count)
         row.add_stretch()
         self._preset = QComboBox()
@@ -341,8 +339,7 @@ class GameListWidget(QWidget):
         self._preset.setToolTip(tr("Anti-cheat and DLSS are known for the games whose card was opened"))
         self._preset.currentIndexChanged.connect(lambda _i: self.refresh())
         row.addWidget(self._preset)
-        self._rescan_btn = QPushButton(tr("Rescan"))
-        set_icon(self._rescan_btn, "refresh", T["muted"], 14)
+        self._rescan_btn = QPushButton(tr("↻ Rescan"))
         self._rescan_btn.setCursor(Qt.PointingHandCursor)
         self._rescan_btn.setStyleSheet(btn_ss("ghost", "sm"))
         self._rescan_btn.setToolTip(tr("Find games again (Steam, Lutris, Heroic, Bottles and the "
@@ -470,14 +467,14 @@ class _Tile(QFrame):
         self.setObjectName("gcTile")
         self.setAttribute(Qt.WA_StyledBackground, True)
         self.setStyleSheet(f"#gcTile {{ background:{T['surface']}; border:1px solid {T['border']};"
-                           " border-radius:8px; }")
+                           " border-radius:10px; }")
         self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Preferred)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(14, 12, 14, 12)
         lay.setSpacing(5)
         lay.addWidget(caption(tr(title)))
         self.value = QLabel("…")
-        self.value.setStyleSheet(self._value_ss())
+        self.value.setStyleSheet(f"color:{T['text']}; font-size:16px; font-weight:700; background:transparent;")
         self.value.setWordWrap(True)
         self.value.setTextInteractionFlags(Qt.TextSelectableByMouse)
         lay.addWidget(self.value)
@@ -505,13 +502,10 @@ class _Tile(QFrame):
         self.buttons.addWidget(b)
         return b
 
-    @staticmethod
-    def _value_ss(color: str = "") -> str:
-        return f"color:{color or T['text']}; font-size:15px; font-weight:600; background:transparent;"
-
     def set(self, value: str, detail: str = "", color: str = ""):
         self.value.setText(value)
-        self.value.setStyleSheet(self._value_ss(color))
+        self.value.setStyleSheet(f"color:{color or T['text']}; font-size:16px; font-weight:700;"
+                                 " background:transparent;")
         self.detail.setText(detail)
         self.detail.setVisible(bool(detail))
 
@@ -546,6 +540,7 @@ class GameCardWidget(QWidget):
         sc = QScrollArea()
         sc.setWidgetResizable(True)
         sc.setFrameShape(QFrame.NoFrame)
+        sc.setStyleSheet(SCROLLABLE_CONTROL_QSS)
         outer.addWidget(sc)
         inner = QWidget()
         sc.setWidget(inner)
@@ -557,15 +552,14 @@ class GameCardWidget(QWidget):
         tv = QVBoxLayout()
         tv.setSpacing(2)
         self._title = QLabel("")
-        self._title.setStyleSheet(TITLE_SS)
+        self._title.setStyleSheet(f"color:{T['text']}; font-size:20px; font-weight:800;")
         self._title.setWordWrap(True)
         tv.addWidget(self._title)
         self._sub = ElidedLabel("")
         self._sub.setStyleSheet(f"color:{T['muted']}; font-size:11px; font-family:{T['mono']};")
         tv.addWidget(self._sub)
         head.addLayout(tv, 1)
-        self._reload_btn = QPushButton(tr("Refresh"))
-        set_icon(self._reload_btn, "refresh", T["muted"], 14)
+        self._reload_btn = QPushButton(tr("↻ Refresh"))
         self._reload_btn.setStyleSheet(btn_ss("ghost", "sm"))
         self._reload_btn.setCursor(Qt.PointingHandCursor)
         self._reload_btn.setToolTip(tr("Read the game's files, logs and captures again"))
@@ -582,6 +576,7 @@ class GameCardWidget(QWidget):
         self.t_profile = _Tile(tr("Profile"))
         prow = QHBoxLayout()
         self._prof_combo = QComboBox()
+        self._prof_combo.setStyleSheet(_COMBO_QSS)
         self._prof_combo.setToolTip(tr("Link a profile to this game. Writing it to the game is a separate step."))
         self._prof_combo.activated.connect(self._assign_from_combo)
         prow.addWidget(self._prof_combo, 1)
@@ -786,7 +781,7 @@ class GameCardWidget(QWidget):
                  tr('No launch command is supplied by the game card; launcher executable is unverified.'),
                  tr('Checks never alter system or game files.'), '']
         for issue in r['findings']:
-            lines += [f'[{tr(issue["severity"]).upper()}] {issue["code"]}: {issue["message"]}',
+            lines += [f'[{caps(tr(issue["severity"]))}] {issue["code"]}: {issue["message"]}',
                       tr('  Evidence: {evidence}').format(evidence=issue["evidence"]),
                       tr('  Verify: {verification}').format(verification=issue["verify"]), '']
         self._advice_show(tr('Game launch preflight'), '\n'.join(lines))
@@ -836,7 +831,7 @@ class GameCardWidget(QWidget):
                      + str(next((x['value'] for x in r['observations']
                                  if x['key'] == 'configured_caps'), {})), '']
             for item in r['findings']:
-                lines += [f'[{tr(item["severity"]).upper()}] {item["code"]}: {item["message"]}', '']
+                lines += [f'[{caps(tr(item["severity"]))}] {item["code"]}: {item["message"]}', '']
             estimate = next((x['value'] for x in r['observations']
                              if x['key'] == 'estimated_display_fps'), None)
             if estimate is not None:
@@ -1673,10 +1668,12 @@ class LinkedGamesDialog(QDialog):
                value_3=len(behind)) if keys else
             tr('No game is linked to <b>{value_1}</b> yet — write it to a game from the Games tab or a sync tab.').format(value_1=_esc(profile)))
         intro.setWordWrap(True)
+        intro.setStyleSheet(f"color:{T['text2']};")
         lay.addWidget(intro)
         self._tree = QTreeWidget()
         self._tree.setHeaderLabels([tr("Game"), tr("Launcher"), tr("Last written"), tr("Status")])
         self._tree.setRootIsDecorated(False)
+        self._tree.setStyleSheet(_pack2_table_ss())
         self._tree.header().setSectionResizeMode(0, QHeaderView.Stretch)
         lay.addWidget(self._tree, 1)
         for k in keys:
@@ -1698,7 +1695,7 @@ class LinkedGamesDialog(QDialog):
         note = QLabel(tr("The saved profile is loaded into the editor and written with a backup of each file. "
                       "Steam must be closed for Steam games."))
         note.setWordWrap(True)
-        note.setStyleSheet(HINT_SS)
+        note.setStyleSheet(f"color:{T['muted']}; font-size:11px;")
         btns.addWidget(note, 1)
         self._ok = QPushButton(tr("Update selected"))
         self._ok.setStyleSheet(btn_ss("primary"))

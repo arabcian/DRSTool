@@ -5,14 +5,13 @@ operations.  Does not construct widgets or alter the original event handlers.
 """
 from datetime import datetime
 from typing import Optional
-from PySide6.QtCore import QPoint, Qt
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialog
 from .i18n import tr
 from .dialogs import ChangesDialog
 from .lookup import env_def
 from .state import canon_flat, describe_change, single_change_key, state_as_profile, state_from_profile
-from .icons import set_icon
-from .theme import btn_ss, T
+from .theme import T
 
 class HistoryMixin:
     def capture_state(self) -> dict:
@@ -110,12 +109,11 @@ class HistoryMixin:
         tl = self._timeline
         can_u, can_r = bool(tl and tl.can_undo()), bool(tl and tl.can_redo())
         self._undo_btn.setEnabled(bool(tl))
-        self._undo_btn.setToolTip(tr('Undo: {value_1}  (Ctrl+Z)').format(value_1=tl.undo_label()) if can_u
-                                  else tr("Nothing to undo"))
+        self._undo_btn.setText("↶")
+        self._undo_btn.setToolTip(tr('Undo: {value_1}  (Ctrl+Z)\nArrow: history').format(value_1=tl.undo_label()) if can_u
+                                  else tr("Nothing to undo — arrow: history"))
         self._redo_btn.setEnabled(can_r)
         self._redo_btn.setToolTip(tr('Redo: {value_1}  (Ctrl+Shift+Z)').format(value_1=tl.redo_label()) if can_r else tr("Nothing to redo"))
-    def _open_history_menu(self):
-        self._undo_menu.popup(self._undo_btn.mapToGlobal(QPoint(0, self._undo_btn.height())))
     def _fill_history_menu(self):
         m = self._undo_menu
         m.clear()
@@ -132,12 +130,14 @@ class HistoryMixin:
                 a.setEnabled(False)
             else:
                 a.triggered.connect(lambda _c=False, i=idx: self._jump_history(i))
-    def _chip_text(self, text: str, tail: str = "") -> str:
-        return self._profile_chip.fontMetrics().elidedText(text, Qt.ElideMiddle, 170).replace("&", "&&") + tail
-    def _style_chip(self, role: str):
-        """role: the theme token its text and icon take (muted: no profile, warn: unsaved)."""
-        self._profile_chip.setStyleSheet(btn_ss("default", "sm") + f"QPushButton{{color:{T[role]};}}")
-        set_icon(self._profile_chip, "bookmark", T["warn" if role == "warn" else "muted"], 14)
+    def _chip_text(self, glyph: str, text: str, tail: str = "") -> str:
+        fm = self._profile_chip.fontMetrics()
+        return f"{glyph}  " + fm.elidedText(text, Qt.ElideMiddle, 150) + tail
+    def _style_chip(self, color: str, bold: bool):
+        self._profile_chip.setStyleSheet(
+            f"QPushButton{{color:{color};background:{T['surface']};border:1px solid {T['border_hi']};"
+            f"border-radius:14px;font-size:12px;font-weight:{600 if bold else 500};padding:5px 14px;}}"
+            f"QPushButton:hover{{border-color:{color};background:{T['raised']};}}")
     def _show_unsaved_changes(self):
         name = self.settings_manager.get_current_profile()
         saved = self._saved_state()

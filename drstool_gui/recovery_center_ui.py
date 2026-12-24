@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (QHBoxLayout, QLabel, QMessageBox, QPushButton, QT
                                QTableWidgetItem, QVBoxLayout, QWidget, QHeaderView)
 
 from drstool_core.recovery_center import inventory
-from .theme import btn_ss, TITLE_SS
+from .theme import T, btn_ss
 from .i18n import tr
 
 
@@ -16,7 +16,7 @@ class RecoveryCenterWidget(QWidget):
         super().__init__(parent)
         lay = QVBoxLayout(self)
         heading = QLabel(tr('Recovery Center — existing backups and interrupted operations'))
-        heading.setStyleSheet(TITLE_SS)
+        heading.setStyleSheet(f"color:{T['text']}; font-size:15px; font-weight:700;")
         lay.addWidget(heading)
         desc = QLabel(tr('Inventory only. Restore operations run through Profile History / DLL Manager / '
                       'Tool Manager, which apply their own safety checks. Prefix archives require manual inspection.'))

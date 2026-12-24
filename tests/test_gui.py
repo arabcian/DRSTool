@@ -675,7 +675,7 @@ class GuiTests(unittest.TestCase):
                 self.pump()
                 self.assertEqual(w._sidebar_stack.currentIndex(), index)
                 self.assertEqual([i for i, t in enumerate(w._nav_tabs) if t.isChecked()], [index])
-                self.assertIs(w._nav_rail._group.checkedButton(), w._nav_tabs[index])
+                self.assertIs(w._nav_seg._group.checkedButton(), w._nav_tabs[index])
         finally:
             w._switch_tab(prior)
             self.pump()
@@ -688,22 +688,12 @@ class GuiTests(unittest.TestCase):
                 self.pump()
                 rects = [t.geometry() for t in w._nav_tabs]
                 for a, b in zip(rects, rects[1:]):
-                    self.assertLessEqual(a.bottom(), b.top(), f"tabs overlap at {width}px")
+                    self.assertLessEqual(a.right(), b.left(), f"tabs overlap at {width}px")
                 self.assertLessEqual(w._nav_layout.minimumSize().width(), width)
-                self.assertEqual(w._nav_tabs[0]._title.isHidden(), width < 1180)   # icons only when narrow
             self.assertFalse(any(t._title.isHidden() for t in w._nav_tabs))     # wide: full titles
         finally:
             w.resize(1400, 900)
             self.pump()
-
-    def test_output_bar_folds_and_hides_the_gamescope_row_while_off(self):
-        bar = self.win._output_bar
-        self.assertFalse(self.win._gamescope.is_enabled())
-        self.assertTrue(bar._gamescope_value.isHidden())
-        bar._fold_btn.click()
-        self.assertTrue(bar.is_folded() and bar._console.isHidden())
-        bar._fold_btn.click()
-        self.assertFalse(bar.is_folded() or bar._console.isHidden())
 
     def test_toasts_stack_above_the_output_bar(self):
         w = self.win
@@ -1722,9 +1712,9 @@ class UiPolishTests(unittest.TestCase):
             self.assertEqual(widget._edits[0].text(), "")
 
     def test_nav_pill_follows_the_checked_tab(self):
-        from drstool_gui.widgets import NavRail, NavTab
-        seg = NavRail()
-        tabs = [NavTab(t, "tools") for t in ("One", "Second tab", "Third")]
+        from drstool_gui.widgets import NavSegment, NavTab
+        seg = NavSegment()
+        tabs = [NavTab(t, "\u25c8") for t in ("One", "Second tab", "Third")]
         for t in tabs:
             seg.add_tab(t)
         tabs[0].setChecked(True)
@@ -1735,26 +1725,26 @@ class UiPolishTests(unittest.TestCase):
         self.assertFalse(tabs[0].isChecked())
         self.assertTrue(tabs[2].isChecked())
         self.assertEqual(sum(t.isChecked() for t in tabs), 1)
-        self.pump(0.4)                                   # the slide is 160 ms
+        self.pump(0.4)                                   # the slide is 190 ms
         self.assertEqual(seg._pill.geometry(), tabs[2].geometry())
-        tabs[0].click()                             # switching upwards must also work
+        tabs[0].click()                             # switching to the left must also work
         self.assertEqual(sum(t.isChecked() for t in tabs), 1)
         self.pump(0.4)
         self.assertEqual(seg._pill.geometry(), tabs[0].geometry())
         tabs[2].click()
         self.pump(0.4)
-        seg.set_compact(True)                            # the tabs get narrower: the pill follows
+        tabs[2].set_badge("12")                          # the tab grows: the pill follows
         self.pump(0.05)
         self.assertEqual(seg._pill.geometry(), tabs[2].geometry())
         seg.close()
 
     def test_nav_selection_is_exclusive_in_both_directions(self):
-        from drstool_gui.widgets import NavRail, NavTab
-        seg = NavRail()
+        from drstool_gui.widgets import NavSegment, NavTab
+        seg = NavSegment()
         tabs = [NavTab(t) for t in ("Settings", "Games", "Tools")]
         for tab in tabs:
             seg.add_tab(tab)
-        seg.resize(seg.WIDTH, 200)
+        seg.resize(360, 40)
         seg.show()
         tabs[0].setChecked(True)
         self.pump(0.02)
@@ -1769,24 +1759,27 @@ class UiPolishTests(unittest.TestCase):
         self.assertEqual([i for i, tab in enumerate(tabs) if tab.isChecked()], [0])
         seg.close()
 
-    def test_compact_nav_keeps_icons_and_counts(self):
-        from drstool_gui.widgets import NavRail, NavTab
-        seg = NavRail()
-        tabs = [NavTab(t, "tools") for t in ("One", "Second tab")]
+    def test_nav_tabs_compact_levels(self):
+        from drstool_gui.widgets import NavSegment, NavTab
+        seg = NavSegment()
+        tabs = [NavTab(t, "\u25c8") for t in ("One", "Second tab")]
         for t in tabs:
             seg.add_tab(t)
-        tabs[1].set_badge("12")
-        self.assertFalse(tabs[1]._badge.isHidden())
-        seg.set_compact(True)
-        self.assertEqual(seg.width(), seg.COMPACT_WIDTH)
+        tabs[1].setChecked(True)
+        full = [t.minimumWidth() for t in tabs]
+        seg.set_compact(1)                               # titles without glyphs
+        self.assertTrue(all(t._glyph.isHidden() and not t._title.isHidden() for t in tabs))
+        self.assertTrue(all(t.minimumWidth() < f for t, f in zip(tabs, full)))
+        seg.set_compact(2)                               # only the checked tab keeps its title
+        self.assertLess(tabs[0].minimumWidth(), full[0])
+        self.assertEqual(tabs[1].minimumWidth(), full[1])
+        tabs[0].click()                              # the title moves with the selection
+        self.assertEqual(tabs[0].minimumWidth(), full[0])
+        self.assertLess(tabs[1].minimumWidth(), full[1])
+        seg.set_compact(3)                               # no titles at all
         self.assertTrue(all(t._title.isHidden() and not t._glyph.isHidden() for t in tabs))
-        self.assertTrue(tabs[1]._badge.isHidden())       # a dot stands for the count
-        tabs[1].set_badge("13")
-        self.assertTrue(tabs[1]._badge.isHidden())
-        seg.set_compact(False)
-        self.assertEqual(seg.width(), seg.WIDTH)
-        self.assertFalse(any(t._title.isHidden() for t in tabs))
-        self.assertEqual((tabs[1]._badge.text(), tabs[1]._badge.isHidden()), ("13", False))
+        seg.set_compact(0)
+        self.assertEqual([t.minimumWidth() for t in tabs], full)
 
     def test_fade_stack_switches_at_once_and_removes_its_veil(self):
         from PySide6.QtWidgets import QLabel

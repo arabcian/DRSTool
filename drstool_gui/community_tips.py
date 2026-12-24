@@ -14,10 +14,10 @@ from .game_hints import (
 )
 from .sysinfo import SYSHUB
 from .tasks import _NAV, TASKS
-from .theme import HINT_SS, T
+from .theme import T
 from .i18n import tr
 from .tool_ui import _tool_btn
-from .widgets import _title_label, FlowLayout, Notice
+from .widgets import _COMBO_QSS, _table_qss, _title_label, FlowLayout
 
 
 class CommunityTipsWidget(QWidget):
@@ -31,22 +31,27 @@ class CommunityTipsWidget(QWidget):
         lay.setContentsMargins(4, 8, 4, 4)
         lay.setSpacing(8)
         lay.addWidget(_title_label(tr("Community tips — use at your own risk")))
-        warn = Notice(
-            "warn", tr("<b>USE AT YOUR OWN RISK.</b> These settings were mentioned in ProtonDB <i>user reports</i>. "
+        warn = QLabel(
+            tr("<b>USE AT YOUR OWN RISK.</b> These settings were mentioned in ProtonDB <i>user reports</i>. "
             "They are individual experiences, not tested or verified by DRSTool or the game's developers, and can "
             "behave differently on other hardware, GPU drivers, kernels, Proton builds and Linux setups — they may "
             "cause crashes, lower performance or reduce stability. Compare the reporter's hardware, Proton and "
             "system with yours before trying anything. <b>Never apply them blindly:</b> change one at a time, test "
             "the game, and keep only what helps."))
+        warn.setWordWrap(True)
+        warn.setStyleSheet(f"color:{T['text']}; background:#2a1414; border:1px solid {T['danger']};"
+                           "border-radius:4px; padding:8px 10px; font-size:12px;")
         lay.addWidget(warn)
         frow = FlowLayout()
         self._nv = QCheckBox(tr("NVIDIA reports only"))
         self._nv.setChecked(bool(SYSHUB.info.has_nvidia))
         self._period = QComboBox()
+        self._period.setStyleSheet(_COMBO_QSS)
         for label, months in (("last 6 months", 6), ("last 12 months", 12)):
             self._period.addItem(tr(label), months)
         self._cat = QCheckBox(tr("only variables DRSTool can set"))
         for w_ in (self._nv, self._cat):
+            w_.setStyleSheet(f"color:{T['text2']};")
             w_.toggled.connect(lambda _c: self._rebuild())
         self._period.currentIndexChanged.connect(lambda _i: self._rebuild())
         frow.addWidget(self._nv)
@@ -59,13 +64,13 @@ class CommunityTipsWidget(QWidget):
         drow.addWidget(self._dl)
         self._data_lbl = QLabel("")
         self._data_lbl.setWordWrap(True)
-        self._data_lbl.setStyleSheet(HINT_SS)
+        self._data_lbl.setStyleSheet(f"color:{T['muted']}; font-size:12px;")
         drow.addWidget(self._data_lbl, 1)
         lay.addLayout(drow)
         self._worker = None
         self._refresh_data_lbl()
         self._info_lbl = QLabel(tr("Look up a game on the Game hints tab first."))
-        self._info_lbl.setStyleSheet(HINT_SS)
+        self._info_lbl.setStyleSheet(f"color:{T['muted']}; font-size:12px;")
         self._info_lbl.setWordWrap(True)
         lay.addWidget(self._info_lbl)
         self._table = QTableWidget(0, 10)
@@ -77,6 +82,7 @@ class CommunityTipsWidget(QWidget):
         hh = self._table.horizontalHeader()
         hh.setSectionResizeMode(QHeaderView.ResizeToContents)
         hh.setStretchLastSection(True)
+        self._table.setStyleSheet(_table_qss())
         lay.addWidget(self._table, 1)
         self._ack = QCheckBox(tr("I understand these are unverified user reports and I use them at my own risk"))
         self._ack.setStyleSheet(f"color:{T['warn']};")
@@ -94,7 +100,7 @@ class CommunityTipsWidget(QWidget):
         lay.addLayout(btns)
         self._status = QLabel("")
         self._status.setWordWrap(True)
-        self._status.setStyleSheet(HINT_SS)
+        self._status.setStyleSheet(f"color:{T['muted']}; font-size:12px;")
         lay.addWidget(self._status)
         self._sync_btn()
 

@@ -20,7 +20,7 @@ from .lint import _on
 from .i18n import tr
 from .theme import T
 from .tool_ui import _tool_btn
-from .widgets import _desc_label, _title_label
+from .widgets import _desc_label, _LAUNCHER_QSS, _table_qss, _title_label
 
 
 # ----------------------------------------------------------------------------
@@ -260,6 +260,7 @@ class LiveProcessWidget(QWidget):
         row = QHBoxLayout()
         self._only = QCheckBox(tr("only Wine / Proton processes"))
         self._only.setChecked(True)
+        self._only.setStyleSheet(f"color:{T['text2']};")
         self._only.toggled.connect(lambda _c: self.rescan())
         row.addWidget(self._only)
         row.addStretch(1)
@@ -272,6 +273,7 @@ class LiveProcessWidget(QWidget):
         row.addWidget(rb)
         lay.addLayout(row)
         self._plist = QListWidget()
+        self._plist.setStyleSheet(_LAUNCHER_QSS)
         self._plist.setMaximumHeight(130)
         self._plist.currentItemChanged.connect(lambda *_: self.inspect())
         lay.addWidget(self._plist)
@@ -289,6 +291,7 @@ class LiveProcessWidget(QWidget):
             t.verticalHeader().setVisible(False)
             t.setEditTriggers(QTableWidget.NoEditTriggers)
             t.setSelectionMode(QTableWidget.NoSelection)
+            t.setStyleSheet(_table_qss())
             t.horizontalHeader().setStretchLastSection(True)
             lay.addWidget(t, stretch)
         self._first = True

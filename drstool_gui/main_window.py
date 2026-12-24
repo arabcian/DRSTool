@@ -8,7 +8,7 @@ from typing import Dict, List, Optional, TYPE_CHECKING
 from PySide6.QtCore import QEvent, QPoint, QSettings, Qt, QTimer
 from PySide6.QtGui import QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QApplication, QDialog, QFileDialog, QHBoxLayout, QLabel, QLayout, QLineEdit, QListWidget, QMainWindow,
+    QApplication, QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QLayout, QLineEdit, QListWidget, QMainWindow,
     QMenu, QMessageBox, QPushButton, QScrollArea, QSizePolicy, QSplitter,
     QTabWidget, QToolButton, QVBoxLayout, QWidget,
 )
@@ -22,6 +22,7 @@ from .main_games import GameLinksMixin
 from .main_history import HistoryMixin
 from .main_session import SessionMixin
 from .app_dialogs import _qbool, _spawn_restart, AppearanceDialog, ShortcutsDialog
+from .active_settings import ActiveSettingsDialog, PausedItems
 from .arch_widgets import ArchDetailWidget, ArchListWidget
 from .crash_lab import SEARCH as CRASH_SEARCH, TRIAGE as CRASH_TRIAGE, CrashLabSidebar, CrashLabWidget
 from . import base as _base
@@ -36,7 +37,6 @@ from .favorites import FAVS, install_fav_menu
 from .game_card import GameCardWidget, GameListWidget
 from .gamescope import GamescopeFlagsWidget
 from .history import HistoryWidget
-from .icons import icon, set_icon
 from .launch_import import looks_like_launch_text
 from .launch_line import build_launch_line
 from .launchers import (
@@ -66,10 +66,10 @@ from .state import (
 from .steam_shortcuts_ui import ShortcutWidget, SteamShortcutsWidget
 from .sysinfo import drs_unavailable, env_unavailable, SYSHUB
 from .tasks import TASKS
-from .theme import btn_ss, T
+from .theme import btn_ss, pill_ss, SCROLLABLE_CONTROL_QSS, T
 from .toasts import _install_toasts, toast, ToastStatusBar
 from .tool_ui import ExtraToolsSidebarWidget
-from .widgets import _fmt_drs_value, BrandMark, EmptyState, FlowLayout, NavRail, NavTab, SearchButton
+from .widgets import _fmt_drs_value, BrandMark, EmptyState, FlowLayout, NavSegment, NavTab
 
 _log = logging.getLogger(__name__)
 
@@ -84,15 +84,15 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
     PAGE_EMPTY, PAGE_SETTING, PAGE_ARCH, PAGE_ENV, PAGE_GAMESCOPE, PAGE_TOOLS, PAGE_LUTRIS, PAGE_GAMES, \
         PAGE_CRASH = range(9)
 
-    # sidebar tab -> (icon, title, hint) while nothing is selected on the right
+    # tab -> glyph, title, hint of the empty page
     EMPTY_HINTS = {
-        0: ("sliders", "Pick a DRS setting",
+        0: ("\u25c8", "Pick a DRS setting",
             "Settings that are part of the launch string carry a dot; their value shows on the right."),
-        1: ("chip", "Pick a GPU generation to spoof",
+        1: ("\u25a3", "Pick a GPU generation to spoof",
             "Sets DXVK_NVAPI_GPU_ARCH. Leave it unset to report the real card."),
-        2: ("terminal", "Pick an environment variable",
+        2: ("\u2630", "Pick an environment variable",
             "DXVK, VKD3D-Proton, Proton, Wine, NVIDIA, Gamescope and more. Variables that are set carry a dot."),
-        3: ("gamepad", "Pick a game",
+        3: ("\u25b6", "Pick a game",
             "One card per game: linked profile, Proton build, DLSS / DXVK versions, the last frametime "
             "capture, log errors and the ProtonDB tier."),
     }
@@ -103,6 +103,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         self.settings_manager = SettingsManager()
         self.all_settings = ALL_SETTINGS
         self._dirty = False
+        self.paused = PausedItems()            # entries switched off in "Active settings"
         # Undo timeline: every change settles for a moment, then is snapshotted.
         self._timeline: Optional[UndoTimeline] = None
         self._pending_label: Optional[str] = None
@@ -123,8 +124,8 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         self.setMinimumSize(980, 640)
         self.setStyleSheet(f"""
             QMainWindow {{ background: {T['bg']}; }}
-            QSplitter::handle:horizontal {{ background: {T['border']}; width: 1px; }}
-            QSplitter::handle:horizontal:hover {{ background: {T['scroll']}; }}
+            QSplitter::handle:horizontal {{ background: {T['bg']}; width: 4px; }}
+            QSplitter::handle:horizontal:hover {{ background: {T['accent_dim']}; }}
         """)
 
         central = QWidget()
@@ -135,77 +136,136 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
 
         self._output_bar = OutputBarWidget(self.settings_manager, self)
 
-        # ===== Top bar: global search, history, status, profile =====
+        # ===== Top navigation =====
+        # Used to be five buttons squeezed into the 320px sidebar, where the
+        # labels were clipped ("S Settin", "PU Arch"). Now a full-width bar
+        # with live badges (how many things each tab contributes).
         nav = QWidget()
         nav.installEventFilter(self)                   # LayoutRequest -> _fit_nav
         self._nav_sig = None
         nav.setObjectName("navBar")
         nav.setAttribute(Qt.WA_StyledBackground, True)
-        nav.setStyleSheet(f"#navBar {{ background:{T['bg']}; border-bottom:1px solid {T['border']}; }}")
+        nav.setStyleSheet(f"#navBar {{ background:qlineargradient(x1:0,y1:0,x2:0,y2:1,"
+                          f" stop:0 #11141a, stop:1 {T['bg']}); border-bottom:1px solid {T['border']}; }}")
         nav.setFixedHeight(50)
-        # The bar adapts after resize, so its expanded labels must not set the window minimum.
+        # The nav adapts after resize, so its expanded labels must not set the window minimum.
         nav.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
         nav_layout = self._nav_layout = QHBoxLayout(nav)
         nav_layout.setSizeConstraint(QLayout.SetNoConstraint)
-        nav_layout.setContentsMargins(16, 0, 12, 0)
-        nav_layout.setSpacing(4)
+        self._nav_short = False                        # right-hand controls as glyphs only
+        nav_layout.setContentsMargins(16, 0, 14, 0)
+        nav_layout.setSpacing(0)
         self._brand = BrandMark()
         nav_layout.addWidget(self._brand)
-        nav_layout.addSpacing(62)                      # the search starts where the rail ends
-        self._search_btn = SearchButton(tr("Search settings, variables, tools…"), "Ctrl+K")
-        self._search_btn.clicked.connect(self._open_palette)
-        nav_layout.addWidget(self._search_btn, 20)
+        nav_layout.addSpacing(18)
+
+        seg = self._nav_seg = NavSegment()
+
+        self._settings_tab = NavTab(tr("DRS Settings"), "\u25c8")
+        self._arch_tab = NavTab(tr("GPU Arch"), "\u25a3")
+        self._env_tab = NavTab(tr("Environment"), "\u2630")
+        self._env_tab.setToolTip(tr("DXVK, VKD3D-Proton, forks, DXVK-NVAPI, NVIDIA, Proton, "
+                                 "Wine, vk_flip_meter and Gamescope"))
+        self._flm_tab = NavTab(tr("Extra Tools"), "\u2692")
+        self._profiles_tab = NavTab(tr("Profiles"), "\u25a4")
+        self._games_tab = NavTab(tr("Games"), "\u25b6")
+        self._games_tab.setToolTip(tr("Every installed game with its profile, Proton, DLSS / DXVK, "
+                                   "frametime, log errors and ProtonDB tier"))
+        self._crash_tab = NavTab(tr("Crash Lab"), "\u26a0")
+        self._crash_tab.setToolTip(tr("Crash triage (log + Xid signatures) and the guided search "
+                                   "for the setting that makes a game crash"))
+        self._nav_tabs = [self._settings_tab, self._arch_tab, self._env_tab,
+                          self._games_tab, self._profiles_tab, self._flm_tab, self._crash_tab]
+        for idx, btn in enumerate(self._nav_tabs):
+            btn.clicked.connect(lambda _c=False, i=idx: self._switch_tab(i))
+            # the title is part of the tooltip: a narrow window hides it (NavTab.set_compact)
+            btn.setToolTip(btn._title.text() + "\n" + (btn.toolTip() + "\n" if btn.toolTip() else "")
+                           + tr('Ctrl+{value_1}').format(value_1=idx + 1))
+            seg.add_tab(btn)
+        self._settings_tab.setChecked(True)
+        seg.setSizePolicy(QSizePolicy.Minimum, QSizePolicy.Fixed)
+        nav_layout.addWidget(seg, 0, Qt.AlignVCenter)
         nav_layout.addStretch(1)
 
         _nav_btn_ss = btn_ss("ghost", "sm")
-
-        def bar_button(cls, icon, text="", tip="", slot=None):
-            b = cls()
-            b.setCursor(Qt.PointingHandCursor)
-            b.setFixedHeight(30)
-            b.setStyleSheet(_nav_btn_ss)
-            b.setText(text)
-            set_icon(b, icon, T["muted"])
-            if cls is QToolButton:
-                b.setStyleSheet(_nav_btn_ss + "QToolButton{padding:4px;}")
-                b.setFixedWidth(32)
-            if tip:
-                b.setToolTip(tip)
-            if slot is not None:
-                b.clicked.connect(slot)
-            nav_layout.addWidget(b)
-            return b
-
-        self._undo_btn = bar_button(QToolButton, "undo", slot=self.undo)
-        self._undo_btn.setContextMenuPolicy(Qt.CustomContextMenu)
+        self._undo_btn = QToolButton()
+        self._undo_btn.setText("↶")
+        self._undo_btn.setPopupMode(QToolButton.MenuButtonPopup)
         self._undo_menu = QMenu(self._undo_btn)
         self._undo_menu.aboutToShow.connect(self._fill_history_menu)
-        self._undo_btn.customContextMenuRequested.connect(lambda _p: self._open_history_menu())
-        self._redo_btn = bar_button(QToolButton, "redo", slot=self.redo)
-        self._history_btn = bar_button(QToolButton, "chevron-down", tip=tr("Edit history"),
-                                       slot=self._open_history_menu)
-        self._history_btn.setFixedWidth(22)
-        self._recipes_btn = bar_button(
-            QPushButton, "recipes", tr("Recipes"),
-            tr("Curated one-click bundles (DLSS, HDR, Reflex, stutter, laptop dGPU…)\n"
-               "Every recipe opens a preview with a lint forecast first."), self.open_recipes)
-        self._log_words = ""
-        self._recipe_words = tr("Recipes")
-        self._log_btn = bar_button(QPushButton, "lines", slot=self._toggle_logging)
-        self._lint_btn = bar_button(
-            QPushButton, "check-circle", "",
-            tr("Configuration consistency check — click to see the findings"), self._open_linter)
-        self._set_lint_button(0, 0)
-        self._tasks_btn = bar_button(QPushButton, "refresh", slot=self._tasks_menu)
-        self._tasks_btn.hide()
-        TASKS.changed.connect(self._update_tasks_btn)
+        self._undo_btn.setMenu(self._undo_menu)
+        self._undo_btn.clicked.connect(self.undo)
+        self._redo_btn = QToolButton()
+        self._redo_btn.setText("↷")
+        self._redo_btn.clicked.connect(self.redo)
+        self._recipes_btn = QPushButton(tr("✦ Recipes"))
+        self._recipes_btn.setToolTip(tr("Curated one-click bundles (DLSS, HDR, Reflex, stutter, laptop dGPU…)\n"
+                                     "Every recipe opens a preview with a lint forecast first."))
+        self._recipes_btn.clicked.connect(self.open_recipes)
+        for _b in (self._undo_btn, self._redo_btn, self._recipes_btn):
+            _b.setCursor(Qt.PointingHandCursor)
+            _b.setFixedHeight(30)
+            _b.setStyleSheet(_nav_btn_ss)
+            _b.setFocusPolicy(Qt.NoFocus)
+            nav_layout.addWidget(_b)
+            nav_layout.addSpacing(2)
+        _sep = QFrame()
+        _sep.setFixedSize(1, 22)
+        _sep.setStyleSheet(f"background:{T['border_hi']};")
+        nav_layout.addSpacing(8)
+        nav_layout.addWidget(_sep)
+        nav_layout.addSpacing(10)
+
+        self._log_btn = QPushButton()
+        self._log_btn.setCursor(Qt.PointingHandCursor)
+        self._log_btn.setFixedHeight(28)
+        self._log_btn.clicked.connect(self._toggle_logging)
+        nav_layout.addWidget(self._log_btn)
         nav_layout.addSpacing(6)
-        self._profile_chip = bar_button(QPushButton, "bookmark", slot=self._show_unsaved_changes)
-        self._style_chip("muted")
-        self._menu_btn = bar_button(QToolButton, "menu",
-                                    tip=tr("Appearance, keyboard shortcuts, background tasks, Crash Lab"))
+        self._lint_btn = QPushButton(tr("Lint \u2714"))
+        self._lint_btn.setCursor(Qt.PointingHandCursor)
+        self._lint_btn.setFixedHeight(28)
+        self._lint_btn.setToolTip(tr("Configuration consistency check — click to see the findings"))
+        self._lint_btn.clicked.connect(self._open_linter)
+        self._set_lint_button(0, 0)
+        nav_layout.addWidget(self._lint_btn)
+        nav_layout.addSpacing(6)
+        self._tasks_btn = QPushButton()
+        self._tasks_btn.setCursor(Qt.PointingHandCursor)
+        self._tasks_btn.setFixedHeight(28)
+        self._tasks_btn.clicked.connect(self._tasks_menu)
+        self._tasks_btn.hide()
+        nav_layout.addWidget(self._tasks_btn)
+        TASKS.changed.connect(self._update_tasks_btn)
+        nav_layout.addSpacing(4)
+
+        self._profile_chip = QPushButton()
+        self._profile_chip.setFlat(True)
+        self._profile_chip.setCursor(Qt.PointingHandCursor)
+        self._profile_chip.setFocusPolicy(Qt.NoFocus)
+        self._profile_chip.clicked.connect(self._open_profile_menu)
+        self._style_chip(T["muted"], False)
+        nav_layout.addWidget(self._profile_chip)
+        nav_layout.addSpacing(6)
+        self._menu_btn = QToolButton()
+        self._menu_btn.setText(tr("\u2699  Menu  \u25be"))
+        self._menu_btn.setToolTip(tr("Active settings, view, appearance, keyboard shortcuts, background tasks, Crash Lab"))
         self._menu_btn.setPopupMode(QToolButton.InstantPopup)
+        self._menu_btn.setCursor(Qt.PointingHandCursor)
+        self._menu_btn.setFixedHeight(30)
+        self._menu_btn.setStyleSheet(btn_ss("default", "sm") + "QToolButton{font-size:13px;}"
+                                     "QToolButton::menu-indicator{image:none;width:0;}")
         _mm = QMenu(self._menu_btn)
+        _mm.addAction(tr("Active settings…") + "\tCtrl+E").triggered.connect(self.open_active_settings)
+        self._list_act = _mm.addAction(tr("Side list") + "\tF9")
+        self._list_act.setCheckable(True)
+        self._list_act.setChecked(True)
+        self._list_act.toggled.connect(self._show_side_list)
+        self._output_act = _mm.addAction(tr("Launch string") + "\tF8")
+        self._output_act.setCheckable(True)
+        self._output_act.toggled.connect(lambda on: self._output_bar.set_folded(not on))
+        _mm.aboutToShow.connect(lambda: self._output_act.setChecked(not self._output_bar.is_folded()))
+        _mm.addSeparator()
         _mm.addAction(tr("Appearance…\tCtrl+,")).triggered.connect(self.open_appearance)
         _mm.addAction(tr("Keyboard shortcuts\tF1")).triggered.connect(self.open_shortcuts)
         _mm.addAction(tr("Background tasks")).triggered.connect(self._tasks_menu)
@@ -213,35 +273,8 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         _mm.addAction(tr("Crash triage\tCtrl+7")).triggered.connect(self._open_crash_triage)
         _mm.addAction(tr("Find the breaking setting")).triggered.connect(self._open_bisect)
         self._menu_btn.setMenu(_mm)
+        nav_layout.addWidget(self._menu_btn)
         main_layout.addWidget(nav)
-
-        # ===== Main navigation (left rail) =====
-        # A horizontal strip had no room for seven titles next to the status buttons: at 1440 px the
-        # Turkish ones were already hidden and only bare glyphs were left.
-        self._nav_rail = NavRail()
-        self._settings_tab = NavTab(tr("DRS Settings"), "sliders")
-        self._arch_tab = NavTab(tr("GPU Arch"), "chip")
-        self._env_tab = NavTab(tr("Environment"), "terminal")
-        self._env_tab.setToolTip(tr("DXVK, VKD3D-Proton, forks, DXVK-NVAPI, NVIDIA, Proton, "
-                                 "Wine, vk_flip_meter and Gamescope"))
-        self._flm_tab = NavTab(tr("Extra Tools"), "tools")
-        self._profiles_tab = NavTab(tr("Profiles"), "bookmark")
-        self._games_tab = NavTab(tr("Games"), "gamepad")
-        self._games_tab.setToolTip(tr("Every installed game with its profile, Proton, DLSS / DXVK, "
-                                   "frametime, log errors and ProtonDB tier"))
-        self._crash_tab = NavTab(tr("Crash Lab"), "pulse")
-        self._crash_tab.setToolTip(tr("Crash triage (log + Xid signatures) and the guided search "
-                                   "for the setting that makes a game crash"))
-        self._nav_tabs = [self._settings_tab, self._arch_tab, self._env_tab,
-                          self._games_tab, self._profiles_tab, self._flm_tab, self._crash_tab]
-        for idx, btn in enumerate(self._nav_tabs):
-            btn.clicked.connect(lambda _c=False, i=idx: self._switch_tab(i))
-            # the title is part of the tooltip: a narrow window hides it (NavRail.set_compact)
-            btn.setToolTip(btn._title.text() + "\n" + (btn.toolTip() + "\n" if btn.toolTip() else "")
-                           + tr('Ctrl+{value_1}').format(value_1=idx + 1))
-            # editor pages / games and profiles / tools
-            self._nav_rail.add_tab(btn, gap=12 if idx in (self.TAB_GAMES, self.TAB_TOOLS) else 0)
-        self._settings_tab.setChecked(True)
         self._ext_banner = ExternalChangeBanner()
         main_layout.addWidget(self._ext_banner)
 
@@ -251,16 +284,11 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         # could collapse it to 0 every tab's left pane would vanish at once
         # with no visible handle to drag it back.
         splitter.setChildrenCollapsible(False)
-        splitter.setHandleWidth(1)
-        body = QHBoxLayout()
-        body.setContentsMargins(0, 0, 0, 0)
-        body.setSpacing(0)
-        body.addWidget(self._nav_rail)
-        body.addWidget(splitter, 1)
-        main_layout.addLayout(body, 1)
+        splitter.setHandleWidth(4)
+        main_layout.addWidget(splitter, 1)
 
         # ===== Sidebar =====
-        sidebar = QWidget()
+        sidebar = self._sidebar = QWidget()
         sidebar.setObjectName("sidebar")
         sidebar.setAttribute(Qt.WA_StyledBackground, True)
         sidebar.setStyleSheet(f"#sidebar {{ background:{T['bg']}; }}")
@@ -268,36 +296,43 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         sidebar.setMaximumWidth(900)
         splitter.addWidget(sidebar)
         sidebar_layout = QVBoxLayout(sidebar)
-        sidebar_layout.setContentsMargins(6, 10, 4, 6)
+        sidebar_layout.setContentsMargins(10, 12, 6, 8)
         sidebar_layout.setSpacing(8)
 
         self._search = QLineEdit()
-        self._search.setPlaceholderText(tr("Filter this list…  (Ctrl+F)"))
+        self._search.setPlaceholderText(tr("\u2315  Filter…   Ctrl+F   ·   everything: Ctrl+K"))
         self._search.setClearButtonEnabled(True)
-        self._search.addAction(icon("filter", T["muted"]), QLineEdit.LeadingPosition)
+        self._search.setStyleSheet(f"""
+            QLineEdit {{
+                background: {T['sunken']}; border: 1px solid {T['border']};
+                color: {T['text']}; font-size: 12px; padding: 4px 10px;
+                border-radius: 8px; min-height: 30px;
+            }}
+            QLineEdit:hover {{ border-color: {T['border_hi']}; }}
+            QLineEdit:focus {{ border-color: {T['accent']}; background:{T['surface']}; }}
+            QLineEdit:disabled {{ color: {T['muted']}; background: {T['bg']}; }}
+        """)
         # Debounced: every keystroke used to rebuild a ~250-item list.
         self._filter_timer = QTimer(self)
         self._filter_timer.setSingleShot(True)
         self._filter_timer.setInterval(120)
         self._filter_timer.timeout.connect(lambda: self._filter(self._search.text()))
         self._search.textChanged.connect(lambda _t: self._filter_timer.start())
-        search_row = QHBoxLayout()
-        search_row.setContentsMargins(6, 0, 8, 0)
-        search_row.addWidget(self._search)
-        sidebar_layout.addLayout(search_row)
+        sidebar_layout.addWidget(self._search)
 
         # Filter chips: "only set" and "★ favorites" for the DRS / Arch / Env lists
         self._chips = QWidget()
-        _cl = FlowLayout(self._chips, spacing=2)      # two lines when the translated chips do not fit the sidebar
-        _cl.setContentsMargins(6, 0, 6, 0)
-        _chip_ss = btn_ss("ghost", "sm") + (
-            f"QToolButton{{color:{T['muted']};padding:3px 9px;}}"
-            f"QToolButton:checked{{background:{T['accent_bg']};color:{T['ok']};}}")
+        _cl = FlowLayout(self._chips)      # two lines when the translated chips do not fit the sidebar
+        _chip_ss = (f"QToolButton{{background:transparent;border:1px solid {T['border_hi']};"
+                    f"border-radius:11px;color:{T['muted']};padding:3px 11px;font-size:11px;font-weight:600;}}"
+                    f"QToolButton:hover{{border-color:{T['accent_dim']};}}"
+                    f"QToolButton:checked{{background:rgba(118,185,0,0.18);border-color:{T['accent']};"
+                    f"color:{T['text']};}}")
         self._chip_set = QToolButton()
-        self._chip_set.setText(tr("Only set"))
+        self._chip_set.setText(tr("\u25cf Only set"))
         self._chip_set.setToolTip(tr("Show only entries that are part of the launch string"))
         self._chip_fav = QToolButton()
-        self._chip_fav.setText(tr("Favorites"))
+        self._chip_fav.setText(tr("\u2605 Favorites"))
         self._chip_fav.setToolTip(tr("Show only favorites  (right-click an entry or Ctrl+D to star it)"))
         self._chip_new = QToolButton()
         self._chip_new.setText(tr("New"))
@@ -341,6 +376,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         self._profiles_widget.profile_loaded.connect(self._on_profile_loaded)
         profiles_scroll = QScrollArea()
         profiles_scroll.setWidgetResizable(True)
+        profiles_scroll.setStyleSheet(SCROLLABLE_CONTROL_QSS)
         self._sidebar_stack.addWidget(profiles_scroll)
         profiles_scroll.setWidget(self._profiles_widget)
 
@@ -356,10 +392,10 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         editor = QWidget()
         editor.setObjectName("editorPane")
         editor.setAttribute(Qt.WA_StyledBackground, True)
-        editor.setStyleSheet(f"#editorPane {{ background:{T['bg']}; }}")
+        editor.setStyleSheet(f"#editorPane {{ background:#0e1015; border-left:1px solid {T['border']}; }}")
         splitter.addWidget(editor)
         editor_layout = QVBoxLayout(editor)
-        editor_layout.setContentsMargins(28, 20, 24, 16)
+        editor_layout.setContentsMargins(28, 20, 28, 16)
         editor_layout.setSpacing(0)
 
         self._right_stack = FadeStack()
@@ -367,7 +403,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
 
         # Page 0: Empty state (text depends on the active tab)
         self._placeholder = EmptyState()
-        self._show_empty_hint(self.TAB_DRS)
+        self._set_empty_page(self.TAB_DRS)
         self._placeholder.action.connect(
             lambda k: {"palette": self._open_palette, "filter": self._focus_search,
                        "import": self.open_import_dialog, "recipes": self.open_recipes}[k]())
@@ -391,6 +427,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         # Page 4: Gamescope CLI-flag builder (real argv flags, not env vars)
         gamescope_scroll = QScrollArea()
         gamescope_scroll.setWidgetResizable(True)
+        gamescope_scroll.setStyleSheet(SCROLLABLE_CONTROL_QSS)
         self._right_stack.addWidget(gamescope_scroll)
         self._gamescope = GamescopeFlagsWidget(gamescope_scroll.viewport())
         gamescope_scroll.setWidget(self._gamescope)
@@ -404,6 +441,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         # Built top-down (container into the tree, stylesheet, then content): with an
         # application stylesheet every reparent re-styles the whole subtree being moved.
         self._sync_tabs = QTabWidget()
+        self._sync_tabs.setStyleSheet(ExtraToolsWidget._TAB_SS)
         self._right_stack.addWidget(self._sync_tabs)
 
         self._sync_pages: Dict[str, QWidget] = {}
@@ -417,6 +455,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         def _scrolled_tab(widget, title):
             sc = QScrollArea()
             sc.setWidgetResizable(True)
+            sc.setStyleSheet(SCROLLABLE_CONTROL_QSS)
             _sync_tab(sc, title)
             sc.setWidget(widget)
             self._sync_pages[title] = widget
@@ -469,7 +508,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         # setSizes() must run after both panes are in the splitter.
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
-        splitter.setSizes([320, 920])
+        splitter.setSizes([340, 900])
         main_layout.addWidget(self._output_bar)
 
         # Status bar
@@ -478,14 +517,15 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         _install_toasts(self)
         status_bar.setStyleSheet(f"""
             QStatusBar {{
-                background: {T['bg']}; color: {T['muted']}; font-size: 11px;
-                border-top: 1px solid {T['border']}; min-height: 24px; padding-left:10px;
+                background: {T['sunken']}; color: {T['muted']}; font-size: 11px;
+                border-top: 1px solid {T['border']}; min-height: 24px; padding-left:8px;
             }}
             QStatusBar::item {{ border:none; }}
         """)
         status_bar.showMessage(tr("Ready"))
         self._sys_lbl = QLabel(tr("probing system…"))
-        self._sys_lbl.setStyleSheet(f"color:{T['muted']}; font-size:11px; padding:0 10px;")
+        self._sys_lbl.setStyleSheet(f"color:{T['faint']}; font-size:11px; padding:0 10px;"
+                                    f" font-family:{T['mono']};")
         status_bar.addPermanentWidget(self._sys_lbl)
 
         # Signals
@@ -631,15 +671,19 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         self._lint_timer.start()
 
     def _set_lint_button(self, n_err: int, n_warn: int):
+        self._lint_counts = (n_err, n_warn)
         if n_err:
-            template = "{count} error" if n_err == 1 else "{count} errors"
-            txt, ic, col = tr(template).format(count=n_err), "error", T["danger"]
+            template = "● {count} error" if n_err == 1 else "● {count} errors"
+            txt, col = tr(template).format(count=n_err), T["danger"]
         elif n_warn:
-            txt, ic, col = tr("{count} warn").format(count=n_warn), "alert", T["warn"]
+            txt, col = tr("▲ {count} warn").format(count=n_warn), T["warn"]
         else:
-            txt, ic, col = tr("No issues"), "check-circle", T["muted"]
+            txt, col = tr("\u2713 Lint"), T["muted"]
+        if self._nav_short:                           # the sign and the number; the tooltip has the words
+            txt = "\u2713" if not (n_err or n_warn) else f"{txt[0]} {n_err or n_warn}"
         self._lint_btn.setText(txt)
-        set_icon(self._lint_btn, ic, col)
+        self._lint_btn.setStyleSheet(
+            pill_ss(col))
 
     # -- external change notices (item: profiles.json / selected Lutris YAML) --
     def _ext_track_lutris(self, path):
@@ -730,10 +774,10 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
             self._arch_detail.set_arch(self.settings_manager.get_arch())
         self._schedule_lint()
         if info.probed:
-            drv = info.nv_driver or "no NVIDIA driver"
+            drv = info.nv_driver or tr("no NVIDIA driver")
             # no timeout = status bar only: a routine probe is not worth a toast over the page
             self.statusBar().showMessage(
-                tr('System probe: {value_1}').format(value_1=tr(drv)) + (tr(' · Vulkan: {value_1} GPU(s)').format(value_1=len(info.vk_gpus)) if info.vk_ok else ""))
+                tr('System probe: {value_1}').format(value_1=drv) + (tr(' · Vulkan: {value_1} GPU(s)').format(value_1=len(info.vk_gpus)) if info.vk_ok else ""))
 
     def _refresh_availability(self):
         tab = self._sidebar_stack.currentIndex()
@@ -791,16 +835,16 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
                               unavail=drs_unavailable(s)))
         vals = self._env_widget.get_env_dict()
         for ev in ALL_ENV_VARS:
-            items.append(dict(kind="env", key=ev.name, title=ev.name, sub=f"{tr('Environment')} \u00b7 {tr(ev.cat)}", desc=ev.desc,
+            items.append(dict(kind="env", key=ev.name, title=ev.name, sub=f"Env \u00b7 {ev.cat}", desc=ev.desc,
                               is_set=ev.name in vals, value=vals.get(ev.name, ""),
                               fav=FAVS.is_fav("env", ev.name), fav_kind="env", fav_key=ev.name,
                               unavail=env_unavailable(ev)))
         sel = self.settings_manager.get_arch()
         for a in GPU_ARCHS:
-            items.append(dict(kind="arch", key=a.code, title=f"{a.name} ({a.arch})", sub=tr("GPU Arch"),
+            items.append(dict(kind="arch", key=a.code, title=f"{a.name} ({a.arch})", sub="GPU arch",
                               desc=a.example, is_set=bool(sel and sel.code == a.code), value=a.code,
                               fav=FAVS.is_fav("arch", a.code), fav_kind="arch", fav_key=a.code))
-        items.append(dict(kind="gamescope", key="gamescope", title=tr("Gamescope launch flags"), sub="Gamescope",
+        items.append(dict(kind="gamescope", key="gamescope", title="Gamescope launch flags", sub="Builder",
                           desc="gamescope CLI flags", is_set=self._gamescope.is_enabled()))
         # Built from the real tab bars, so new tools never go missing from Ctrl+K.
         for title in self._extra_tools.tab_titles():
@@ -824,6 +868,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
                 ("share_copy", "Copy share code", "the current editor state as one line of text to share"),
                 ("explain", "Explain the current launch line", "what every token does"),
                 ("recipes", "Recipes…", "curated bundles  Ctrl+R"),
+                ("active", "Active settings…", "everything in the launch string; pause or remove entries  Ctrl+E"),
                 ("changes", "Review unsaved changes", "diff editor vs saved profile"),
                 ("logging", "Toggle logging", "all log levels on/off"),
                 ("copy_steam", "Copy Steam launch options", "env … gamescope … -- %command%"),
@@ -891,7 +936,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
             {"undo": self.undo, "redo": self.redo, "import": self.open_import_dialog,
              "share_import": self.open_share_import, "share_copy": self.copy_share_code,
              "explain": self.open_explain_dialog, "recipes": self.open_recipes,
-             "changes": self._show_unsaved_changes, "logging": self._toggle_logging,
+             "active": self.open_active_settings, "changes": self._show_unsaved_changes, "logging": self._toggle_logging,
              "copy_steam": self._output_bar._copy_steam_env, "save": self._shortcut_save,
              "shortcuts": self.open_shortcuts, "appearance": self.open_appearance,
              "tasks": self._tasks_menu, "support": self._create_support_bundle}[key]()
@@ -905,6 +950,19 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
                 return
 
     # ===== Feature pack 4: editor state, undo/redo, import, recipes =====
+
+
+
+
+
+
+
+
+
+
+
+
+
     def open_import_dialog(self, text: str = ""):
         if not text:
             clip = QApplication.clipboard().text()
@@ -995,6 +1053,10 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         sc("Ctrl+S", self._shortcut_save)
         sc("Ctrl+Shift+C", lambda: self._output_bar._copy_all(steam=False))
         sc("Ctrl+K", self._open_palette)
+        sc("Ctrl+E", self.open_active_settings)
+        sc("Ctrl+P", self._open_profile_menu)
+        sc("F8", lambda: self._output_bar.set_folded(not self._output_bar.is_folded()))
+        sc("F9", self._list_act.toggle)
         sc("Ctrl+D", self._toggle_current_fav)
         sc("Ctrl+Z", self.undo)
         sc("Ctrl+Shift+Z", self.redo)
@@ -1004,6 +1066,43 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         sc("F1", self.open_shortcuts)
         sc("Ctrl+/", self.open_shortcuts)
         sc("Ctrl+,", self.open_appearance)
+
+    # ===== Overview, profile switcher, room for the page =====
+    def open_active_settings(self):
+        self._env_editor.commit_pending_edit()
+        ActiveSettingsDialog(self).exec()
+
+    def _show_side_list(self, on: bool):
+        self._sidebar.setVisible(on)
+
+    def _open_profile_menu(self):
+        self._build_profile_menu().exec(self._profile_chip.mapToGlobal(QPoint(0, self._profile_chip.height() + 4)))
+
+    def _build_profile_menu(self) -> QMenu:
+        """Switch profiles from any page. Loading is an undo step, so nothing typed is lost."""
+        m = QMenu(self)
+        m.setAttribute(Qt.WA_DeleteOnClose)
+        cur = self.settings_manager.get_current_profile()
+        names = sorted((str(n) for n in self.settings_manager.get_profiles()), key=str.casefold)
+        for name in names[:25]:
+            a = m.addAction(name.replace("&", "&&"))
+            a.setCheckable(True)
+            a.setChecked(name == cur)
+            a.triggered.connect(lambda _c=False, n=name: self.load_profile_by_name(n))
+        if len(names) > 25:
+            m.addAction(tr("{count} more in the Profiles tab").format(count=len(names) - 25)).triggered.connect(
+                lambda: self._switch_tab(self.TAB_PROFILES))
+        if names:
+            m.addSeparator()
+        if cur:
+            m.addAction(tr("Compare with the saved profile\u2026")).triggered.connect(self._show_unsaved_changes)
+            a = m.addAction(tr("Save") + "\tCtrl+S")
+            a.setEnabled(self._dirty)
+            a.triggered.connect(self._shortcut_save)
+        else:
+            m.addAction(tr("Save as a new profile\u2026")).triggered.connect(self._shortcut_save)
+        m.addAction(tr("Manage profiles") + "\tCtrl+5").triggered.connect(lambda: self._switch_tab(self.TAB_PROFILES))
+        return m
 
     # ===== Feature pack 6: help, appearance, tasks, session, accessibility =====
     def open_shortcuts(self):
@@ -1027,20 +1126,22 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
 
     def _update_tasks_btn(self):
         ts = TASKS.tasks()
+        if not ts or not any(t["state"] == "running" for t in ts) and ts[-1]["state"] != "failed":
+            self._tasks_btn.hide()                    # nothing to report; the list stays in the menu
+            return
         run = [t for t in ts if t["state"] == "running"]
         if run:
-            txt, ic, col = str(len(run)), "refresh", T["accent"]
+            txt, col = f"\u27f3 {len(run)}", T["accent"]
             tip = tr("Running: ") + ", ".join(t["title"] for t in run)
-        elif ts and ts[-1]["state"] == "failed":
-            txt, ic, col = "", "error", T["danger"]
+        else:
+            txt, col = "\u2716", T["danger"]
             tip = tr("Last task: ") + ts[-1]["title"]
-        else:                       # nothing to report; the list stays in the menu
-            self._tasks_btn.hide()
-            return
         self._tasks_btn.setText(txt)
-        set_icon(self._tasks_btn, ic, col)
         self._tasks_btn.setToolTip(tip + tr("\nClick for the task list"))
         self._tasks_btn.setAccessibleName(tr("Background tasks"))
+        self._tasks_btn.setStyleSheet(
+            f"QPushButton{{background:transparent;border:1px solid {T['border_hi']};border-radius:8px;"
+            f"color:{col};padding:2px 10px;font-weight:700;}}QPushButton:hover{{border-color:{col};}}")
         self._tasks_btn.show()
 
     def _driver_lint_report(self):
@@ -1100,33 +1201,31 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         rid = f'{it["kind"]}|{it["key"]}'
         self._qsettings.setValue("palette/recent", ([rid] + [x for x in self._palette_recent() if x != rid])[:12])
 
+
+
     def _install_a11y(self):
         self.setAccessibleName(APP_TITLE)
         for btn in self._nav_tabs:
             btn.setFocusPolicy(Qt.TabFocus)            # reachable with Tab, never steals focus on click
-        for w, nm in ((self._undo_btn, "Undo"), (self._redo_btn, "Redo"),
-                      (self._history_btn, "Edit history")):
-            w.setAccessibleName(tr(nm))
-        for w in (self._search_btn, self._undo_btn, self._redo_btn, self._history_btn, self._recipes_btn,
-                  self._log_btn, self._lint_btn, self._tasks_btn, self._profile_chip, self._menu_btn):
+        for w, nm in ((self._undo_btn, "Undo"), (self._redo_btn, "Redo")):
+            w.setAccessibleName(nm)
+        for w in (self._undo_btn, self._redo_btn, self._recipes_btn, self._profile_chip):
             w.setFocusPolicy(Qt.TabFocus)
+        self._menu_btn.setFocusPolicy(Qt.TabFocus)
         self._menu_btn.setAccessibleName(tr("Menu: appearance, shortcuts, tasks"))
         self._search.setAccessibleName(tr("Filter the current list"))
         for lw, nm in ((self._settings_list, "DRS settings list"), (self._env_widget, "Environment variables list"),
                        (self._arch_list, "GPU architecture list"), (self._flm_sidebar, "Extra tools list"),
                        (self._games_list.list, "Games list")):
             lw.setAccessibleName(nm)
-        chain = [self._search_btn, self._undo_btn, self._redo_btn, self._history_btn, self._recipes_btn,
-                 self._log_btn, self._lint_btn, self._tasks_btn, self._profile_chip, self._menu_btn,
-                 *self._nav_tabs, self._search,
+        chain = [*self._nav_tabs, self._undo_btn, self._redo_btn, self._recipes_btn, self._log_btn,
+                 self._lint_btn, self._tasks_btn, self._profile_chip, self._menu_btn, self._search,
                  self._chip_set, self._chip_fav, self._chip_new]
         for a, b in zip(chain, chain[1:]):
             QWidget.setTabOrder(a, b)
-        # Otherwise Qt gives the start focus, and its ring, to an arbitrary button.
-        self.centralWidget().setFocusPolicy(Qt.ClickFocus)
-        self.centralWidget().setFocus()
 
     def _focus_search(self):
+        self._list_act.setChecked(True)
         if self._search.isEnabled():
             self._search.setFocus()
             self._search.selectAll()
@@ -1173,23 +1272,35 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         return super().eventFilter(obj, ev)
 
     def _fit_nav(self):
-        """Narrow window: the rail keeps only its icons, then the top bar drops the words of its
-        buttons (icon + tooltip stay) until it fits."""
+        """Shrink the nav bar step by step until it fits the window: wordmark off, then the words of
+        the buttons on the right, then the tabs' glyphs, then their titles. (It used to be squeezed instead, so the tabs overlapped.)"""
         lay = self._nav_layout
-        width = self.width()                          # the bar spans the whole window
-        words = (self._recipe_words, self._log_words, self._lint_btn.text(), self._profile_chip.text(),
-                 self._tasks_btn.isHidden())
-        if (width, words) == self._nav_sig:           # our own steps post LayoutRequests too
+        rest = tuple(lay.itemAt(i).minimumSize().width() for i in range(lay.count())
+                     if lay.itemAt(i).widget() not in (self._brand, self._nav_seg))
+        width = self.width()  # nav spans the full central widget with zero margins
+        narrow = width <= 1024
+        # Reserve room for compact controls even if another pane widens the window slightly.
+        budget = self.minimumWidth() if narrow else width
+        sig = (width, budget, rest, tuple((t._badge.text(), t.isChecked()) for t in self._nav_tabs))
+        if sig == self._nav_sig:                      # our own steps post LayoutRequests too
             return
-        self._nav_sig = (width, words)
-        compact = width < 1180
-        self._nav_rail.set_compact(compact)
-        self._brand.set_compact(compact)
-        for short_recipes, short_log in ((False, False), (False, True), (True, True)):
-            self._recipes_btn.setText("" if short_recipes else self._recipe_words)
-            self._log_btn.setText("" if short_log else self._log_words)
+        self._nav_sig = sig
+        margins = (6, 0, 6, 0) if narrow else (16, 0, 14, 0)
+        lay.setContentsMargins(*margins)
+        for brand_compact, level, short in ((False, 0, False), (True, 0, False), (True, 0, True), (True, 1, True),
+                                            (True, 2, True), (True, 3, True), (True, 4, True)):
+            self._brand.set_compact(brand_compact)
+            self._nav_seg.set_compact(level)
+            self._nav_seg.updateGeometry()            # drop the layout's cached size of the segment
+            # the buttons on the right drop their words before the tabs do (glyph + tooltip stay)
+            if short != self._nav_short:
+                self._nav_short = short
+                self._set_lint_button(*self._lint_counts)
+                self._update_log_btn()
+            self._menu_btn.setText("\u2699" if short else tr("\u2699  Menu  \u25be"))
+            self._recipes_btn.setText("\u2726" if short else tr("\u2726 Recipes"))
             lay.invalidate()
-            if lay.minimumSize().width() <= width - 60:
+            if lay.minimumSize().width() <= budget:
                 break
 
     def closeEvent(self, event):          # noqa: N802
@@ -1298,9 +1409,9 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         self._games_tab.set_badge(str(n_linked) if n_linked else "")
 
     # ===== Tab switching =====
-    def _show_empty_hint(self, idx: int):
-        icon_name, title, hint = self.EMPTY_HINTS.get(idx, ("dot", "", ""))
-        self._placeholder.set_content(icon_name, tr(title) if title else "", tr(hint) if hint else "")
+    def _set_empty_page(self, idx: int):
+        glyph, title, hint = self.EMPTY_HINTS.get(idx, ("\u25c7", "", ""))
+        self._placeholder.set_content(glyph, tr(title) if title else "", tr(hint) if hint else "")
 
     def _switch_tab(self, idx):
         perf = GuiPerfTimer("MainWindow.switch_tab")
@@ -1333,7 +1444,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         elif idx == self.TAB_GAMES:
             self._games_list.set_filter(self._search.text())
 
-        self._show_empty_hint(idx)
+        self._set_empty_page(idx)
 
         if idx == self.TAB_PROFILES:
             self._right_stack.setCurrentIndex(self.PAGE_LUTRIS)
@@ -1533,19 +1644,19 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
 
     def _update_log_btn(self):
         st = self._env_widget.logging_state()
-        # "mixed" is also the untouched state, so it is not a warning
-        txt, col = {"on": ("Log on", T["accent"]), "off": ("Log off", T["muted"]),
-                    "mixed": ("Log custom", T["muted"])}[st]
-        self._log_words = tr(txt)
-        self._log_btn.setText(self._log_words)
-        self._log_btn.setAccessibleName(self._log_words)
-        set_icon(self._log_btn, "lines", col)
+        txt, col = {"on": ("\u25cf Log on", T['accent']),
+                    "off": ("\u25cb Log off", T['muted']),
+                    "mixed": ("\u25d0 Log custom", T['warn'])}[st]
+        self._log_btn.setText(tr(txt)[0] if self._nav_short else tr(txt))
+        self._log_btn.setAccessibleName(tr(txt))
         self._log_btn.setToolTip(
-            tr("One-click logging control for all env vars.\n"
+            tr(txt).lstrip("\u25cf\u25cb\u25d0 ") + "\n\n" + tr("One-click logging control for all env vars.\n"
             "Off  -> every log level = none/off\n"
             "On   -> verbose: every log level at debug/warn (not trace),\n"
             "        WINEDEBUG = Proton log channels + warn+all\n"
             "Click: Off -> On, On/custom -> Off."))
+        self._log_btn.setStyleSheet(
+            pill_ss(col))
 
     def _on_env_changed(self):
         self._update_log_btn()
@@ -1572,6 +1683,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
 
     def _on_profile_loaded(self, name):
         self._pending_label = f"Load profile “{name}”"
+        self.paused.clear()
         if self.settings_manager.load_warnings:
             toast(tr('Profile “{value_1}”: {value_2}').format(
                 value_1=name, value_2="; ".join(self.settings_manager.load_warnings)), "warn", 8000)
@@ -1625,19 +1737,20 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         if not name:
             self._dirty = False
             self.setWindowTitle(APP_TITLE)
-            self._profile_chip.setText(tr("No profile"))
+            self._profile_chip.setText(tr("\u25cb  No profile"))
             self._profile_chip.setToolTip(tr("Save a profile in the Profiles tab (Ctrl+5)"))
-            self._style_chip("muted")
+            self._style_chip(T["muted"], False)
             return
         mark = " •" if self._dirty else ""
         self.setWindowTitle(f"{APP_TITLE} — {name}{mark}")
-        self._profile_chip.setText(self._chip_text(name, tr("  • unsaved") if self._dirty else ""))
         if self._dirty:
-            self._profile_chip.setToolTip(tr("Click to review what changed since the last save"))
-            self._style_chip("warn")
+            self._profile_chip.setText(self._chip_text("\u25cf", name, tr("  \u2022 unsaved")))
+            self._profile_chip.setToolTip(tr("Unsaved changes. Click to switch profiles or compare  (Ctrl+P)"))
+            self._style_chip(T["warn"], True)
         else:
-            self._profile_chip.setToolTip(tr("Click to compare the editor with the saved profile"))
-            self._style_chip("text")
+            self._profile_chip.setText(self._chip_text("\u25c9", name))
+            self._profile_chip.setToolTip(tr("Click to switch profiles or compare  (Ctrl+P)"))
+            self._style_chip(T["text2"], True)
 
     def _on_profile_save_error(self, message: str):
         # Profile persistence failures are silent data-loss risks (the user

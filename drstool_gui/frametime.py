@@ -18,9 +18,9 @@ from drstool_core.frametime_csv import load_plot_capture, load_run_timing
 from .base import APP_ID
 from .i18n import tr
 from .tasks import TASKS
-from .theme import HINT_SS, T
+from .theme import T
 from .tool_ui import _tool_btn
-from .widgets import _desc_label, _LINEEDIT_QSS, _title_label
+from .widgets import _desc_label, _LINEEDIT_QSS, _table_qss, _title_label
 
 
 # ----------------------------------------------------------------------------
@@ -226,9 +226,10 @@ class FrametimeWidget(QWidget):
         self._table.setEditTriggers(QTableWidget.NoEditTriggers)
         self._table.setSelectionMode(QTableWidget.NoSelection)
         self._table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        self._table.setStyleSheet(_table_qss())
         lay.addWidget(self._table, 1)
         self._status = QLabel("")
-        self._status.setStyleSheet(HINT_SS)
+        self._status.setStyleSheet(f"color:{T['muted']}; font-size:12px;")
         self._status.setWordWrap(True)
         lay.addWidget(self._status)
         self._qs = QSettings(APP_ID, APP_ID)
