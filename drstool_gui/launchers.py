@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
     QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit, QVBoxLayout, QWidget,
 )
 
-from drstool_core import launcher_paths
+from drstool_core import launcher_paths, run_target
 from drstool_core.file_transactions import Change, apply as apply_file_transaction
 from drstool_core.textmatch import matches, words
 
@@ -26,6 +26,7 @@ from .gamescope import GamescopeFlagsWidget
 from .i18n import tr
 from .last_dir import keep_dir, start_file
 from .launch_line import build_launch_line, gamescope_arg_string
+from .live_line import LiveLineCheck, need_profile_text
 from .lutris_sync import LutrisSyncWidget
 from .steam_process import CLOSED, free_steam, offer_steam_start, steam_running
 from .steam_utils import (
@@ -55,6 +56,7 @@ class LEntry:
 class LauncherBackend:
     name = ""
     blurb = ""
+    live_line = False                  # can start games through `drstool --run @game`
 
     def unavailable(self) -> str:
         return ""
@@ -83,6 +85,7 @@ class LauncherBackend:
 
 class SteamBackend(LauncherBackend):
     name = "Steam"
+    live_line = True
     _PREVIEW_CACHE_MAX_BYTES = 2 * 1024 * 1024
     blurb = ("Writes the launch options of an installed game into Steam's localconfig.vdf "
              "(a timestamped .bak is kept next to it). Steam must be closed — it rewrites that "
@@ -221,6 +224,7 @@ class SteamBackend(LauncherBackend):
 
 class HeroicBackend(LauncherBackend):
     name = "Heroic"
+    live_line = True
     blurb = ("Writes environment variables and gamescope/MangoHud wrappers into Heroic's "
              "GamesConfig/<game>.json (or the global defaults). Only variables DRSTool owns are "
              "replaced; your other entries stay. Close Heroic first, otherwise it may overwrite.")
@@ -293,6 +297,9 @@ class HeroicBackend(LauncherBackend):
     @staticmethod
     def _wrappers(payload):
         w = []
+        if payload.get("live"):
+            exe, *args = shlex.split(payload["live"])
+            w.append({"exe": exe, "args": shlex.join(args)})
         if payload.get("gs_on"):
             args = gamescope_arg_string(payload.get("gs_flags") or {})
             w.append({"exe": "gamescope", "args": (args + " --").strip()})
@@ -318,11 +325,13 @@ class HeroicBackend(LauncherBackend):
         node = self._node(data, e)
         owned = LutrisSyncWidget._managed_env_keys()
         keep = [x for x in node.get("enviromentOptions") or []
-                if isinstance(x, dict) and x.get("key") not in owned]
+                if isinstance(x, dict) and x.get("key") not in owned
+                and opts.get("written_env", {}).get(x.get("key")) != x.get("value")]
         keep += [{"key": k, "value": str(v)} for k, v in (payload.get("env") or {}).items()]
         node["enviromentOptions"] = keep
         wkeep = [w for w in node.get("wrapperOptions") or []
-                 if isinstance(w, dict) and os.path.basename(str(w.get("exe", ""))) not in ("gamescope", "mangohud")]
+                 if isinstance(w, dict) and os.path.basename(str(w.get("exe", ""))) not in ("gamescope", "mangohud")
+                 and not run_target.is_live_command(f'{shlex.quote(str(w.get("exe", "")))} {w.get("args", "")}'.strip())]
         new_w = self._wrappers(payload)
         node["wrapperOptions"] = new_w + wkeep
         if any(w["exe"] == "mangohud" for w in new_w):
@@ -506,7 +515,7 @@ class LauncherSyncWidget(QWidget):
         self._list = QListWidget()
         self._list.setStyleSheet(_LAUNCHER_QSS)
         self._list.setMinimumHeight(150)
-        self._list.currentItemChanged.connect(lambda *_: self.refresh_preview())
+        self._list.currentItemChanged.connect(lambda *_: self._on_selected())
         lay.addWidget(self._list, 1)
 
         self._use_env = QCheckBox(tr("Prefix variables with  env  (env A=1 gamescope … -- %command%)"))
@@ -515,6 +524,11 @@ class LauncherSyncWidget(QWidget):
         self._use_env.toggled.connect(lambda _c: self.refresh_preview())
         self._use_env.setStyleSheet(f"color:{T['text2']};")
         lay.addWidget(self._use_env)
+
+        self._live = LiveLineCheck()
+        self._live.setVisible(backend.live_line)
+        self._live.toggled.connect(lambda _c: self.refresh_preview())
+        lay.addWidget(self._live)
 
         self._compat_root = None
         self._compat = QComboBox()
@@ -559,9 +573,23 @@ class LauncherSyncWidget(QWidget):
             QTimer.singleShot(0, self.rescan)
 
     # -- data -----------------------------------------------------------------
-    def _payload(self) -> dict:
+    def _payload(self, live: Optional[bool] = None) -> dict:
+        if self._live.isChecked() if live is None else live:
+            return run_target.live_payload(run_target.live_command())
         w = self.window()
         return w.collect_launch_payload() if hasattr(w, "collect_launch_payload") else {}
+
+    def _current_profile(self) -> Optional[str]:
+        sm = getattr(self.window(), "settings_manager", None)
+        return sm.get_current_profile() if sm is not None else None
+
+    def _on_selected(self):
+        e = self._sel()
+        if e is not None and self.backend.live_line:
+            self._live.blockSignals(True)
+            self._live.use_for(e.path, run_target.has_live_command(self.backend.current(e)))
+            self._live.blockSignals(False)
+        self.refresh_preview()
 
     def rescan(self, keep_account: bool = False):
         if self._scan_thread is not None and self._scan_thread.isRunning():
@@ -623,8 +651,12 @@ class LauncherSyncWidget(QWidget):
         return it.data(Qt.UserRole) if it else None
 
     def _opts(self) -> dict:
-        return {"use_env": self._use_env.isChecked(),
+        return {"use_env": self._use_env.isChecked(), "written_env": self._written_env(self._live.isChecked()),
                 "compat_tool": (self._compat.currentData() or "") if self.backend.name == "Steam" else ""}
+
+    def _written_env(self, live: bool) -> Dict[str, str]:
+        """For a live line: variables outside the catalog that an earlier write put there."""
+        return {k: str(v) for k, v in (self._payload(live=False).get("env") or {}).items()} if live else {}
 
     def _fill_compat(self, e):
         if self.backend.name != "Steam":
@@ -677,8 +709,15 @@ class LauncherSyncWidget(QWidget):
         if busy:
             QMessageBox.warning(self, self.backend.name, busy)
             return
+        live = self._live.isChecked()
+        profile = self._current_profile()
+        if live and (not profile or e.extra.get("global")):
+            self._status.setText(tr("⚠ Pick a single game for the live line.") if profile else need_profile_text())
+            return
         if QMessageBox.question(
                 self, tr('Write to {value_1}').format(value_1=self.backend.name),
+                tr('Write the live line for “{value_2}” to:\n\n{value_1}\n\nA timestamped backup of the file is kept.').format(
+                    value_1=e.title, value_2=profile) if live else
                 tr('Write the current DRSTool configuration to:\n\n{value_1}\n\nA timestamped backup of the file is kept.').format(value_1=e.title),
                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
             return
@@ -693,7 +732,7 @@ class LauncherSyncWidget(QWidget):
                 toast(msg, "ok", 12000, (tr("Undo"), lambda: self._undo_steam(txn)))
             else:
                 offer_undo(msg)
-            self.applied.emit(self._target(e))
+            self.applied.emit(self._target(e, live))
         except Exception as ex:
             self._status.setText(tr('⚠ failed: {value_1}').format(value_1=ex))
             QMessageBox.critical(self, self.backend.name, str(ex))
@@ -723,8 +762,9 @@ class LauncherSyncWidget(QWidget):
                 offer_steam_start(changes[0].target)
         self.refresh_preview()
 
-    def _target(self, e: LEntry) -> dict:
-        return {"kind": self.backend.name.lower(), "key": e.key, "path": str(e.path), "title": e.title}
+    def _target(self, e: LEntry, live: bool) -> dict:
+        return {"kind": self.backend.name.lower(), "key": e.key, "path": str(e.path), "title": e.title,
+                **({"mode": "live"} if live else {})}
 
     def apply_target(self, target: dict) -> tuple:
         """Write the current configuration to a target recorded by `applied` earlier, without
@@ -736,11 +776,15 @@ class LauncherSyncWidget(QWidget):
         if not path.is_file() and self.backend.name != "Heroic":
             return False, f"{path} no longer exists"
         e = LEntry(str(target.get("key", "")), str(target.get("title", "")), path)
+        live = target.get("mode") == "live"
+        if live and not self._current_profile():
+            return False, need_profile_text()
         try:
-            msg = self.backend.apply(e, self._payload(), {"use_env": True, "compat_tool": ""})
+            msg = self.backend.apply(e, self._payload(live), {"use_env": True, "compat_tool": "",
+                                                              "written_env": self._written_env(live)})
         except Exception as ex:                    # noqa: BLE001 - reported per game
             return False, str(ex)
-        self.applied.emit(self._target(e))
+        self.applied.emit(self._target(e, live))
         if self.isVisible():
             self.refresh_preview()
         return True, msg
@@ -842,6 +886,12 @@ class LaunchLineWidget(QWidget):
                       "Needs a saved profile, and `drstool` on the PATH the launcher uses."))
         b4.clicked.connect(self._copy_live)
         row.addWidget(b4)
+        b5 = _tool_btn(tr("Copy line for any game"))
+        b5.setToolTip(tr("drstool --run @game -- <command>\n"
+                      "The same line for every Steam and Heroic game: the profile linked to the game on the\n"
+                      "Games page is used, so renaming or swapping it needs no new line."))
+        b5.clicked.connect(self._copy_any_game)
+        row.addWidget(b5)
         lay.addLayout(row)
         self._status = QLabel("")
         self._status.setStyleSheet(f"color:{T['muted']}; font-size:12px;")
@@ -895,6 +945,10 @@ class LaunchLineWidget(QWidget):
         cmd = self._cmd.text().strip() or "%command%"
         QApplication.clipboard().setText(f"drstool --run {shlex.quote(name)} -- {cmd}")
         self._status.setText(tr('Copied. The game reads the saved profile "{value_1}" at every start.').format(value_1=name))
+
+    def _copy_any_game(self):
+        QApplication.clipboard().setText(f"{run_target.live_command()} {self._cmd.text().strip() or '%command%'}")
+        self._status.setText(tr("Copied. Every game that starts with it uses the profile linked to it on the Games page."))
 
     def _save_script(self):
         path, _ = QFileDialog.getSaveFileName(self, tr("Save launcher script"),

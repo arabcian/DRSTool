@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QPlainTextEdit, QSpinBox, QVBoxLayout, QWidget,
 )
 
+from drstool_core import run_target
 from drstool_core.game_launch import launcher_argv
 from drstool_core.launcher_paths import steam_persona_name
 
@@ -24,6 +25,8 @@ from .base import (
 )
 from .launch_line import build_launch_line
 from .launchers import SteamBackend
+from .live_line import LiveLineCheck, need_profile_text
+from .links import LINKS, profile_fp
 from .lgtune import lgtune_mode, lgtune_install_error, valid_lgtune_profile
 from .steam_process import CLOSED, free_steam, offer_steam_start
 from .steam_utils import (
@@ -374,6 +377,10 @@ class SteamShortcutsWidget(QWidget):
         self._embed.setStyleSheet(f"color:{T['text2']};")
         self._embed.toggled.connect(lambda _c: self.refresh_preview())
         lay.addWidget(self._embed)
+        self._live = LiveLineCheck()
+        self._live.toggled.connect(lambda _c: self.refresh_preview())
+        self._embed.toggled.connect(lambda _c: self._sync_live())
+        lay.addWidget(self._live)
 
         self._preview = QPlainTextEdit()
         self._preview.setReadOnly(True)
@@ -450,6 +457,7 @@ class SteamShortcutsWidget(QWidget):
         if a is None:
             return
         root = a[0]
+        self._sync_live()
         if root != self._compat_root:
             self._compat_root = root
             self._compat.blockSignals(True)
@@ -502,6 +510,7 @@ class SteamShortcutsWidget(QWidget):
         self._exe.setReadOnly(not prog)
         self._b_exe.setEnabled(prog)
         self._embed.setEnabled(prog)
+        self._sync_live()
         self._args.setEnabled(src in (self.SRC_PROGRAM, self.SRC_LAUNCHER))
         if picking and not self._pick.count():
             self._status.setText({self.SRC_LAUNCHER: "No DRSTool launchers yet — create one on the Shortcut tab.",
@@ -576,11 +585,35 @@ class SteamShortcutsWidget(QWidget):
             return f"{pre}{nogui}heroic://launch/{g.launch_id}" if g else ""
         if src == self.SRC_PROGRAM and self._embed.isChecked():
             w = self.window()
+            if self._live.isChecked():
+                # What Steam tells a shortcut about its id differs between versions, so the line names it.
+                return " ".join(p for p in (run_target.live_command(f"steam:{self._shortcut_id()}"),
+                                            "%command%", extra) if p)
             payload = w.collect_launch_payload() if hasattr(w, "collect_launch_payload") else {}
             if payload.get("env") or payload.get("gs_cmd"):
                 # gs_cmd already ends with "-- [mangohud --dlsym]"
                 return build_launch_line(payload, "%command%" + (f" {extra}" if extra else ""), True)
         return extra
+
+    def _sync_live(self):
+        path = self._vdf_path() or ""
+        self._live.use_for(path, self._live.isChecked() and not run_target.live_unavailable(path))
+        self._live.setVisible(self._embed.isChecked() and self._src.currentIndex() == self.SRC_PROGRAM)
+
+    def _shortcut_id(self) -> int:
+        """App id the shortcut will have: an existing one keeps the id Steam gave it."""
+        exe, name = os.path.expanduser(self._exe.text().strip()), self._name.text().strip()
+        try:
+            for s in steam_shortcuts.list_shortcuts(steam_shortcuts.load(self._vdf_path())):
+                if (s.name, s.exe) == (name, exe):
+                    return s.appid
+        except (OSError, AttributeError, steam_shortcuts.VdfError):
+            pass
+        return steam_shortcuts.shortcut_appid(steam_shortcuts.quote_path(exe), name)
+
+    def _uses_live_line(self) -> bool:
+        return (self._src.currentIndex() == self.SRC_PROGRAM and self._embed.isChecked()
+                and self._live.isChecked())
 
     def _plan(self) -> dict:
         exe = os.path.expanduser(self._exe.text().strip())
@@ -665,6 +698,11 @@ class SteamShortcutsWidget(QWidget):
         if self._vdf_path() is None:
             self._status.setText(tr("⚠ No Steam account selected."))
             return
+        sm = getattr(self.window(), "settings_manager", None)
+        profile = sm.get_current_profile() if sm is not None else None
+        if self._uses_live_line() and not profile:
+            self._status.setText(need_profile_text())
+            return
         if self._steam_busy():
             return
         try:
@@ -672,6 +710,11 @@ class SteamShortcutsWidget(QWidget):
             appid, created = steam_shortcuts.upsert_shortcut(root_kv, pl["name"], pl["exe"], pl["start"],
                                                             pl["launch"], pl["icon"])
             bak = self._write(root_kv)
+            if self._uses_live_line():
+                LINKS.record(f"steam:{appid}", name=pl["name"], launcher="Steam", profile=profile,
+                             fp=profile_fp(sm.get_profile(profile)),
+                             target={"kind": "shortcut", "key": str(appid), "path": str(self._vdf_path()),
+                                     "title": pl["name"], "mode": "live"})
         except (OSError, ValueError, steam_shortcuts.VdfError) as ex:
             self._status.setText(f"⚠ {ex}")
             toast(tr('Add to Steam failed: {value_1}').format(value_1=ex), "error")

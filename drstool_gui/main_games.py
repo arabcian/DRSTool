@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (
     QDialog, QMessageBox,
 )
 
+from drstool_core.game_links import is_live
 from drstool_core.game_launch import game_uri, launcher_argv, play_argv
 
 from .favorites import FAVS
@@ -54,7 +55,7 @@ class GameLinksMixin:
             why = (tr("The editor has unsaved changes to “{profile}”, the profile of this game.") if edited else
                    tr("“{profile}” has changes that were not written to this game yet.")).format(profile=prof)
             box = QMessageBox(QMessageBox.Question, tr("Play {game}").format(game=game.name), why, parent=self)
-            write = box.addButton(tr("Save, write and play") if edited else tr("Write and play"), QMessageBox.AcceptRole)
+            write = box.addButton((tr("Save and play") if is_live(ln) else tr("Save, write and play")) if edited else tr("Write and play"), QMessageBox.AcceptRole)
             plain = box.addButton(tr("Play without them"), QMessageBox.ActionRole)
             box.addButton(QMessageBox.Cancel)
             box.setDefaultButton(write)
@@ -64,6 +65,9 @@ class GameLinksMixin:
                     self._output_bar._save_to_profile()
                     if self._dirty:
                         return                       # the save failed or was cancelled
+                if is_live(ln):                      # saving was enough
+                    self._start_game(game)
+                    return
                 results = self.write_profile_to_games(prof, [(game.key, game.name, target)], confirm=False,
                                                       ask_source=True)
                 if not results or not results[0][1]:

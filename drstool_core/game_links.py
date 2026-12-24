@@ -7,7 +7,8 @@ One JSON file, $XDG_CONFIG_HOME/drstool/game_links.json:
                             "profile": "DLSS", "fp": "<fingerprint of what was written>",
                             "applied_at": 1730000000.0,
                             "target": {"kind": "steam", "key": "42", "path": ".../localconfig.vdf",
-                                       "title": "Cool Game  [42]"},
+                                       "title": "Cool Game  [42]",
+                                       "mode": "live" only if the live line was written},
                             "appid": "42", "frametime": "/path/run.csv"}}}
 
 Game keys are game_scan.GameEntry.key ("steam:<appid>", "lutris:<config>", "heroic:<app>",
@@ -44,6 +45,12 @@ def fingerprint(flat: Dict) -> str:
     items = sorted(("\x1f".join(map(str, k)) if isinstance(k, tuple) else str(k), str(v))
                    for k, v in (flat or {}).items())
     return hashlib.sha256(json.dumps(items).encode()).hexdigest()[:16]
+
+
+def is_live(link: Dict) -> bool:
+    """The game was given the live line (`drstool --run @game`): it reads its profile at every
+    start and is never behind it."""
+    return (link.get("target") or {}).get("mode") == "live"
 
 
 class LinkStore:
@@ -161,7 +168,8 @@ class LinkStore:
 
     def outdated(self, profile: str, fp: str) -> List[str]:
         """Games linked to `profile` whose last write differs from fingerprint `fp`."""
-        return [k for k in self.games_for(profile) if self._games[k].get("fp") != fp]
+        return [k for k in self.games_for(profile)
+                if self._games[k].get("fp") != fp and not is_live(self._games[k])]
 
     # ── changes ─────────────────────────────────────────────────────────────
     def record(self, key: str, *, name: str, launcher: str, target: dict,
@@ -184,9 +192,10 @@ class LinkStore:
             if profile is None:
                 if not e:
                     return False
-                for f in _LINK_FIELDS:
+                # The live line is still in the launcher's file: a profile linked later is used at once.
+                for f in ("profile",) if is_live(e) else _LINK_FIELDS:
                     e.pop(f, None)
-                if not e.get("appid") and not e.get("frametime") and not e.get("perf"):
+                if not is_live(e) and not e.get("appid") and not e.get("frametime") and not e.get("perf"):
                     g.pop(key, None)
                 return True
             e = g.setdefault(key, {})

@@ -28,6 +28,7 @@ from typing import Callable, Dict, Iterable, List, Mapping, Optional
 from .file_transactions import atomic_write_json
 from .fsutil import atomic_write
 from .models import GamescopeFlagDef
+from .run_target import is_live_command
 from .yaml_merge import merge_lutris_yaml
 
 MANGOHUD_KEY = "mangohud"                      # pseudo flag of the Gamescope builder
@@ -228,7 +229,7 @@ def unrecognised_env(text: str, managed: Iterable[str]) -> set:
 
 def split_settings(env: Mapping[str, str], *, gamescope: bool = False, flags: Optional[Mapping[str, str]] = None,
                    mangohud: bool = False, tune: Optional[GameTune] = None,
-                   flag_defs: Iterable[GamescopeFlagDef] = (), tr: Callable[[str], str] = _same):
+                   live: str = "", flag_defs: Iterable[GamescopeFlagDef] = (), tr: Callable[[str], str] = _same):
     """-> (system.* keys, system.env variables, warnings about incomplete input).
 
     `env` holds genuine variables only and passes straight through. Gamescope's CLI flags go to
@@ -271,7 +272,8 @@ def split_settings(env: Mapping[str, str], *, gamescope: bool = False, flags: Op
         if rest:
             system["gamescope_flags"] = " ".join(rest)
     # Lutris puts prefix_command in front of the game, where `-- mangohud --dlsym` would be.
-    prefix = " ".join(p for p in (tune.prefix() if tune else "", MANGOHUD_PREFIX if mangohud else "") if p)
+    # `live` (run_target.live_command) stands there too; the profile brings everything else itself.
+    prefix = " ".join(p for p in (tune.prefix() if tune else "", live or (MANGOHUD_PREFIX if mangohud else "")) if p)
     if prefix:
         system["prefix_command"] = prefix
     return system, dict(env), warnings
@@ -280,9 +282,11 @@ def split_settings(env: Mapping[str, str], *, gamescope: bool = False, flags: Op
 def _is_our_prefix(value: str) -> bool:
     session = re.fullmatch(re.escape(LGTUNE_SESSION) + r"(?: --polkit)? --nice -[0-9]+"
                            r"(?: --profile [A-Za-z0-9][A-Za-z0-9._-]{0,63})? --"
-                           r"(?: " + re.escape(MANGOHUD_PREFIX) + r")?", value)
+                           r"(?: (.*))?", value)
+    if session:
+        return session.group(1) in (None, MANGOHUD_PREFIX) or is_live_command(session.group(1))
     legacy = re.fullmatch(re.escape(LGTUNE_WRAPPER) + r" RUN(?: -[0-9]+)?(?: --)?", value)
-    return bool(session or legacy or value == MANGOHUD_PREFIX)
+    return bool(legacy or value == MANGOHUD_PREFIX or is_live_command(value))
 
 
 def merge(text: str, system: Mapping[str, object], env: Mapping[str, str], owned: Optional[dict] = None,

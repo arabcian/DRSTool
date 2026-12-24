@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
     QPlainTextEdit, QPushButton, QSpinBox, QVBoxLayout, QWidget,
 )
 
-from drstool_core import lutris_config as core
+from drstool_core import lutris_config as core, run_target
 from drstool_core.lutris_config import ForeignPrefixError
 from drstool_core.lutris_config_scan import scan_game_configs
 from drstool_core.models import GamescopeFlagDef
@@ -22,6 +22,7 @@ from .flm import FLM_LEGACY_ENV_KEYS
 from .gamescope import GamescopeFlagsWidget
 from .i18n import tr
 from .launch_import import _parse_drs_string, ParsedLaunch
+from .live_line import LiveLineCheck, need_profile_text
 from .lgtune import lgtune_mode, lgtune_install_error, valid_lgtune_profile
 from .lookup import arch_by_code
 from .settings_manager import SettingsManager
@@ -268,6 +269,8 @@ class LutrisSyncWidget(QWidget):
         lgtune_layout.addWidget(lgtune_note)
 
         layout.addWidget(lgtune_group)
+        self._live = LiveLineCheck()
+        layout.addWidget(self._live)
 
         # ── Preview ───────────────────────────────────────────────────────────
         self._preview = QPlainTextEdit()
@@ -305,7 +308,7 @@ class LutrisSyncWidget(QWidget):
         self._status_label.setStyleSheet(HINT_SS)
         layout.addWidget(self._status_label)
 
-        for w in (self._chk_lgtune,):
+        for w in (self._chk_lgtune, self._live):
             w.stateChanged.connect(self._update_preview)
         self._lgtune_nice.valueChanged.connect(self._update_preview)
         self._lgtune_profile.textChanged.connect(self._update_preview)
@@ -397,6 +400,9 @@ class LutrisSyncWidget(QWidget):
             try:
                 with open(entry.path, "r", encoding="utf-8") as f:
                     self._current_yaml_text = f.read()
+                self._live.blockSignals(True)
+                self._live.use_for(entry.path, run_target.has_live_command(self._current_yaml_text))
+                self._live.blockSignals(False)
             except Exception as e:
                 self._status_label.setText(tr('Could not read {value_1}: {value_2}').format(value_1=entry.path,
                                               value_2=e))
@@ -521,13 +527,18 @@ class LutrisSyncWidget(QWidget):
     def _split_gamescope(self, env: Dict[str, str]):
         """(system.* keys, system.env variables, warnings) for the current settings."""
         gs = self._gamescope_widget
+        index = self._game_combo.currentIndex()
+        live = ""
+        if self._live.isChecked() and 0 <= index < len(self._games):
+            # Lutris does not tell the game's config id to the command, so the line names it.
+            live, env, gs = run_target.live_command(f"lutris:{self._games[index].path.stem}"), {}, None
         tune = None
         if self._chk_lgtune.isChecked():
             tune = core.GameTune(self._lgtune_nice.value(), self._lgtune_profile.text().strip(),
                                  lgtune_mode() == "polkit")
         system, remaining, warnings = core.split_settings(
             env, gamescope=gs is not None and gs.is_enabled(), flags=gs.get_flag_values() if gs is not None else {},
-            mangohud=gs is not None and gs.mangohud_enabled(), tune=tune, flag_defs=GAMESCOPE_FLAGS, tr=tr)
+            mangohud=gs is not None and gs.mangohud_enabled(), tune=tune, live=live, flag_defs=GAMESCOPE_FLAGS, tr=tr)
         if tune is not None:
             if not self._lgtune_available():
                 warnings.append(lgtune_install_error(self._LGTUNE_SESSION_PATH, self._LGTUNE_WRAPPER_PATH))
@@ -669,6 +680,9 @@ class LutrisSyncWidget(QWidget):
         if not (0 <= index < len(self._games)):
             return False
         entry = self._games[index]
+        if self._live.isChecked() and not self.settings_manager.get_current_profile():
+            self._status_label.setText(need_profile_text())
+            return False
         if self._chk_lgtune.isChecked() and not self._lgtune_available():
             self._status_label.setText(lgtune_install_error(self._LGTUNE_SESSION_PATH, self._LGTUNE_WRAPPER_PATH))
             return False
@@ -753,9 +767,9 @@ class LutrisSyncWidget(QWidget):
         self.applied.emit(self._target(entry))
         return True
 
-    @staticmethod
-    def _target(entry: "LutrisGameEntry") -> dict:
-        return {"kind": "lutris", "key": entry.path.stem, "path": str(entry.path), "title": entry.game_name}
+    def _target(self, entry: "LutrisGameEntry") -> dict:
+        return {"kind": "lutris", "key": entry.path.stem, "path": str(entry.path), "title": entry.game_name,
+                **({"mode": "live"} if self._live.isChecked() else {})}
 
     def apply_target(self, target: dict) -> tuple:
         """Select the game YAML a link points to and write without asking. -> (ok, message)"""
@@ -777,5 +791,6 @@ class LutrisSyncWidget(QWidget):
         self._game_combo.setCurrentIndex(i)
         self._game_combo.blockSignals(False)
         self._on_game_selected(i)
+        self._live.setChecked(target.get("mode") == "live")
         ok = self._apply_to_game(confirm=False)
         return ok, self._status_label.text()

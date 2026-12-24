@@ -26,6 +26,7 @@ from drstool_core.frametime_csv import load_plot_capture
 from drstool_core.performance_history import trend_report
 from drstool_core.session_recorder import SessionStore
 from drstool_core.game_launch import game_uri
+from drstool_core.game_links import is_live
 from drstool_core.textmatch import matches, words
 
 from .base import _CORE_ERR, APP_ID, game_scan, winetricks
@@ -84,12 +85,17 @@ def default_target(game) -> Optional[dict]:
 
 
 def link_status(link: dict, profiles: dict, fingerprints: Optional[dict] = None) -> tuple:
-    """-> (code, text) with code ok | behind | never | noprofile | missing | none."""
+    """-> (code, text) with code ok | live | behind | never | noprofile | missing | none."""
     prof = link.get("profile")
+    live = is_live(link)
+    if not prof and live:
+        return "noprofile", tr("live line, but no profile is linked: the game starts without settings")
     if not prof:
         return ("noprofile", tr("written without a profile")) if link.get("applied_at") else ("none", "")
     if prof not in profiles:
         return "missing", tr("profile “{value_1}” no longer exists").format(value_1=prof)
+    if live:
+        return "live", tr("live: the game reads the saved profile at every start")
     if not link.get("fp") or not link.get("applied_at"):
         return "never", tr("linked — not written to the game yet")
     if fingerprints is None:
@@ -716,11 +722,11 @@ class GameCardWidget(AdvisorMixin, SessionsMixin, PrefixMixin, ProtonDbMixin, QW
         profiles = self.sm.get_profiles()
         prof = ln.get("profile") or ""
         code, why = link_status(ln, profiles)
-        color = {"ok": T["accent"], "behind": T["warn"], "never": T["warn"],
+        color = {"ok": T["accent"], "live": T["accent"], "behind": T["warn"], "never": T["warn"],
                  "missing": T["danger"]}.get(code, T["muted"])
         lines = []
         if why:
-            glyph = {"ok": "✔", "behind": "⟳", "never": "○", "missing": "✖", "noprofile": "•"}.get(code, "")
+            glyph = {"ok": "✔", "live": "✔", "behind": "⟳", "never": "○", "missing": "✖", "noprofile": "•"}.get(code, "")
             lines.append(f'<span style="color:{color}">{glyph} {_esc(why)}</span>')
         if ln.get("applied_at"):
             tgt = ln.get("target") or {}
@@ -1045,7 +1051,7 @@ class LinkedGamesDialog(QDialog):
         links = LINKS.all(fields=("profile", "name", "launcher", "target", "fp", "applied_at"), profile=profile)
         keys = sorted(links, key=lambda k: str(links[k].get("name") or k).casefold())
         fp = profile_fp(profiles.get(profile))
-        behind = [k for k in keys if links[k].get("fp") != fp]
+        behind = [k for k in keys if links[k].get("fp") != fp and not is_live(links[k])]
         intro = QLabel(
             tr('<b>{value_1}</b> game(s) are linked to <b>{value_2}</b>; <b>{value_3}</b> of them still have an older version of it.').format(value_1=len(keys),
                value_2=_esc(profile),
@@ -1070,7 +1076,7 @@ class LinkedGamesDialog(QDialog):
             it.setToolTip(0, k)
             if tgt:
                 it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
-                it.setCheckState(0, Qt.Checked if (code != "ok" or not only_outdated) else Qt.Unchecked)
+                it.setCheckState(0, Qt.Checked if (code not in ("ok", "live") or not only_outdated) else Qt.Unchecked)
             else:
                 it.setFlags(it.flags() & ~Qt.ItemIsEnabled)
                 it.setText(3, tr("not written yet — use Write to game on its card once"))

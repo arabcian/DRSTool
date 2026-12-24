@@ -11,7 +11,7 @@ from pathlib import Path
 from PySide6.QtCore import QEventLoop, QTimer
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from drstool_core import catalog, driver_advisor, modernize
+from drstool_core import catalog, driver_advisor, modernize, run_target
 from drstool_core.version import version_text
 
 from .i18n import tr
@@ -133,7 +133,9 @@ def _cli_parse(argv):
     return a, rest
 
 
-_RUN_USAGE = ("usage: drstool --run PROFILE [--with PROFILE]… [--env NAME=VALUE]… -- COMMAND [ARG…]\n"
+_RUN_USAGE = ("usage: drstool --run PROFILE|@game [--with PROFILE]… [--env NAME=VALUE]… [--game-key KEY] "
+              "[--strict] -- COMMAND [ARG…]\n"
+              "       (@game = the profile linked to the game that is started)\n"
               "       drstool --record PROFILE [--game-key steam:ID] [--scene NAME] "
               "[--capture CSV] -- COMMAND [ARG…]")
 
@@ -148,6 +150,35 @@ def _resolve_profile(profiles, name, err):
         return sub[0]
     err(tr('"{value_1}" is ambiguous: ').format(value_1=name) + ", ".join(sub) if sub else tr('no such profile "{value_1}" (see --list-profiles)').format(value_1=name))
     return None
+
+
+def _run_target(profiles, spec, game_key, strict, err) -> tuple:
+    """--run / --record: (profile name or None, game key, exit status or None).
+
+    "@game" (unless a profile has that name) means the profile linked to the game that is being
+    started. Without one the game still starts, only without settings, unless --strict was given."""
+    if game_key and not run_target.valid_key(game_key):
+        err(tr("invalid --game-key (expected launcher:id, e.g. steam:123)"))
+        return None, "", 2
+    if spec != run_target.AUTO or spec in profiles:
+        name = _resolve_profile(profiles, spec, err)
+        keys = run_target.candidate_keys(game_key, os.environ)
+        return name, keys[0] if keys else "", None if name else 2
+    from drstool_core.game_links import LinkStore
+    found = run_target.find(LinkStore().all(fields=("profile",)), profiles, explicit=game_key, env=os.environ)
+    if found.profile:
+        return found.profile, found.key, None
+    why = {"no-game": tr("DRSTool cannot tell which game this is (no --game-key, SteamAppId or HEROIC_APP_NAME)."),
+           "not-linked": tr("No profile is linked to {value_1}.").format(value_1=found.key),
+           "missing": tr("The profile “{value_1}” linked to {value_2} no longer exists.").format(
+               value_1=found.wanted, value_2=found.key)}[found.problem]
+    if strict:
+        err(why)
+        return None, found.key, 2
+    why += " " + tr("The game starts without DRSTool settings.")
+    err(why)
+    run_target.notify("DRSTool", why)
+    return None, found.key, None
 
 
 def run_argv(profile, command) -> tuple:
@@ -167,6 +198,7 @@ def _record_cli(argv) -> int:
     parser = _ArgumentParser(prog='drstool --record', allow_abbrev=False)
     parser.add_argument('profile')
     parser.add_argument('--game-key', default='')
+    parser.add_argument('--strict', action='store_true', help=tr('@game: do not start without a linked profile'))
     parser.add_argument('--scene', default='')
     parser.add_argument('--capture', default='')
     parser.add_argument('--dxvk-version', default='', help=tr('user-supplied DXVK version (not verified)'))
@@ -186,18 +218,19 @@ def _record_cli(argv) -> int:
         print(f"drstool: {msg}", file=sys.stderr)
     sm = SettingsManager()
     profiles = sm.get_profiles()
-    name = _resolve_profile(profiles, opts.profile, err)
-    if not name:
-        return 2
-    env, cmd = run_argv(profiles[name], command)
+    name, game_key, status = _run_target(profiles, opts.profile, opts.game_key, opts.strict, err)
+    if status is not None:
+        return status
+    profile = profiles[name] if name else {}
+    env, cmd = run_argv(profile, command)
     if not cmd:
         err(tr('empty launch command'))
         return 2
     store = SessionStore()
-    environment = {**os.environ, **env}
+    environment = {**os.environ, **({run_target.KEY_ENV: game_key} if game_key else {}), **env}
     try:
-        session = store.begin(profile=name, profile_fp=profile_fp(profiles[name]),
-                              command=cmd, env=environment, game_key=opts.game_key,
+        session = store.begin(profile=name or '', profile_fp=profile_fp(profile) if name else '',
+                              command=cmd, env=environment, game_key=game_key,
                               scene=opts.scene, capture=opts.capture)
         # Explicit manual labels never masquerade as auto-detected versions.
         session['runtime'].update({'dxvk': opts.dxvk_version[:80],
@@ -268,7 +301,7 @@ def _record_cli(argv) -> int:
                     'low01': metrics['point_one_percent_low_fps'], 'p99': metrics['p99_ms'],
                     'stutters': metrics['stutters'],
                     'dur': metrics['duration_s'], 'kind': kind,
-                    'scene': opts.scene, 'profile': name, 'fp': session['profile_fp'],
+                    'scene': opts.scene, 'profile': name or '', 'fp': session['profile_fp'],
                     'session_id': session['id'],
                     'driver': session['runtime'].get('nvidia_driver', ''),
                     'proton': session['runtime'].get('proton', '') or session['runtime'].get('steam_compat_tool', ''),
@@ -741,13 +774,23 @@ def cli_exec(argv) -> None:
         sys.exit(2)
     cut = argv.index('--', 2)
     options = argv[2:cut]
-    if cut == len(argv) - 1 or len(options) % 2:
+    strict, pairs = False, []
+    while options:
+        flag = options.pop(0)
+        if flag == '--strict':
+            strict = True
+        else:
+            pairs.append((flag, options.pop(0) if options else None))
+    if cut == len(argv) - 1 or (pairs and pairs[-1][1] is None):
         err(tr(_RUN_USAGE))
         sys.exit(2)
-    overrides, layers = {}, [argv[1]]
-    for flag, assignment in zip(options[::2], options[1::2]):
+    overrides, layers, game_key = {}, [], ''
+    for flag, assignment in pairs:
         if flag == '--with':
             layers.append(assignment)
+            continue
+        if flag == '--game-key':
+            game_key = assignment
             continue
         key, separator, value = assignment.partition('=')
         if flag != '--env' or not separator or not _ENV_NAME_RX.fullmatch(key) or '\0' in value:
@@ -755,13 +798,18 @@ def cli_exec(argv) -> None:
             sys.exit(2)
         overrides[key] = value
     profiles = SettingsManager().get_profiles()
-    prof = None
+    name, game_key, status = _run_target(profiles, argv[1], game_key, strict, err)
+    if status is not None:
+        sys.exit(status)
+    prof = profiles[name] if name else None
     for layer in layers:
         name = _resolve_profile(profiles, layer, err)
         if not name:
             sys.exit(2)
         prof = profiles[name] if prof is None else overlay_profile(prof, profiles[name])
-    env, cmd = run_argv(prof, argv[cut + 1:])
+    env, cmd = run_argv(prof or {}, argv[cut + 1:])
+    if game_key:
+        env = {run_target.KEY_ENV: game_key, **env}
     if not cmd:
         err(tr('empty launch command'))
         sys.exit(2)
@@ -907,6 +955,7 @@ def _cli_dispatch(a) -> int:
         ls._game_combo.setCurrentIndex(hit[0])
         ls._game_combo.blockSignals(False)
         ls._on_game_selected(hit[0])
+        ls._live.setChecked(False)                 # --apply writes the profile itself
         entry = ls._games[hit[0]]
         system_keys, env_vars, warnings = ls._split_gamescope(ls._collect_all_env())
         original = entry.path.read_text(encoding="utf-8")

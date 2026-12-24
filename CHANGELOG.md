@@ -18,6 +18,8 @@ First numbered release. It sums up the work since November 2026.
 - *Move games…* in the Tool Manager and `drstool --migrate-runner`: switch many games to another Proton / Wine build in one step, with undo.
 - `--record … --telemetry`: GPU temperature, power, clocks, VRAM and slowdown reasons for a recorded session.
 
+- `drstool --run @game`: one launch line for every game that uses the profile linked to it, and a *Live line* option on the sync pages.
+
 ### Changed
 - Faster start, page switches, library scans and game starts.
 - Unsaved edits are kept, and profiles are saved in one step.
