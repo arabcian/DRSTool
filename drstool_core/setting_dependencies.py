@@ -8,19 +8,16 @@ never ``inactive``.
 """
 from __future__ import annotations
 
-import json
 from functools import lru_cache
-from pathlib import Path
 from typing import List, Mapping
 
-from . import compatibility
+from . import catalog, compatibility
 
-_DATA = Path(__file__).resolve().parent / 'data' / 'setting_dependencies.json'
 
 
 @lru_cache(maxsize=1)
 def rules() -> List[dict]:
-    data = json.loads(_DATA.read_text(encoding='utf-8'))
+    data = catalog.read('setting_dependencies.json')
     if not isinstance(data, dict) or data.get('schema') != 1 or not isinstance(data.get('rules'), list):
         raise ValueError('invalid setting dependency catalog')
     return data['rules']

@@ -5,9 +5,9 @@ configuration keys are intentionally not translated.
 """
 from __future__ import annotations
 
-import json
 from functools import cache
-from pathlib import Path
+
+from . import catalog
 
 TR = {
     "Could not write {value_1}:\n{value_2}": "{value_1} yazılamadı:\n{value_2}",
@@ -1072,9 +1072,7 @@ TR.update({
 
 @cache
 def _turkish_catalog() -> dict[str, str]:
-    path = Path(__file__).with_name("data") / "translations_tr.json"
-    with path.open(encoding="utf-8") as catalog:
-        return json.load(catalog)
+    return catalog.read("translations_tr.json")
 
 
 def language_tag(choice: str | None, system_language: str = 'en') -> str:

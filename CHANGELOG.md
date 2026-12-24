@@ -21,6 +21,7 @@ First numbered release. It sums up the work since November 2026.
 - *Move games…* in the Tool Manager and `drstool --migrate-runner`: switch many games to another Proton / Wine build in one step, with undo.
 - `--record … --telemetry`: GPU temperature, power, clocks, VRAM and slowdown reasons for a recorded session.
 - System page: connected displays with refresh rate, VRR range and HDR, read from the desktop and the EDID.
+- Catalog updates: a signed catalog package from the latest release, with preview and rollback, on the Upstream drift page and as `--catalog-status`, `--catalog-update`, `--catalog-rollback`. Off until a signing key is set up (`docs/CATALOG_SIGNING.md`).
 - Recipes of your own can be edited, duplicated, deleted, exported and shared as a `DRSTOOLR1:` code, and can carry conditions (GPU generation, driver range and others). Variables that the catalog does not know are named instead of being dropped silently.
 - Pacing dialog, `--pacing-report --detect-display` and the Gamescope page take their display values from the connected display; the pacing dialog can put a matching FPS limit into the linked profile.
 

@@ -3,11 +3,23 @@ on one day.
 
 VERSION is the only place the number is written: pyproject.toml reads it from here, because the
 Gentoo and install.sh installs carry the Python modules but no pyproject.toml or wheel metadata."""
+import re
 import subprocess
 from functools import lru_cache
 from pathlib import Path
 
 VERSION = "2026.12.24"
+
+
+def version_key(text: str) -> tuple:
+    """'v2026.12.24.1' -> (2026, 12, 24, 1); () when it does not start with a number."""
+    m = re.match(r"v?(\d+(?:\.\d+)*)", str(text or "").strip())
+    if not m:
+        return ()
+    parts = [int(p) for p in m.group(1).split(".")]
+    while len(parts) > 1 and parts[-1] == 0:                # 310.5 is 310.5.0
+        parts.pop()
+    return tuple(parts)
 
 
 @lru_cache(maxsize=1)

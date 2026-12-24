@@ -120,6 +120,9 @@ def _cli_parse(argv):
     g.add_argument("--driver-check", metavar="PROFILE", nargs="?", help=tr("what the installed NVIDIA driver version means for the profiles (JSON)"))
     g.add_argument("--modernize", metavar="PROFILE", nargs="?", help=tr("list settings that current releases no longer read, with their replacement; --apply writes it (JSON)"))
     g.add_argument("--whats-new", action="store_true", help=tr("what the last catalog updates added and changed (JSON)"))
+    g.add_argument("--catalog-status", action="store_true", help=tr("which setting catalog is in use (JSON)"))
+    g.add_argument("--catalog-update", action="store_true", help=tr("download, check and install the newest catalog; --dry-run only shows what it changes (JSON)"))
+    g.add_argument("--catalog-rollback", action="store_true", help=tr("remove the newest catalog update (JSON)"))
     g.add_argument("--trial", action="store_true", help=tr("--apply: write for the next launch only (see --trial-run)"))
     g.add_argument("--run", metavar="PROFILE", help=tr("run a command with a saved profile applied: "
                                                     "drstool --run PROFILE [--env NAME=VALUE]… -- COMMAND [ARG…] "
@@ -530,7 +533,7 @@ _FEATURE_COMMANDS = ('--restore-preview', '--prefix-map', '--session-files', '--
                      '--trial-end', '--trial-run', '--tool-usage', '--archive-health',
                      '--explain-setting', '--storage-budget', '--driver-check',
                      '--modernize', '--whats-new', '--migrate-runner', '--backup',
-                     '--restore-backup')
+                     '--restore-backup', '--catalog-status', '--catalog-update', '--catalog-rollback')
 
 
 def _scan_games():
@@ -549,7 +552,8 @@ def _features_cli(argv) -> int:
     """Restore preview, prefix map, session folders, trials, tool usage, archive
     health, setting dependencies, storage budget, driver notes, outdated settings and
     catalog news. Only --restore-preview --apply, --archive-health --remove, --trial-end,
-    --trial-run, --modernize --apply, --migrate-runner, --backup and --restore-backup write anything."""
+    --trial-run, --modernize --apply, --migrate-runner, --backup, --restore-backup,
+    --catalog-update and --catalog-rollback write anything."""
     mode = argv[0]
     parser = _ArgumentParser(prog=f'drstool {mode}', allow_abbrev=False)
     command = []
@@ -615,8 +619,26 @@ def _features_cli(argv) -> int:
     elif mode == '--modernize':
         parser.add_argument('profile', nargs='?', default='', help=tr('profile to check (default: every saved profile)'))
         parser.add_argument('--apply', action='store_true', help=tr('write the changes (default: only show them)'))
+    elif mode == '--catalog-update':
+        parser.add_argument('--dry-run', action='store_true', help=tr('only print the changes'))
     opts = parser.parse_args(argv[1:])
     try:
+        if mode.startswith('--catalog-'):
+            from drstool_core import catalog_package
+            if mode == '--catalog-rollback':
+                removed = catalog_package.rollback()
+                _print_json({'removed': removed, **catalog_package.status()})
+                return 0 if removed else 1
+            if mode == '--catalog-update':
+                package, used = catalog_package.fetch(), catalog_package.newest()
+                if catalog_package.is_newer(package, used):
+                    changes = catalog_package.compare(used.read if used else catalog.builtin, package.read)
+                    if not opts.dry_run:
+                        catalog_package.install(package)
+                    _print_json({'date': package.date, 'installed': not opts.dry_run, 'changes': changes})
+                    return 0
+            _print_json(catalog_package.status())
+            return 0
         if mode == '--restore-preview':
             from drstool_core import restore_preview
             plan = restore_preview.preview(opts.backup_dir, journal=opts.journal, folders=opts.folder)

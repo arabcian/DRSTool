@@ -6,20 +6,20 @@ applies when ``from`` <= driver < ``below`` and the settings it names are in use
 """
 from __future__ import annotations
 
-import json
 import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Iterable, List, Mapping
 
-_DATA = Path(__file__).resolve().parent / 'data' / 'driver_notes.json'
+from . import catalog
+
 _PROC = Path('/proc/driver/nvidia/version')
 _OFF = {'', '0', 'false', 'no', 'off', 'none'}
 
 
 @lru_cache(maxsize=1)
 def notes() -> List[dict]:
-    data = json.loads(_DATA.read_text(encoding='utf-8'))
+    data = catalog.read('driver_notes.json')
     if not isinstance(data, dict) or data.get('schema') != 1 or not isinstance(data.get('notes'), list):
         raise ValueError('invalid driver note catalog')
     return data['notes']

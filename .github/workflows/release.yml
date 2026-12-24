@@ -42,6 +42,11 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
       - name: The wheel starts in a clean environment
         run: bash scripts/wheel-smoke.sh dist/drstool-*.whl
+      - name: Signed catalog package
+        # Without the secret the release has no package, and installed versions keep their catalog.
+        env:
+          CATALOG_SIGNING_KEY: ${{ secrets.CATALOG_SIGNING_KEY }}
+        run: bash scripts/build-catalog.sh dist
       - name: Checksums and release notes
         run: |
           (cd dist && sha256sum -- * > SHA256SUMS && sha256sum -c SHA256SUMS)

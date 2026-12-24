@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import time
 import urllib.error
 from dataclasses import dataclass, field
@@ -18,7 +17,7 @@ from typing import Callable, Dict, Iterable, List, Optional, Sequence
 
 from . import net
 from .file_transactions import atomic_write_json, file_lock
-from .version import VERSION
+from .version import VERSION, version_key
 
 OFF, WEEKLY, MANUAL = MODES = ("off", "weekly", "manual")
 WEEK = 7 * 86400
@@ -58,17 +57,6 @@ class Result:
     updates: List[Update] = field(default_factory=list)
     asked: int = 0
     failed: List[str] = field(default_factory=list)
-
-
-def version_key(text: str) -> tuple:
-    """'v2026.12.24.1' -> (2026, 12, 24, 1); () when it does not start with a number."""
-    m = re.match(r"v?(\d+(?:\.\d+)*)", str(text or "").strip())
-    if not m:
-        return ()
-    parts = [int(p) for p in m.group(1).split(".")]
-    while len(parts) > 1 and parts[-1] == 0:                # 310.5 is 310.5.0
-        parts.pop()
-    return tuple(parts)
 
 
 def newer_number(latest: str, installed: Sequence[str]) -> bool:

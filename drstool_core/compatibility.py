@@ -5,19 +5,18 @@ interchangeable; a note in the bundled catalog is not live upstream verification
 """
 from __future__ import annotations
 
-import json
 import re
 from functools import lru_cache
-from pathlib import Path
 from typing import Callable, Mapping
 
-_DATA = Path(__file__).resolve().parent / 'data' / 'compatibility_rules.json'
+from . import catalog
+
 _VERSION = re.compile(r'^v?(\d+)\.(\d+)(?:\.(\d+))?(?:$|[+._-])', re.I)
 
 
 @lru_cache(maxsize=1)
 def rules() -> dict:
-    data = json.loads(_DATA.read_text(encoding='utf-8'))
+    data = catalog.read('compatibility_rules.json')
     if not isinstance(data, dict) or data.get('schema') != 1 or not isinstance(data.get('env'), dict):
         raise ValueError('invalid compatibility catalog')
     return data['env']

@@ -30,6 +30,7 @@ from drstool_core import net
 
 from .i18n import tr
 from .base import APP_ID
+from .catalog_update_ui import CatalogUpdateDialog
 from .catalog_data import (
     ALL_ENV_VARS, ALL_SETTINGS, DXVK_CONFIG_KEY_NAMES, DXVK_KEY_GROUPS, GAMESCOPE_FLAGS,
     VKD3D_CONFIG_DESCS, VKD3D_ENV_VARS, VKD3D_FLAG_GROUPS,
@@ -613,7 +614,10 @@ class UpstreamDriftWidget(QWidget):
         self._btn_add.clicked.connect(self._add_selected)
         b5 = _tool_btn(tr("Manage user catalog…"))
         b5.clicked.connect(lambda: UserCatalogDialog(self).exec())
-        for b in (self._btn_add, b1, b2, b3, b4, b5):
+        b6 = _tool_btn(tr("Catalog update…"))
+        b6.setToolTip(tr("Get new settings with their descriptions and rules without updating DRSTool"))
+        b6.clicked.connect(lambda: CatalogUpdateDialog(self).exec())
+        for b in (self._btn_add, b1, b2, b3, b4, b5, b6):
             brow.addWidget(b)
         lay.addLayout(brow)
 
