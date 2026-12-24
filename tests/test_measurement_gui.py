@@ -53,5 +53,32 @@ class VramCapacityTests(unittest.TestCase):
         self.assertIsNone(self.probe("").vram_total_gib)
 
 
+class TelemetryTests(unittest.TestCase):
+    def test_session_tile_rows_and_event_lines(self):
+        from drstool_gui.game_card_sessions import sample_lines, telemetry_rows
+        rows = telemetry_rows({"telemetry": {"status": "ok", "gpus": [
+            {"gpu": 0, "samples": 100, "temp_max_c": 87.0, "power_max_w": 320.0,
+             "reasons": {"sw-thermal": 40, "idle": 10}}]}})
+        self.assertIn("87 °C", rows[0][1])
+        self.assertIn("40%", rows[1][1])
+        self.assertEqual(telemetry_rows({}), [])
+        self.assertEqual(len(telemetry_rows({"telemetry": {"status": "unavailable"}})), 1)
+        samples = [{"time": 100.0 + i, "gpu": 0, "temp_c": 70.0, "power_w": None, "gpu_clock_mhz": 2500.0,
+                    "vram_used_mib": 5000.0, "reasons": ["hw-thermal"] if i == 30 else []} for i in range(61)]
+        lines = sample_lines(samples, 130.0)
+        self.assertLess(len(lines), 25)
+        self.assertTrue(any("overheating" in line and " ? " in line for line in lines))
+
+    def test_record_without_a_card_keeps_the_exit_code(self):
+        from drstool_gui import cli
+        with mock.patch.object(cli, "SettingsManager") as manager, \
+                mock.patch("drstool_core.gpu_telemetry.LIBRARY", "none"):
+            manager.return_value.get_profiles.return_value = {"P": {}}
+            rc = cli._record_cli(["P", "--game-key", "custom:telemetry", "--telemetry", "--", "sh", "-c", "exit 5"])
+        self.assertEqual(rc, 5)
+        from drstool_core.session_recorder import SessionStore
+        self.assertEqual(SessionStore().recent(game_key="custom:telemetry")[0]["telemetry"]["status"], "unavailable")
+
+
 if __name__ == "__main__":
     unittest.main()

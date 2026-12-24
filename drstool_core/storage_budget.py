@@ -17,6 +17,7 @@ from typing import Dict, Iterable, List, Optional
 
 from . import archive_health
 from .dll_ops import _slug, backup_dir_name, backup_root
+from .gpu_telemetry import telemetry_path
 from .session_recorder import SessionStore
 
 _SOUND = ('committed', 'restored')
@@ -147,6 +148,12 @@ def budget(games: Iterable = (), *, dll_root: Optional[Path] = None,
             add(entry.get('game_key') or '?unassigned', 'session_folders',
                 [{'path': str(folder), 'bytes': _du(folder), 'keep': running,
                   'reason': 'session still running' if running else 'session outputs'}])
+        telemetry = telemetry_path(store.directory, entry['id'])
+        if telemetry.is_file() and not telemetry.is_symlink():
+            running = entry.get('status') in ('starting', 'running')
+            add(entry.get('game_key') or '?unassigned', 'session_folders',
+                [{'path': str(telemetry), 'bytes': _du(telemetry), 'keep': running,
+                  'reason': 'session still running' if running else 'GPU telemetry of a session'}])
     for key, meta in (links or {}).items():
         caps = []
         for run in (meta.get('perf') or []) if isinstance(meta, dict) else []:

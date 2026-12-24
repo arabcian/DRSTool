@@ -337,6 +337,8 @@ DRS ayarları, GPU mimarileri, ortam değişkenleri, Gamescope bayrakları, `dxv
 
 Oyunu ön planda çalıştırarak bir oturum kaydetmek için `drstool --record PROFILE -- COMMAND` komutunu kullanın. Steam başlatma seçeneklerinde aynı işlem için `drstool --run PROFILE --record -- %command%` yazın. Son oturumları `drstool --sessions` ile listeleyin. Etiketli ölçümleri `drstool --perf-report steam:APPID` komutuyla veya **Oyunlar** kartındaki karşılaştırma düğmesiyle inceleyin. Canlı süreç denetimi, düzenleyicideki veya profildeki etkin değişkenlerin ve sürecin aldığı ortamın kaynağını gösterir. Kayıt için `--record` seçeneği gerekir.
 
+`--` işaretinden önce `--telemetry` eklerseniz GPU sıcaklığı, gücü, saat hızları, yükü, VRAM ve saat hızını düşüren nedenler NVIDIA sürücüsünün NVML kütüphanesiyle saniyede bir kaydedilir. Değerler oturum kaydının yanındaki `<oturum kimliği>.telemetry.csv` dosyasına, özetleri de kaydın kendisine yazılır. Okuma ayrı bir süreçte yapılır; kütüphane yoksa veya hata verirse oyun etkilenmez. *Çekirdek olayları…* bir Xid anının çevresindeki 30 saniyeyi gösterir. `drstool --game-report ANAHTAR --include-telemetry` CSV dosyasını tanı paketine ekler.
+
 ## Lisans
 
 MIT. Ayrıntılar için [LICENSE](LICENSE).

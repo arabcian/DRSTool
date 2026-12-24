@@ -341,7 +341,13 @@ DRS settings, GPU architectures, environment variables, Gamescope flags, `dxvk.c
 ### Game session recording / benchmark history (F01/F03/F05)
 
 Opt-in foreground recording: `drstool --record PROFILE -- COMMAND` or Steam launch options
-`drstool --run PROFILE --record -- %command%`. View recent sessions with `drstool --sessions`,
+`drstool --run PROFILE --record -- %command%`.
+Add `--telemetry` before `--` to log GPU temperature, power, clocks, load, VRAM and the reasons
+that hold the clocks down, once a second, through the NVIDIA driver's NVML library. The readings go to
+`<session id>.telemetry.csv` next to the session record and a summary into the record itself. They
+are taken in a separate process, so the game runs on when the library is missing or fails. *Kernel
+events…* shows the 30 seconds around an Xid, and `drstool --game-report KEY --include-telemetry`
+adds the CSV to the diagnosis ZIP. View recent sessions with `drstool --sessions`,
 and compare tagged capture histories with `drstool --perf-report steam:APPID` or the **Games**
 card’s **Compare runs…** button. The Live process check shows a provenance column for
 active editor/profile variables and the actual process environment. Normal `--run` stays

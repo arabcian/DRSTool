@@ -8,6 +8,7 @@ from typing import Optional
 from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtWidgets import QFileDialog, QInputDialog, QMessageBox
 
+from drstool_core import gpu_telemetry
 from drstool_core.game_report import export_game
 from drstool_core.kernel_events import collect as collect_kernel_events, correlate as correlate_kernel_events
 from drstool_core.session_recorder import SessionStore, session_comparison
@@ -28,6 +29,7 @@ class _KernelEventsWorker(QThread):
     def run(self):
         try:
             result = correlate_kernel_events(self.session, collector=partial(collect_kernel_events, tr=tr))
+            result = gpu_telemetry.attach_to_events(result, SessionStore().directory, self.session)
         except (OSError, ValueError) as ex:
             result = {'status': 'unavailable', 'reason': str(ex), 'events': [], 'count': 0}
         self.done.emit(self.key, result)
@@ -36,18 +38,66 @@ class _KernelEventsWorker(QThread):
 class _GameReportWorker(QThread):
     done = Signal(str, str, str)
 
-    def __init__(self, game_key: str, dest: Path, include_kernel: bool, log_file: Optional[Path], parent=None):
+    def __init__(self, game_key: str, dest: Path, include_kernel: bool, log_file: Optional[Path], parent=None,
+                 include_telemetry: bool = False):
         super().__init__(parent)
         self.key, self.dest = game_key, dest
         self.include_kernel, self.log_file = include_kernel, log_file
+        self.include_telemetry = include_telemetry
 
     def run(self):
         try:
             result = export_game(self.key, output=self.dest, include_kernel=self.include_kernel,
-                                 log_file=self.log_file)
+                                 log_file=self.log_file, include_telemetry=self.include_telemetry)
             self.done.emit(self.key, str(result), '')
         except (OSError, ValueError, TypeError) as ex:
             self.done.emit(self.key, '', str(ex))
+
+
+def _reason_text(reason: str) -> str:
+    return {'power-limit': tr('power limit'), 'board-limit': tr('power limit of the board'),
+            'power-brake': tr('external power brake'), 'sw-thermal': tr('temperature limit'),
+            'hw-thermal': tr('overheating (hardware limit)'), 'hw-slowdown': tr('hardware slowdown'),
+            'reliability': tr('voltage limit')}.get(reason, reason)
+
+
+def telemetry_rows(session: dict) -> list:
+    """Rows of the session tile for a session recorded with --telemetry."""
+    data = session.get('telemetry') or {}
+    if not data:
+        return []
+    if data.get('status') != 'ok':
+        return [(tr('GPU telemetry'), tr('unavailable'), T['muted'])]
+    rows = []
+    for gpu in data.get('gpus') or []:
+        parts = [text.format(gpu[key]) for key, text in (
+            ('temp_max_c', '{:.0f} °C'), ('power_max_w', '{:.0f} W'), ('gpu_clock_median_mhz', '{:.0f} MHz'))
+            if key in gpu]
+        rows.append((tr('GPU {number}, highest').format(number=gpu['gpu']), '  ·  '.join(parts) or '—', ''))
+        slowed = sorted(gpu_telemetry.slowed_share(gpu).items(), key=lambda kv: -kv[1])
+        if slowed:
+            hot = any(r in ('sw-thermal', 'hw-thermal', 'hw-slowdown', 'power-brake') for r, _s in slowed)
+            rows.append((tr('Clocks held down by'), ', '.join(
+                tr('{reason} ({share:.0f}% of the time)').format(reason=_reason_text(r), share=100 * s)
+                for r, s in slowed[:3]), T['warn'] if hot else ''))
+    return rows
+
+
+def sample_lines(samples: list, when: float) -> list:
+    """The samples around an event as fixed-width lines, one every 3 seconds."""
+    if not samples:
+        return []
+    out = ['    ' + tr('GPU readings around this event (seconds, °C, W, MHz, VRAM MiB):')]
+    last = None
+    for s in samples:
+        at = s['time'] - when
+        if last is not None and s['gpu'] == last[1] and at - last[0] < 2.5 and abs(at) > 1:
+            continue
+        last = (at, s['gpu'])
+        cells = [f'{s[k]:.0f}' if s.get(k) is not None else '?' for k in ('temp_c', 'power_w', 'gpu_clock_mhz', 'vram_used_mib')]
+        held = ', '.join(_reason_text(r) for r in s.get('reasons') or () if r in gpu_telemetry.SLOWED)
+        out.append('    {:>+6.0f}  {:>4} {:>5} {:>6} {:>7}  {}'.format(at, *cells, held).rstrip())
+    return out
 
 
 class SessionsMixin:
@@ -69,6 +119,7 @@ class SessionsMixin:
                  T['danger'] if most.get('status') in ('launch_failed', 'nonzero_exit', 'signaled', 'interrupted') else '')]
         if most.get('scene'):
             rows.append((tr('Scene'), most['scene'], ''))
+        rows += telemetry_rows(most)
         self.t_sessions.set(tr('{count} recent').format(count=len(sessions)), _rows_html(rows))
 
     def _show_sessions(self):
@@ -170,8 +221,12 @@ class SessionsMixin:
                          f"[{tr(e['relation'])}] {e['category']} "
                          + (f"Xid {e['xid']} " if e.get('xid') is not None else '')
                          + str(e['message'])[:250])
+            lines += sample_lines(e.get('telemetry') or [], e['timestamp'])
         if not report['events']:
             lines.append(tr('No matching events in the available journal window.'))
+        if any(e.get('telemetry') for e in report.get('events', [])[:50]):       # a table needs room and a fixed-width font
+            self._advice_show(tr('Kernel event correlation'), '\n'.join(lines))
+            return
         QMessageBox.information(self, tr('Kernel event correlation'), '\n'.join(lines))
 
     def _export_diagnosis(self):
@@ -208,8 +263,16 @@ class SessionsMixin:
             if ask_log == QMessageBox.Cancel:
                 return
             include_log = ask_log == QMessageBox.Yes
+        include_telemetry = False
+        sessions = self._info.get('sessions')
+        if isinstance(sessions, list) and any((s.get('telemetry') or {}).get('status') == 'ok' for s in sessions):
+            include_telemetry = QMessageBox.question(
+                self, tr('Include GPU telemetry?'),
+                tr('Include the second-by-second GPU readings of the last measured session? '
+                   'The report always contains their summary.'),
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No) == QMessageBox.Yes
         worker = _GameReportWorker(self.game.key, Path(path), include_kernel,
-                                   Path(log_path) if include_log else None, self)
+                                   Path(log_path) if include_log else None, self, include_telemetry)
         self._threads = [t for t in self._threads if t.isRunning()] + [worker]
         worker.done.connect(self._on_diagnosis_exported)
         TASKS.track(worker, f'Export diagnosis: {self.game.name}')

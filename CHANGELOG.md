@@ -16,6 +16,7 @@ First numbered release. It sums up the work since November 2026.
 - `profiles.json` carries a format number. The first save keeps the old file as `profiles.v1.json`.
 - Frametime page and game card: one sentence on what limits the frame rate, with the measurements behind it.
 - *Move games…* in the Tool Manager and `drstool --migrate-runner`: switch many games to another Proton / Wine build in one step, with undo.
+- `--record … --telemetry`: GPU temperature, power, clocks, VRAM and slowdown reasons for a recorded session.
 
 ### Changed
 - Faster start, page switches, library scans and game starts.

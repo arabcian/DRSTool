@@ -32,7 +32,7 @@ bölüneceğidir.
 | 8 | 4 | Ayarın yanında etki rozeti | 1 | S | 1 | yok | Başlamadı |
 | 9 | 27 | FLM'i CI'da gerçek Vulkan yükleyicisiyle çalıştırma | 2 | M | 1 | yok | Tamamlandı (CI'da 20 temiz koşuya kadar engellemez) |
 | 10 | 9 | Darboğaz teşhisi | 2 | M | 1 | yok | Kod tamam, gerçek GPU kayıtları bekliyor |
-| 11 | 11 | Oturumda GPU telemetrisi | 2 | M | 1 | 9 | Başlamadı |
+| 11 | 11 | Oturumda GPU telemetrisi | 2 | M | 1 | 9 | Kod tamam, RTX makinede A/B denemesi bekliyor |
 | 12 | 30b | Oyun kartını parçalara ayırma | 2 | M | 1 | yok | Tamamlandı |
 | 13 | 12 | Ekranı otomatik tanıma | 2 | M | 2 | 30b | Başlamadı |
 | 14 | 18 | Güncelleme bildirimi | 3 | S | 1 | 24 | Başlamadı |
@@ -44,7 +44,7 @@ bölüneceğidir.
 | 20 | 16 | Tarifleri düzenleme ve paylaşma | 4 | M | 2 | 20 | Başlamadı |
 | 21 | 17 | Uygulamadan bağımsız katalog güncellemesi | 4 | M | 2 | 16, 24 | Başlamadı |
 | 22 | 15 | OptiScaler yöneticisi | 4 | L | 2 | 29 | Başlamadı |
-| 23 | 19 | Topluluk profil deposu | 4 | L | 3 | 16, 17 | Başlamadı |
+| 23 | 19 | Topluluk profil deposu | 4 | L | 3 | 16, 17 | Ertelendi: depo şimdilik açılmayacak (24 Aralık kararı) |
 | 24 | 25 | AppImage | 5 | M | 1 | 24 | Başlamadı |
 
 30 numara tek seferde yapılmaz. Dört parçaya bölündü ve her parça, ihtiyaç duyan özellikten hemen önceye konuldu.

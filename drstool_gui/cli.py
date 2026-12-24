@@ -171,6 +171,8 @@ def _record_cli(argv) -> int:
     parser.add_argument('--capture', default='')
     parser.add_argument('--dxvk-version', default='', help=tr('user-supplied DXVK version (not verified)'))
     parser.add_argument('--vkd3d-version', default='', help=tr('user-supplied vkd3d-proton version (not verified)'))
+    parser.add_argument('--telemetry', action='store_true',
+                        help=tr('log GPU temperature, power, clocks and VRAM once a second (NVIDIA, NVML)'))
     parser.add_argument('--session-folder', action='store_true',
                         help=tr('write the logs this launch already enables into a per-session folder'))
     if '--' not in argv:
@@ -226,11 +228,25 @@ def _record_cli(argv) -> int:
     # Identity of a capture file that already exists: an untouched file is never
     # associated with this session, and only rows appended during it are counted.
     capture_before = capture_state(Path(opts.capture).expanduser()) if opts.capture else None
+    telemetry = None
+    if opts.telemetry:
+        from drstool_core import gpu_telemetry
+        telemetry = gpu_telemetry.Recorder(gpu_telemetry.telemetry_path(store.directory, session['id'])).start()
     try:
         rc, session = supervise(store, session, cmd, environment, warn=err)
     except OSError as ex:
         err(tr('session could not be saved: {value_1}').format(value_1=ex))
         return 1
+    finally:
+        measured = telemetry.stop() if telemetry else None
+    if measured:
+        session['telemetry'] = measured
+        if measured['status'] != 'ok':
+            err(tr('no GPU telemetry: {value_1}').format(value_1=measured['reason']))
+        try:
+            store.write(session)
+        except OSError as ex:
+            err(tr('session could not be saved: {value_1}').format(value_1=ex))
     if session.get('write_errors'):
         # Reported apart from the game's own exit code, which is returned unchanged.
         err(tr('the session record may be incomplete: {value_1}').format(
@@ -347,6 +363,7 @@ def _advisor_cli(argv) -> int:
 
 def _incident_cli(argv) -> int:
     """F06/F08/F11 commands. Never implicitly uploads, restores, or invokes sudo."""
+    from drstool_core.gpu_telemetry import attach_to_events
     from drstool_core.kernel_events import correlate
     from drstool_core.recovery_center import inventory
     from drstool_core.game_report import export_game
@@ -367,6 +384,8 @@ def _incident_cli(argv) -> int:
         parser.add_argument('--out', type=Path, help=tr('destination ZIP; must not exist'))
         parser.add_argument('--include-kernel', action='store_true', help=tr('read system journal as current user'))
         parser.add_argument('--log', type=Path, help=tr('opt-in, redacted last 128 KiB of local log'))
+        parser.add_argument('--include-telemetry', action='store_true',
+                            help=tr('add the GPU telemetry CSV of the session'))
         parser.add_argument('--session-id', default='')
     opts = parser.parse_args(argv[1:])
     try:
@@ -387,10 +406,12 @@ def _incident_cli(argv) -> int:
                     return 1
                 selected = recent[0]
             report = correlate(selected, before_seconds=opts.before, after_seconds=opts.after)
+            report = attach_to_events(report, store.directory, selected)
             print(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False))
             return 0 if report['status'] == 'ok' else 1
         result = export_game(opts.game_key, output=opts.out, include_kernel=opts.include_kernel,
-                             log_file=opts.log, session_id=opts.session_id)
+                             log_file=opts.log, session_id=opts.session_id,
+                             include_telemetry=opts.include_telemetry)
         print(str(result))
         return 0
     except (OSError, ValueError, TypeError, KeyError) as ex:

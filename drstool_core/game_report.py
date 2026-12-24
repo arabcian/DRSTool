@@ -17,6 +17,7 @@ from pathlib import Path
 
 from . import diagnostics
 from .game_links import LinkStore
+from .gpu_telemetry import telemetry_path
 from .kernel_events import correlate
 from .performance_history import trend_report
 from .session_recorder import SessionStore, _safe_game_key
@@ -34,6 +35,9 @@ def _session_summary(session: dict) -> dict:
         safe['performance'] = {k: v for k, v in safe['performance'].items()
                                if k in ('avg', 'low1', 'low01', 'p99', 'stutters', 'dur',
                                         'kind', 'mtime', 'scene', 'driver', 'proton', 'dxvk', 'vkd3d')}
+    if isinstance(session.get('telemetry'), dict):
+        safe['telemetry'] = {k: session['telemetry'][k] for k in ('status', 'reason', 'gpus')
+                             if k in session['telemetry']}
     return safe
 
 
@@ -120,7 +124,8 @@ def default_report_path(*, game_key: str = '') -> Path:
     return state / 'drstool' / 'reports' / f'{_slug(game_key)}-{time.strftime("%Y%m%d-%H%M%S")}-{uuid.uuid4().hex[:6]}.zip'
 
 
-def export_zip(output: Path, report: dict, *, log_file: Path | None = None) -> Path:
+def export_zip(output: Path, report: dict, *, log_file: Path | None = None,
+               telemetry: str | None = None) -> Path:
     """Write 0600 ZIP atomically to an explicitly chosen destination."""
     from .file_transactions import assert_safe_path
     path = Path(output).expanduser().absolute()
@@ -142,6 +147,8 @@ def export_zip(output: Path, report: dict, *, log_file: Path | None = None) -> P
                                                     ensure_ascii=False, allow_nan=False) + '\n')
                 if excerpt is not None:
                     z.writestr('log_excerpt.txt', excerpt)
+                if telemetry is not None:
+                    z.writestr('gpu_telemetry.csv', telemetry)
                 z.writestr('README.txt', 'DRSTool game diagnostic bundle. Local-only export.\n'
                            'Review all contents before sharing. Journal correlations are not causal.\n'
                            'Original game paths, launch command and environment are intentionally omitted.\n')
@@ -160,7 +167,8 @@ def export_zip(output: Path, report: dict, *, log_file: Path | None = None) -> P
 
 
 def export_game(game_key: str, *, output: Path | None = None, include_kernel: bool = False,
-                log_file: Path | None = None, session_id: str = '', **kwargs) -> Path:
+                log_file: Path | None = None, session_id: str = '', include_telemetry: bool = False,
+                **kwargs) -> Path:
     report = compile_report(game_key, include_kernel=include_kernel,
                             session_id=session_id, **kwargs)
     path = output if output is not None else default_report_path(game_key=game_key)
@@ -169,4 +177,11 @@ def export_game(game_key: str, *, output: Path | None = None, include_kernel: bo
         if path.parent.is_symlink():
             raise OSError('unsafe report directory')
         path.parent.chmod(0o700)
-    return export_zip(path, report, log_file=log_file)
+    telemetry = None
+    if include_telemetry:                 # of the newest session that has one
+        store = kwargs.get('session_store') or SessionStore()
+        measured = next((s for s in report['sessions'] if (s.get('telemetry') or {}).get('status') == 'ok'), None)
+        if measured is None:
+            raise ValueError('no session with GPU telemetry')
+        telemetry = telemetry_path(store.directory, measured['id']).read_text(encoding='utf-8', errors='replace')
+    return export_zip(path, report, log_file=log_file, telemetry=telemetry)
