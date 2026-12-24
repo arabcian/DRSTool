@@ -24,6 +24,7 @@ First numbered release. It sums up the work since November 2026.
 
 - `drstool --run @game`: one launch line for every game that uses the profile linked to it, and a *Live line* option on the sync pages.
 - After ▶ Play, DRSTool checks whether the written profile reached the game and says so once.
+- `--run @game --guard`: after two crashes at start the game gets the last settings that worked.
 
 ### Changed
 - Faster start, page switches, library scans and game starts.

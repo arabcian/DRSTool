@@ -529,6 +529,9 @@ class LauncherSyncWidget(QWidget):
         self._live.setVisible(backend.live_line)
         self._live.toggled.connect(lambda _c: self.refresh_preview())
         lay.addWidget(self._live)
+        self._live.guard.setVisible(backend.live_line)
+        self._live.guard.toggled.connect(lambda _c: self.refresh_preview())
+        lay.addWidget(self._live.guard)
 
         self._compat_root = None
         self._compat = QComboBox()
@@ -573,9 +576,12 @@ class LauncherSyncWidget(QWidget):
             QTimer.singleShot(0, self.rescan)
 
     # -- data -----------------------------------------------------------------
-    def _payload(self, live: Optional[bool] = None) -> dict:
-        if self._live.isChecked() if live is None else live:
-            return run_target.live_payload(run_target.live_command())
+    def _payload(self, live: Optional[bool] = None, guard: bool = False) -> dict:
+        """`live` / `guard`: what a link asks for (None = what the page shows)."""
+        if live is None and self._live.isChecked():
+            return run_target.live_payload(self._live.command())
+        if live:
+            return run_target.live_payload(run_target.live_command(guard=guard))
         w = self.window()
         return w.collect_launch_payload() if hasattr(w, "collect_launch_payload") else {}
 
@@ -587,7 +593,10 @@ class LauncherSyncWidget(QWidget):
         e = self._sel()
         if e is not None and self.backend.live_line:
             self._live.blockSignals(True)
-            self._live.use_for(e.path, run_target.has_live_command(self.backend.current(e)))
+            text = self.backend.current(e)
+            self._live.guard.blockSignals(True)
+            self._live.use_for(e.path, run_target.has_live_command(text), run_target.has_guard(text))
+            self._live.guard.blockSignals(False)
             self._live.blockSignals(False)
         self.refresh_preview()
 
@@ -732,7 +741,7 @@ class LauncherSyncWidget(QWidget):
                 toast(msg, "ok", 12000, (tr("Undo"), lambda: self._undo_steam(txn)))
             else:
                 offer_undo(msg)
-            self.applied.emit(self._target(e, live))
+            self.applied.emit(self._target(e, live, self._live.guard.isChecked()))
         except Exception as ex:
             self._status.setText(tr('⚠ failed: {value_1}').format(value_1=ex))
             QMessageBox.critical(self, self.backend.name, str(ex))
@@ -762,9 +771,9 @@ class LauncherSyncWidget(QWidget):
                 offer_steam_start(changes[0].target)
         self.refresh_preview()
 
-    def _target(self, e: LEntry, live: bool) -> dict:
+    def _target(self, e: LEntry, live: bool, guard: bool = False) -> dict:
         return {"kind": self.backend.name.lower(), "key": e.key, "path": str(e.path), "title": e.title,
-                **({"mode": "live"} if live else {})}
+                **({"mode": "live"} if live else {}), **({"guard": True} if live and guard else {})}
 
     def apply_target(self, target: dict) -> tuple:
         """Write the current configuration to a target recorded by `applied` earlier, without
@@ -776,15 +785,15 @@ class LauncherSyncWidget(QWidget):
         if not path.is_file() and self.backend.name != "Heroic":
             return False, f"{path} no longer exists"
         e = LEntry(str(target.get("key", "")), str(target.get("title", "")), path)
-        live = target.get("mode") == "live"
+        live, guard = target.get("mode") == "live", bool(target.get("guard"))
         if live and not self._current_profile():
             return False, need_profile_text()
         try:
-            msg = self.backend.apply(e, self._payload(live), {"use_env": True, "compat_tool": "",
+            msg = self.backend.apply(e, self._payload(live, guard), {"use_env": True, "compat_tool": "",
                                                               "written_env": self._written_env(live)})
         except Exception as ex:                    # noqa: BLE001 - reported per game
             return False, str(ex)
-        self.applied.emit(self._target(e, live))
+        self.applied.emit(self._target(e, live, guard))
         if self.isVisible():
             self.refresh_preview()
         return True, msg

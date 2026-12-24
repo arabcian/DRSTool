@@ -381,6 +381,8 @@ class SteamShortcutsWidget(QWidget):
         self._live.toggled.connect(lambda _c: self.refresh_preview())
         self._embed.toggled.connect(lambda _c: self._sync_live())
         lay.addWidget(self._live)
+        self._live.guard.toggled.connect(lambda _c: self.refresh_preview())
+        lay.addWidget(self._live.guard)
 
         self._preview = QPlainTextEdit()
         self._preview.setReadOnly(True)
@@ -587,7 +589,7 @@ class SteamShortcutsWidget(QWidget):
             w = self.window()
             if self._live.isChecked():
                 # What Steam tells a shortcut about its id differs between versions, so the line names it.
-                return " ".join(p for p in (run_target.live_command(f"steam:{self._shortcut_id()}"),
+                return " ".join(p for p in (self._live.command(f"steam:{self._shortcut_id()}"),
                                             "%command%", extra) if p)
             payload = w.collect_launch_payload() if hasattr(w, "collect_launch_payload") else {}
             if payload.get("env") or payload.get("gs_cmd"):
@@ -597,8 +599,11 @@ class SteamShortcutsWidget(QWidget):
 
     def _sync_live(self):
         path = self._vdf_path() or ""
-        self._live.use_for(path, self._live.isChecked() and not run_target.live_unavailable(path))
-        self._live.setVisible(self._embed.isChecked() and self._src.currentIndex() == self.SRC_PROGRAM)
+        self._live.use_for(path, self._live.isChecked() and not run_target.live_unavailable(path),
+                           self._live.guard.isChecked())
+        shown = self._embed.isChecked() and self._src.currentIndex() == self.SRC_PROGRAM
+        self._live.setVisible(shown)
+        self._live.guard.setVisible(shown)
 
     def _shortcut_id(self) -> int:
         """App id the shortcut will have: an existing one keeps the id Steam gave it."""
@@ -714,7 +719,7 @@ class SteamShortcutsWidget(QWidget):
                 LINKS.record(f"steam:{appid}", name=pl["name"], launcher="Steam", profile=profile,
                              fp=profile_fp(sm.get_profile(profile)),
                              target={"kind": "shortcut", "key": str(appid), "path": str(self._vdf_path()),
-                                     "title": pl["name"], "mode": "live"})
+                                     "title": pl["name"], **self._live.mark()})
         except (OSError, ValueError, steam_shortcuts.VdfError) as ex:
             self._status.setText(f"⚠ {ex}")
             toast(tr('Add to Steam failed: {value_1}').format(value_1=ex), "error")

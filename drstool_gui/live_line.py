@@ -22,9 +22,27 @@ class LiveLineCheck(QCheckBox):
             "not-installed": tr("Not available: there is no drstool command on the PATH (DRSTool runs from its folder)."),
         }
         self.setToolTip(self._why[""])
+        # Its own checkbox; the page puts it below this one.
+        self.guard = QCheckBox(tr("Safe launch: after two crashes at start, use the last settings that worked"))
+        self.guard.setStyleSheet(f"color:{T['text2']}; margin-left:20px;")
+        self.guard.setToolTip(tr("Adds  --guard  to the live line. DRSTool then stays in the background while the game runs and\n"
+                                 "records how it ended. A crash = the game ends with an error in its first 60 seconds."))
+        self.guard.setEnabled(False)
+        self.toggled.connect(self.guard.setEnabled)
 
-    def use_for(self, data_path, written: bool) -> None:
+    def command(self, game_key: str = "") -> str:
+        return run_target.live_command(game_key, guard=self.guard.isChecked())
+
+    def mark(self) -> dict:
+        """What a link remembers about the written line."""
+        if not self.isChecked():
+            return {}
+        return {"mode": "live", **({"guard": True} if self.guard.isChecked() else {})}
+
+    def use_for(self, data_path, written: bool, guarded: bool = False) -> None:
         """A game was selected: `written` = its launcher config holds the live line now."""
+        self.guard.setChecked(guarded)
+        self.guard.setEnabled(written)
         reason = run_target.live_unavailable(data_path)
         self.setEnabled(not reason or written)         # an existing line can always be taken out
         self.setToolTip(self._why[reason])

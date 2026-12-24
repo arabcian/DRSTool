@@ -91,6 +91,7 @@ def result_text(game_name: str, check) -> str:
 
 def reason_text(reason: str) -> str:
     return {"not-found": tr("its process was not found within 3 minutes"),
+            "guarded": tr("safe launch started it with other settings"),
             "unreadable": tr("its process cannot be read")}.get(reason, tr("the check failed"))
 
 

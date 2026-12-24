@@ -36,6 +36,7 @@ from .favorites import FAVS
 from .frametime import open_verdict_link, verdict_html
 from .game_card_advisor import AdvisorMixin
 from .game_card_common import _esc, _rows_html, _when
+from .game_card_guard import GuardMixin
 from .game_card_prefix import PrefixMixin
 from .game_card_protondb import ProtonDbMixin
 from .game_card_sessions import SessionsMixin
@@ -478,7 +479,7 @@ class _Tile(QFrame):
         self.detail.setVisible(bool(detail))
 
 
-class GameCardWidget(AdvisorMixin, SessionsMixin, PrefixMixin, ProtonDbMixin, QWidget):
+class GameCardWidget(AdvisorMixin, GuardMixin, SessionsMixin, PrefixMixin, ProtonDbMixin, QWidget):
     """Right-hand page of the Games tab."""
 
     def __init__(self, settings_manager, parent=None):
@@ -549,6 +550,7 @@ class GameCardWidget(AdvisorMixin, SessionsMixin, PrefixMixin, ProtonDbMixin, QW
         self._write_btn = self.t_profile.add_button(tr("Write to game"), self._write, "primary")
         self._load_btn = self.t_profile.add_button(tr("Load in editor"), self._load_profile)
         self._unlink_btn = self.t_profile.add_button(tr("Unlink"), lambda: self._assign(None), "ghost")
+        self._build_guard()
 
         self.t_runtime = _Tile(tr("Proton / Wine"))
         self._tricks_btn = self.t_runtime.add_button(
@@ -713,6 +715,7 @@ class GameCardWidget(AdvisorMixin, SessionsMixin, PrefixMixin, ProtonDbMixin, QW
         self._render_dlls(info.get("dlls") or {})
         self._render_ft(info.get("ft") or {})
         self._render_sessions(info.get("sessions") or [])
+        self._render_guard()
         self._render_log(info.get("log") or {})
         self._render_pdb(info.get("pdb") or {})
         self._equalize()
@@ -768,6 +771,7 @@ class GameCardWidget(AdvisorMixin, SessionsMixin, PrefixMixin, ProtonDbMixin, QW
             if can_write else tr("No launcher config to write to (custom folder or launcher not found)."))
         self._load_btn.setEnabled(bool(prof) and prof in profiles)
         self._unlink_btn.setEnabled(bool(prof))
+        self._render_guard()
         self._equalize()
 
     def _render_runtime(self, rt: dict):

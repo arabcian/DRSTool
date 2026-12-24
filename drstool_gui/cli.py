@@ -11,7 +11,7 @@ from pathlib import Path
 from PySide6.QtCore import QEventLoop, QTimer
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from drstool_core import catalog, driver_advisor, modernize, run_target
+from drstool_core import catalog, driver_advisor, launch_guard, modernize, run_target
 from drstool_core.version import version_text
 
 from .i18n import tr
@@ -134,8 +134,9 @@ def _cli_parse(argv):
 
 
 _RUN_USAGE = ("usage: drstool --run PROFILE|@game [--with PROFILE]… [--env NAME=VALUE]… [--game-key KEY] "
-              "[--strict] -- COMMAND [ARG…]\n"
-              "       (@game = the profile linked to the game that is started)\n"
+              "[--strict] [--guard] -- COMMAND [ARG…]\n"
+              "       (@game = the profile linked to the game that is started; --guard = after two crashes\n"
+              "       at start, use the last settings that worked)\n"
               "       drstool --record PROFILE [--game-key steam:ID] [--scene NAME] "
               "[--capture CSV] -- COMMAND [ARG…]")
 
@@ -186,6 +187,59 @@ def run_argv(profile, command) -> tuple:
     p = state_payload(state_from_profile(profile))
     env = {k: v for k, v in p["env"].items() if v != ""}      # like the editor: an empty value is "not set"
     return env, shlex.split(p["gs_cmd"]) + list(command)
+
+
+def _guarded_run(prof, base, overrides, name, game_key, command, err):
+    """--run --guard: supervise the game and choose its settings from how the last starts ended.
+    `prof` = the profile with its --with layers, `base` = without them (what the game card compares).
+    -> exit status, or None when nothing could be recorded (the caller starts the game normally)."""
+    from drstool_core.game_links import LinkStore
+    from drstool_core.session_recorder import SessionStore, supervise
+    from .links import profile_fp
+
+    fp = profile_fp({**prof, 'env_vars': {**(prof.get('env_vars') or {}), **overrides}})
+    base_fp = profile_fp(base) if base else fp
+    store, copies = SessionStore(), launch_guard.KnownGood()
+    known = copies.load(game_key)
+    try:
+        since = float(LinkStore().get(game_key).get('guard_retry') or 0)
+    except (TypeError, ValueError):
+        since = 0.0
+    decision = launch_guard.decide(store.recent(game_key=game_key, limit=30), fp,
+                                   known_fp=known['fp'] if known else '', since=since)
+    used, extra, used_name, used_fp = prof, overrides, name, fp
+    if decision.mode == launch_guard.KNOWN_GOOD:
+        used, extra, used_name, used_fp = known['profile'], known['env'], str(known.get('name') or ''), known['fp']
+        text = tr('“{value_1}” crashed the game at start {value_2} times in a row. This start uses the last settings that worked.')
+    elif decision.mode == launch_guard.BARE:
+        used, extra, used_name, used_fp = {}, {}, '', ''
+        text = tr('“{value_1}” crashed the game at start {value_2} times in a row. This start uses no DRSTool settings.')
+    env, cmd = run_argv(used, command)
+    if not cmd:
+        return None
+    env = {**os.environ, run_target.KEY_ENV: game_key, **env, **extra}
+    env.pop(launch_guard.MODE_ENV, None)
+    try:
+        session = store.begin(profile=used_name or '', profile_fp=used_fp, command=cmd, env=env, game_key=game_key)
+    except (OSError, ValueError) as ex:
+        err(tr('unable to record session: {value_1}').format(value_1=ex))
+        return None
+    session['guard'] = {'mode': decision.mode, 'wanted': name, 'wanted_fp': fp, 'base_fp': base_fp}
+    if decision.active:
+        env[launch_guard.MODE_ENV] = decision.mode
+        text = tr('Safe launch') + ': ' + text.format(value_1=name, value_2=decision.crashes)
+        err(text)
+        run_target.notify('DRSTool', text)
+    try:
+        rc, session = supervise(store, session, cmd, env, warn=err)
+        if session.get('error'):
+            err(tr('cannot run {value_1}: {value_2}').format(value_1=cmd[0], value_2=session['error']))
+        if decision.mode == launch_guard.PROFILE and launch_guard.is_good(session):
+            copies.save(game_key, fp=fp, name=name, profile=prof, env=overrides, saved_at=session['ended_at'])
+    except (OSError, ValueError) as ex:
+        err(tr('session could not be saved: {value_1}').format(value_1=ex))
+        rc = 1
+    return rc
 
 
 def _record_cli(argv) -> int:
@@ -791,11 +845,13 @@ def cli_exec(argv) -> None:
         sys.exit(2)
     cut = argv.index('--', 2)
     options = argv[2:cut]
-    strict, pairs = False, []
+    strict, guard, pairs = False, False, []
     while options:
         flag = options.pop(0)
         if flag == '--strict':
             strict = True
+        elif flag == '--guard':
+            guard = True
         else:
             pairs.append((flag, options.pop(0) if options else None))
     if cut == len(argv) - 1 or (pairs and pairs[-1][1] is None):
@@ -820,10 +876,18 @@ def cli_exec(argv) -> None:
         sys.exit(status)
     prof = profiles[name] if name else None
     for layer in layers:
-        name = _resolve_profile(profiles, layer, err)
-        if not name:
+        top = _resolve_profile(profiles, layer, err)
+        if not top:
             sys.exit(2)
-        prof = profiles[name] if prof is None else overlay_profile(prof, profiles[name])
+        prof = profiles[top] if prof is None else overlay_profile(prof, profiles[top])
+    if guard and prof is not None and os.environ.get(launch_guard.SKIP_ENV) != '1':
+        if game_key:
+            status = _guarded_run(prof, profiles.get(name), overrides, name or layers[-1], game_key,
+                                  argv[cut + 1:], err)
+            if status is not None:
+                sys.exit(status)
+        else:
+            err(tr('--guard needs to know the game (--game-key); starting without it'))
     env, cmd = run_argv(prof or {}, argv[cut + 1:])
     if game_key:
         env = {run_target.KEY_ENV: game_key, **env}

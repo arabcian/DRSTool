@@ -94,6 +94,12 @@ def is_live_command(text: str) -> bool:
     return bool(_LIVE_RE.fullmatch(text or ""))
 
 
+def has_guard(text: str) -> bool:
+    """The live line in `text` asks for a safe launch."""
+    found = _LIVE_RE.search(text or "")
+    return bool(found) and " --guard" in found.group(0)
+
+
 def live_payload(line: str) -> dict:
     """Launch payload that sets nothing itself: writing it also clears what was written before."""
     return {"env": {}, "drs": {}, "arch": "", "gs_on": False, "gs_flags": {}, "mangohud": False,

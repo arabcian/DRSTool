@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Callable, Dict, List, Mapping, Optional, Sequence, Set
 
 from . import live_process
+from .launch_guard import MODE_ENV
 from .live_process import PROC, mapped_components, read_proc_environ, read_proc_modules
 from .provenance import inspect_environment
 from .run_target import KEY_ENV
@@ -33,7 +34,7 @@ _LISTS = {"WINEDLLOVERRIDES": ";", "LD_PRELOAD": ":", "LD_LIBRARY_PATH": ":", "P
 @dataclass
 class Check:
     status: str                                       # ok | problem | unverified
-    reason: str = ""                                  # unverified: not-found | unreadable | cancelled
+    reason: str = ""                                  # unverified: not-found | unreadable | guarded | cancelled
     pid: int = 0
     reached: List[str] = field(default_factory=list)
     missing: List[str] = field(default_factory=list)
@@ -182,6 +183,8 @@ def watch(key: str, expected: Mapping[str, str], *, prefix: Optional[Path] = Non
         return Check("unverified", "not-found")
     if last.env is None:
         return Check("unverified", "unreadable", last.pid)
+    if last.env.get(MODE_ENV):
+        return Check("unverified", "guarded", last.pid)  # safe launch replaced the settings on purpose
     result = compare(expected, last.env)
     result.pid = last.pid
     until = clock() + dll_wait                       # the game loads its graphics libraries a little later

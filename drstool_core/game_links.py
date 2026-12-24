@@ -8,7 +8,8 @@ One JSON file, $XDG_CONFIG_HOME/drstool/game_links.json:
                             "applied_at": 1730000000.0,
                             "target": {"kind": "steam", "key": "42", "path": ".../localconfig.vdf",
                                        "title": "Cool Game  [42]",
-                                       "mode": "live" only if the live line was written},
+                                       "mode": "live" only if the live line was written,
+                                       "guard": true if that line has --guard},
                             "appid": "42", "frametime": "/path/run.csv"}}}
 
 Game keys are game_scan.GameEntry.key ("steam:<appid>", "lutris:<config>", "heroic:<app>",
@@ -210,7 +211,8 @@ class LinkStore:
         self._change(fn)
 
     def set_field(self, key: str, field: str, value, *, name: str = "") -> None:
-        """Per-game extras the card remembers: "appid", "frametime", "check" (last launch check)."""
+        """Per-game extras the card remembers: "appid", "frametime", "check" (last launch check),
+        "guard_retry" (time of the last "try the settings again")."""
         def fn(g):
             e = g.setdefault(key, {})
             if value:
