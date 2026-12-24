@@ -45,7 +45,7 @@ assumed to match an FPS cap.
 - Preview of the resulting command/environment before applying
 
 ### Environment Variables
-The Environment tab covers 352 variables in these groups:
+The Environment tab covers 405 variables in these groups:
 
 - **DXVK** (incl. `DXVK_HUD` flag grid and the `DXVK_CONFIG` key picker)
 - **DXVK forks**: d7vk, dxvk-low-latency, dxvk-gplasync-lowlatency, DXVK-Sarek (each labelled with the Proton fork it belongs to)

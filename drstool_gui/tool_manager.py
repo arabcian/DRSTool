@@ -276,8 +276,8 @@ def _tm_prio(tool: TMTool, name: str) -> int:
     if tool.id in ("proton-cachyos", "proton-wineland"):
         m = _TM_HWCAP.search(name)
         return int(m.group(1) or 1) if m else 0
-    if tool.id == "ge-proton":          # 11-18+ ship GE-Proton11-19.tar.gz and GE-Proton11-19-x86_64.tar.gz
-        return 0 if "x86_64" in name else 1
+    if tool.id == "ge-proton":          # 11-19 ships both; the bare GE-Proton11-19.tar.gz is a misnamed upload
+        return 1 if "x86_64" in name else 0
     return 0
 
 

@@ -321,7 +321,8 @@ class DriftCatalogTests(unittest.TestCase):
 
     def test_builtin_fork_sources(self):
         srcs = {s["key"]: s for s in self.m.DRIFT_SOURCES}
-        for k in ("dxvk-ll", "dxvk-gplall", "dxvk-sarek", "d7vk", "vkd3d-ll", "dxvk-gplasync", "proton-ge", "proton-cachyos"):
+        for k in ("dxvk-ll", "dxvk-gplall", "dxvk-sarek", "d7vk", "vkd3d-ll", "dxvk-gplasync", "proton-ge", "proton-cachyos",
+                  "proton-wineland"):
             self.assertEqual(srcs[k]["kind"], "fork")
             self.assertIsNone(srcs[k]["ref"])                                   # never a pinned branch
             self.assertIn(srcs[k]["base"], srcs)

@@ -975,7 +975,7 @@
    "True",
    "False"
   ],
-  "[DXVK-Sarek] Set True to ignore application gamma ramps when troubleshooting game-controlled brightness or colour. Default: False."
+  "[d7vk | DXVK-Sarek] Set True to ignore application gamma ramps when troubleshooting game-controlled brightness or colour. Default: False."
  ],
  [
   "ddraw.legacyDeviceNames",
@@ -984,7 +984,7 @@
    "True",
    "False"
   ],
-  "[DXVK-Sarek] Set True to report legacy Direct3D device names for games that match the exact name. Default: False."
+  "[d7vk | DXVK-Sarek] Set True to report legacy Direct3D device names for games that match the exact name. Default: False."
  ],
  [
   "dxvk.zeroShaderScratchMemory",
@@ -1012,5 +1012,510 @@
    "False"
   ],
   "[dxvk-low-latency ≥3.2-beta5] For the fork's Reflex: pace on the render-end markers and ignore present markers, which some Unity games do not send. Default False."
+ ],
+ [
+  "dxvk.enableDescriptorUpdateTemplates",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[DXVK ≥3.0.2] Update descriptors through templates. Default True in 32-bit games, where the normal path is slow under Wine; can be slower in 64-bit games on some drivers."
+ ],
+ [
+  "d3d11.computeCbvAsSsbo",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[Proton-Wineland] Bind constant buffers as storage buffers in compute shaders. For testing Direct3D 11 compute problems with descriptor heaps."
+ ],
+ [
+  "dxvk.shaderCompilationMethod",
+  "enum",
+  [
+   "dyasync",
+   "async",
+   "none"
+  ],
+  "[DXVK-Sarek] What happens when a pipeline is not compiled yet. dyasync (default): draw with the closest ready pipeline meanwhile. async: skip the object until it is ready. none: compile at draw time and stutter. DXVK_SHADER_COMPILATION_METHOD overrides it. In multiplayer games use it at your own risk."
+ ],
+ [
+  "dxvk.asyncCompileThreshold",
+  "num",
+  "2",
+  "[dxvk-gplasync-lowlatency] How careful Async is, from 0 to 6 (default 2). Lower values mean less stutter but more graphical errors; 0 usually works for D3D8/9 games, 1-2 for D3D10/11."
+ ],
+ [
+  "dxvk.enableStateCache",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[DXVK-Sarek] Keep the pipeline state cache on disk (default True), so shaders seen before are compiled at the next start."
+ ],
+ [
+  "d3d11.dcSingleUseMode",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[DXVK-Sarek] Assume that command lists from deferred contexts are used once (default True). Set False if a game renders wrongly; that can cost a lot of performance."
+ ],
+ [
+  "d3d9.supportVCache",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[DXVK-Sarek] Answer the vertex cache query. Default True on NVIDIA, False on other GPUs."
+ ],
+ [
+  "dxgi.tearFree",
+  "enum",
+  [
+   "Auto",
+   "True",
+   "False"
+  ],
+  "[DXVK-Sarek] D3D10/11 form of dxvk.tearFree. True: no tearing while in-game Vsync is off. False: tears instead of stuttering at low FPS while Vsync is on."
+ ],
+ [
+  "d3d9.tearFree",
+  "enum",
+  [
+   "Auto",
+   "True",
+   "False"
+  ],
+  "[DXVK-Sarek] D3D9 form of dxvk.tearFree. True: no tearing while in-game Vsync is off. False: tears instead of stuttering at low FPS while Vsync is on."
+ ],
+ [
+  "dxgi.numBackBuffers",
+  "num",
+  "0",
+  "[DXVK-Sarek] Number of swap chain images for D3D10/11 (0 = automatic). tearFree may need a higher value."
+ ],
+ [
+  "d3d9.numBackBuffers",
+  "num",
+  "0",
+  "[DXVK-Sarek] Number of swap chain images for D3D9 (0 = automatic). tearFree may need a higher value."
+ ],
+ [
+  "d3d9.enableDialogMode",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[DXVK-Sarek] Start in dialog box mode, which disables exclusive fullscreen (default False)."
+ ],
+ [
+  "d3d9.noExplicitFrontBuffer",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[DXVK-Sarek] Do not create an explicit front buffer (default False)."
+ ],
+ [
+  "dxgi.emulateUMA",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[DXVK-Sarek] Report video memory as shared memory, like an integrated GPU. For games that assume an Intel GPU when NVAPI and AGS are missing (default False)."
+ ],
+ [
+  "dxvk.shrinkNvidiaHvvHeap",
+  "enum",
+  [
+   "Auto",
+   "True",
+   "False"
+  ],
+  "[DXVK-Sarek] Do not use NVIDIA's CPU-visible video memory heap. Works around a bug of older NVIDIA drivers; Auto applies it where needed."
+ ],
+ [
+  "d3d11.maxDynamicImageBufferSize",
+  "num",
+  "-1",
+  "[DXVK-Sarek] Largest dynamic image, in KB, that is kept in a mapped buffer. Higher can save memory and PCIe traffic but may make the CPU wait for the GPU more; -1 turns it off (default)."
+ ],
+ [
+  "d3d11.maxImplicitDiscardSize",
+  "num",
+  "256",
+  "[DXVK-Sarek] Largest staging resource, in KB, that gets new memory on a write instead of waiting for the GPU (default 256). Too high can cause memory problems; -1 turns it off."
+ ],
+ [
+  "d3d9.evictManagedOnUnlock",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[DXVK-Sarek] Drop the system-memory copy of managed resources once they are unlocked (default False). Saves address space in 32-bit games."
+ ],
+ [
+  "d3d11.constantBufferRangeCheck",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[DXVK-Sarek] Check the range of dynamically indexed constant buffers in shaders. On by default except on AMD."
+ ],
+ [
+  "d3d11.enableRtOutputNanFixup",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[DXVK-Sarek] Replace invalid (NaN) values written to render targets with zero (default False). Try it for black or flickering spots."
+ ],
+ [
+  "d3d11.floatControls",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[dxvk-gplasync-lowlatency | DXVK-Sarek] Tell the driver how shaders expect floating-point edge cases to behave (default True). False can work around driver bugs."
+ ],
+ [
+  "d3d11.invariantPosition",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[dxvk-gplasync-lowlatency | DXVK-Sarek] Keep vertex positions identical between passes to avoid flickering surfaces (Z-fighting). Default True; costs a little performance."
+ ],
+ [
+  "d3d11.zeroInitWorkgroupMemory",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[dxvk-gplasync-lowlatency | DXVK-Sarek] Clear the shared memory of compute shaders first (default False). For games that read it uninitialised; can reduce performance."
+ ],
+ [
+  "d3d11.forceVolatileTgsmAccess",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[dxvk-gplasync-lowlatency] Insert barriers after writes to the shared memory of compute shaders (default False). Only for games that do not synchronise it; costs performance."
+ ],
+ [
+  "d3d11.sincosEmulation",
+  "enum",
+  [
+   "Auto",
+   "True",
+   "False"
+  ],
+  "[dxvk-gplasync-lowlatency] Own sine/cosine approximation for D3D11. Auto uses it only on drivers with poor precision; True costs some performance. Upstream DXVK calls it dxvk.lowerSinCos."
+ ],
+ [
+  "d3d9.sincosEmulation",
+  "enum",
+  [
+   "Auto",
+   "True",
+   "False"
+  ],
+  "[dxvk-gplasync-lowlatency] Own sine/cosine approximation for D3D9. Auto uses it only on drivers with poor precision; True costs some performance."
+ ],
+ [
+  "d3d9.invariantPosition",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[dxvk-gplasync-lowlatency | DXVK-Sarek] Keep vertex positions identical between passes in D3D9 to avoid flickering surfaces (Z-fighting). Default True."
+ ],
+ [
+  "d3d9.strictConstantCopies",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[dxvk-gplasync-lowlatency | DXVK-Sarek] Always copy shader-defined constants when a shader uses relative addressing (default False). Correctness option for wrong lighting or geometry."
+ ],
+ [
+  "d3d9.strictPow",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[dxvk-gplasync-lowlatency | DXVK-Sarek] Handle pow(0,0) the way D3D9 does (default True). False is slightly faster but can cause wrong colours."
+ ],
+ [
+  "d3d9.longMad",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[DXVK-Sarek] Compute multiply-add in two steps (default False). Fixes flickering in games whose depth pass does not match the main pass exactly."
+ ],
+ [
+  "d3d9.alphaTestWiggleRoom",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[DXVK-Sarek] Allow a small tolerance in alpha tests (default False). For foliage or fences that vanish or flicker because of rounding."
+ ],
+ [
+  "d3d9.generalHazards",
+  "enum",
+  [
+   "Auto",
+   "True",
+   "False"
+  ],
+  "[DXVK-Sarek] Extra image transitions when a game reads a texture it is drawing to. Auto is on except on NVIDIA."
+ ],
+ [
+  "d3d9.splitSamplerSlots",
+  "enum",
+  [
+   "Auto",
+   "True",
+   "False"
+  ],
+  "[DXVK-Sarek] Give each image type of a sampler its own binding. Needed only on MoltenVK (macOS); Auto handles it."
+ ],
+ [
+  "d3d9.forceSwapchainMSAA",
+  "num",
+  "-1",
+  "[DXVK-Sarek] Force this MSAA level on the D3D9 back buffer: 2, 4 or 8 (0 = off, -1 = the game's choice)."
+ ],
+ [
+  "d3d9.supportD32",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[DXVK-Sarek] Offer the D32 depth format to the game (default True)."
+ ],
+ [
+  "d3d9.allowDiscard",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[DXVK-Sarek] Honour the DISCARD flag when a game locks a buffer (default True). False can fix broken geometry in misbehaving games, at a cost."
+ ],
+ [
+  "d3d9.allowDoNotWait",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[DXVK-Sarek] Honour the DONOTWAIT flag when a game locks a resource (default True)."
+ ],
+ [
+  "d3d9.allowDirectBufferMapping",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[DXVK-Sarek] Map buffers directly for the CPU (default True). False goes through a copy, which helps some broken games."
+ ],
+ [
+  "ddraw.backBufferResize",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[d7vk | DXVK-Sarek] Use the current display resolution for the back buffer when the game asks for a larger one (default False). Helps fullscreen on Wayland, but games that lock the back buffer can break."
+ ],
+ [
+  "ddraw.preserveAspectRatio",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[d7vk | DXVK-Sarek] Keep the original aspect ratio when ddraw.backBufferResize is on (default True)."
+ ],
+ [
+  "ddraw.emulateFSAA",
+  "enum",
+  [
+   "False",
+   "True",
+   "Forced"
+  ],
+  "[d7vk | DXVK-Sarek] Full-scene antialiasing through MSAA up to 4x. True: offer it to the game. Forced: apply it always. Costs performance and can cause artefacts."
+ ],
+ [
+  "ddraw.autoGenMipMaps",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[d7vk | DXVK-Sarek] Create all texture mip levels on the GPU (default False). Usually faster and fixes some bad mip maps, but can break other games."
+ ],
+ [
+  "ddraw.alternatePixelCenter",
+  "enum",
+  [
+   "False",
+   "True",
+   "Legacy"
+  ],
+  "[d7vk | DXVK-Sarek] Half-pixel correction for striped background textures, e.g. the retail Resident Evil 1/2. True: fixed-function transforms. Legacy: vertices processed on the CPU."
+ ],
+ [
+  "ddraw.supportD16",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[d7vk | DXVK-Sarek] Offer 16-bit depth buffers (default True). False can make a game use 24-bit depth and stop distant flickering, but some games then crash."
+ ],
+ [
+  "ddraw.emulateFrontBuffer",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[d7vk | DXVK-Sarek] Upload the front buffer again from its DirectDraw surface (default False). For missing background images; slower."
+ ],
+ [
+  "ddraw.forceLegacyPresent",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[d7vk | DXVK-Sarek] Keep the picture from flickering in early games that draw straight to the front buffer (default False)."
+ ],
+ [
+  "ddraw.forceDCForwarding",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[d7vk | DXVK-Sarek] Send all GDI drawing (GetDC/ReleaseDC) straight to the D3D9 surfaces (default False). Can be faster or slower, depending on the game."
+ ],
+ [
+  "ddraw.forceLegacyBuffers",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[d7vk | DXVK-Sarek] Old buffer locking behaviour: DISCARD counts only for DYNAMIC + WRITEONLY buffers (default False). Correctness option; costs performance."
+ ],
+ [
+  "ddraw.forceMultiThreaded",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[d7vk | DXVK-Sarek] Protect the device for use from several threads (default False). For games that crash because they do not ask for it."
+ ],
+ [
+  "ddraw.forceLegacyAspectRatio",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[d7vk | DXVK-Sarek] List only 4:3 and 5:4 resolutions (default False). For games such as Earth 2150 that crash on widescreen modes."
+ ],
+ [
+  "ddraw.forceLegacyModeFilter",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[d7vk | DXVK-Sarek] Hide resolutions above 2048 pixels in either direction, as Windows' DirectDraw did (default False)."
+ ],
+ [
+  "ddraw.maskLowRefreshRateModes",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[d7vk | DXVK-Sarek] Hide display modes below 60 Hz (default True)."
+ ],
+ [
+  "ddraw.mask32BitModes",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[d7vk | DXVK-Sarek] Hide 32-bit colour modes and report the desktop as 16-bit, for games that refuse to start in 32-bit colour (default False)."
+ ],
+ [
+  "ddraw.mask8BitModes",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[d7vk | DXVK-Sarek] Hide 8-bit colour modes, for games that misbehave when they are listed (default False)."
+ ],
+ [
+  "ddraw.report8BitMode",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[d7vk | DXVK-Sarek] Report the desktop as 8-bit colour, for games that insist on it at startup (default False)."
+ ],
+ [
+  "ddraw.glideCompatibilityMode",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[d7vk | DXVK-Sarek] Report a 3dfx Voodoo card so that games such as GTA 2 offer Glide, for use with a Glide wrapper (default False)."
+ ],
+ [
+  "ddraw.inverseLodBiasScale",
+  "enum",
+  [
+   "True",
+   "False"
+  ],
+  "[d7vk | DXVK-Sarek] Reverse the direction of the mip map bias, as the Direct3D 5/6 documentation describes it (default False). Try it when textures are too blurry or too sharp."
  ]
 ]
