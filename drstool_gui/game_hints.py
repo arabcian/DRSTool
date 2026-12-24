@@ -6,6 +6,7 @@ import json
 import os
 import re
 import tarfile
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -320,7 +321,7 @@ def parse_community_reports(j, names: set, cap: int = 600) -> dict:
 
 PROTONDB_DUMP_BASE = "https://raw.githubusercontent.com/bdefore/protondb-data/master/reports/"
 _IDX_MONTHS = 12                      # reports older than this are not kept in the index
-_IDX_MEM: dict = {"mtime": None, "data": None}
+_IDX_MEM: tuple = (None, None, {})     # (file version, header, {appid: (offset, bytes)})
 
 
 def _index_path() -> Path:
@@ -428,33 +429,91 @@ def build_env_index(stream, dump_name: str, progress=None) -> dict:
     flush()
     for lst in by_app.values():
         lst.sort(key=lambda x: -(x["t"] or 0))
-    data = {"v": 1, "dump": dump_name, "built": time.time(), "scanned": scanned, "kept": kept, "by_app": by_app}
+    head = {"dump": dump_name, "built": time.time(), "scanned": scanned, "kept": kept}
+    _write_env_index(head, by_app)
+    return dict(head, by_app=by_app)
+
+
+# File layout: a header line, then one line per game, "<appid>\t<JSON list of its reports>". Only the
+# position of each line stays in memory; the whole index as Python objects took several times its
+# file size and was parsed on the GUI thread.
+_IDX_V = 2
+_IDX_LOCK = threading.RLock()          # the Community tips page and the look-up worker both read it
+
+
+def _write_env_index(head: dict, by_app: Dict[str, list]):
+    def dump(x):
+        return json.dumps(x, ensure_ascii=False, separators=(",", ":")).encode("utf-8", "replace")
     p = _index_path()
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
+    with open(tmp, "wb") as f:
+        f.write(dump(dict(head, v=_IDX_V, games=len(by_app))) + b"\n")
+        for app, items in by_app.items():
+            if not app.isalnum():              # not an appid, and a tab or line break would break the layout
+                continue
+            f.write(app.encode() + b"\t" + dump(items) + b"\n")
     os.replace(tmp, p)
-    _IDX_MEM["mtime"] = None
-    return data
+
+
+def _read_env_index() -> tuple:
+    """(open file, header, {appid: (offset, bytes)}) of the current index; raises OSError / ValueError."""
+    global _IDX_MEM
+    p = _index_path()
+    f = open(p, "rb")
+    try:
+        st = os.fstat(f.fileno())
+        version = (str(p), st.st_ino, st.st_mtime_ns, st.st_size)
+        known, head, where = _IDX_MEM
+        if known != version:
+            first = f.readline()
+            head = json.loads(first)
+            if not isinstance(head, dict):
+                raise ValueError("not a report index")
+            if head.get("v") != _IDX_V:            # one JSON object, written by older versions
+                by_app = head.pop("by_app")
+                del first
+                f.close()
+                _write_env_index(head, by_app)
+                return _read_env_index()
+            where, pos = {}, len(first)
+            for line in f:
+                where[line[:line.index(b"\t")].decode()] = (pos, len(line))
+                pos += len(line)
+            _IDX_MEM = (version, head, where)
+        return f, head, where
+    except BaseException:
+        f.close()
+        raise
+
+
+def _open_env_index() -> tuple:
+    with _IDX_LOCK:
+        return _read_env_index()
 
 
 def load_env_index() -> Optional[dict]:
-    p = _index_path()
+    """Header of the local report index (dump, built, kept, games …), or None without one."""
     try:
-        mt = p.stat().st_mtime
-        if _IDX_MEM["mtime"] != mt:
-            _IDX_MEM["data"], _IDX_MEM["mtime"] = json.loads(p.read_text()), mt
-        return _IDX_MEM["data"]
-    except (OSError, ValueError):
+        f, head, _where = _open_env_index()
+    except (OSError, ValueError, KeyError, AttributeError):
         return None
+    f.close()
+    return head
 
 
 def reports_for_app(appid: str) -> Optional[dict]:
     """Reports dict (same shape parse_community_reports returns) from the local index, or None."""
-    idx = load_env_index()
-    if not idx:
+    try:
+        f, idx, where = _open_env_index()
+        with f:
+            items = []
+            if str(appid) in where:
+                pos, size = where[str(appid)]
+                f.seek(pos)
+                items = json.loads(f.read(size).split(b"\t", 1)[1])
+    except (OSError, ValueError, KeyError, AttributeError):
         return None
-    items = idx["by_app"].get(str(appid), [])
     pv: Dict[str, int] = {}
     for it in items:
         if it.get("proton"):

@@ -773,7 +773,7 @@ class GuiTests(unittest.TestCase):
     # ── add to Steam ────────────────────────────────────────────────────────
     def test_add_to_steam(self):
         m = self.m
-        w = self.win._steam_shortcuts
+        w = self.win.sync_page("Add to Steam")
         w.rescan()
         self.pump()
         self.assertEqual(w._acct.count(), 1)
@@ -848,7 +848,7 @@ class GuiTests(unittest.TestCase):
                 self.assertNotIn("prelaunch_command", keys)
                 self.assertNotIn("postexit_command", keys)
                 self.assertTrue(keys["prefix_command"].startswith(f"{ls._LGTUNE_SESSION_PATH} --polkit --nice "))
-                sc = self.win._shortcut
+                sc = self.win.sync_page("Shortcut")
                 sc._lg.setEnabled(True)
                 sc._lg.setChecked(True)
                 script = sc.build_script()
@@ -859,7 +859,7 @@ class GuiTests(unittest.TestCase):
                 self.assertNotIn("--polkit", keys["prefix_command"])
         finally:
             ls._chk_lgtune.setChecked(False)
-            self.win._shortcut._lg.setChecked(False)
+            self.win.sync_page("Shortcut")._lg.setChecked(False)
 
     # ── DLL manager ─────────────────────────────────────────────────────────
     def test_dll_manager(self):

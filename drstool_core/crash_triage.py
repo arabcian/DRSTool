@@ -38,6 +38,22 @@ _FINGERPRINT = {
     "max_latency_frames": re.compile(r"maximum latency of (\d+) frames"),
     "exit_code": re.compile(r"return code:? (-?\d+)"),
 }
+# Lower-case substrings, one of which every match contains: most log lines are decided by these
+# instead of by a dozen regexes. A key without an entry always runs its regex.
+_GATES = {
+    "xid-69": ("xid",), "xid": ("xid",),
+    "device-lost": ("device",),
+    "reflex-mfg": ("failed",),
+    "vkd3d_config": ("vkd3d_config",),
+    "dxvk_version": ("dxvk: v",),
+    "game_version": ("gameversion: ",),
+    "runner": ("/bin/", "/files/"),
+    "swapchain_images": ("swapchain images",),
+    "swapchain_buffers": ("creating swapchain",),
+    "max_latency_frames": ("maximum latency",),
+    "exit_code": ("return code",),
+}
+_FINGERPRINT_GATES = [(_GATES.get(key, ("",)), key, rx) for key, rx in _FINGERPRINT.items()]
 _GAME_TS = re.compile(r"^\((\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\)")
 CONTEXT_LINES = 8
 
@@ -75,6 +91,7 @@ def triage(lines: Iterable[str], *,
     context: list = []
     nvrm: list = []
     first = last = None
+    rules = [(_GATES.get(r["id"], ("",)), r) for r in RULES]
 
     def with_kernel_log():
         yield from lines
@@ -90,9 +107,24 @@ def triage(lines: Iterable[str], *,
                 first, last = first or m.group(1), m.group(1)
         if "NVRM" in line or "Xid" in line:
             nvrm.append(line)
-        rule = next((r for r in RULES if r["rx"].search(line)), None)
+        low = line.lower()
+        rule = None
+        for gates, r in rules:
+            for gate in gates:
+                if gate in low:
+                    break
+            else:
+                continue
+            if r["rx"].search(line):
+                rule = r
+                break
         if not rule or rule["kind"] != "noise":
-            for key, rx in _FINGERPRINT.items():
+            for gates, key, rx in _FINGERPRINT_GATES:
+                for gate in gates:
+                    if gate in low:
+                        break
+                else:
+                    continue
                 m = rx.search(line)
                 if m:
                     fp[key] = m.group(1)

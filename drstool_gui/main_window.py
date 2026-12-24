@@ -406,7 +406,11 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         self._sync_tabs = QTabWidget()
         self._right_stack.addWidget(self._sync_tabs)
 
+        self._sync_pages: Dict[str, QWidget] = {}
+        self._sync_lazy: Dict[str, tuple] = {}
+
         def _sync_tab(widget, title):
+            self._sync_pages[title] = widget
             idx = self._sync_tabs.addTab(widget, tr(title))
             self._sync_tabs.tabBar().setTabData(idx, title)
 
@@ -415,12 +419,23 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
             sc.setWidgetResizable(True)
             _sync_tab(sc, title)
             sc.setWidget(widget)
+            self._sync_pages[title] = widget
+
+        def _lazy_tab(factory, title, scrolled=False):
+            # Built on the first visit: these five held a quarter of all widgets of the window.
+            page = QScrollArea() if scrolled else QWidget()
+            if scrolled:
+                page.setWidgetResizable(True)
+            else:
+                QVBoxLayout(page).setContentsMargins(0, 0, 0, 0)
+            _sync_tab(page, title)
+            self._sync_lazy[title] = (page, factory)
 
         # Launcher sync tabs: runnable line + Lutris + Steam + Heroic + Bottles
         self._launch_line = LaunchLineWidget()
         _sync_tab(self._launch_line, "Launch line")
         self._lutris_sync_widget = LutrisSyncWidget(self.settings_manager)
-        self._env_widget.env_changed.connect(self._lutris_sync_widget._update_preview)
+        self._env_widget.env_changed.connect(self._lutris_sync_widget.schedule_preview)
         _scrolled_tab(self._lutris_sync_widget, "Lutris")
         self._steam_sync = LauncherSyncWidget(SteamBackend())
         self._heroic_sync = LauncherSyncWidget(HeroicBackend())
@@ -428,17 +443,12 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         for _w, _t in ((self._steam_sync, "Steam"), (self._heroic_sync, "Heroic"),
                        (self._bottles_sync, "Bottles")):
             _scrolled_tab(_w, _t)
-        self._dxvk_conf = DxvkConfWidget()
-        _sync_tab(self._dxvk_conf, "dxvk.conf")
-        self._shortcut = ShortcutWidget()
-        _sync_tab(self._shortcut, "Shortcut")
-        self._steam_shortcuts = SteamShortcutsWidget()
-        _scrolled_tab(self._steam_shortcuts, "Add to Steam")
-        self._history = HistoryWidget(self.settings_manager)
-        _sync_tab(self._history, "History")
-        self._nip_import = NipImportWidget(self.settings_manager)
-        _sync_tab(self._nip_import, "Import .nip")
-        self._sync_tabs.currentChanged.connect(lambda _i: self._refresh_sync_previews())
+        _lazy_tab(DxvkConfWidget, "dxvk.conf")
+        _lazy_tab(ShortcutWidget, "Shortcut")
+        _lazy_tab(SteamShortcutsWidget, "Add to Steam", scrolled=True)
+        _lazy_tab(lambda: HistoryWidget(self.settings_manager), "History")
+        _lazy_tab(lambda: NipImportWidget(self.settings_manager), "Import .nip")
+        self._sync_tabs.currentChanged.connect(self._on_sync_tab)
 
         # Page 7: Game card (Games tab)
         self._game_card = GameCardWidget(self.settings_manager, self._right_stack)
@@ -452,7 +462,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
 
         # Wire the Gamescope CLI-flag builder into the Lutris sync mapping
         self._lutris_sync_widget.set_gamescope_widget(self._gamescope)
-        self._gamescope.changed.connect(self._lutris_sync_widget._update_preview)
+        self._gamescope.changed.connect(self._lutris_sync_widget.schedule_preview)
 
         self._right_stack.setCurrentIndex(self.PAGE_EMPTY)
 
@@ -590,15 +600,28 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
             if ev:
                 self._env_editor.set_var(ev)
 
+    def sync_page(self, title: str) -> QWidget:
+        """The widget of a launcher sync tab, by its untranslated title. Built on first use."""
+        page, factory = self._sync_lazy.pop(title, (None, None))
+        if page is not None:
+            w = self._sync_pages[title] = factory()
+            if isinstance(page, QScrollArea):
+                page.setWidget(w)
+            else:
+                page.layout().addWidget(w)
+        return self._sync_pages[title]
+
+    def _on_sync_tab(self, index: int):
+        self.sync_page(self._sync_tabs.tabBar().tabData(index))      # also for a tab restored before the window shows
+        self._refresh_sync_previews()
+
     def _refresh_sync_previews(self):
         # Runs 200 ms after every edit; the Steam/Heroic previews re-read and
         # re-parse localconfig.vdf / JSON each time. Only worth it while shown —
         # _switch_tab() refreshes when the Profiles tab is opened.
         if not self._sync_tabs.isVisible():
             return
-        w = self._sync_tabs.currentWidget()
-        if isinstance(w, QScrollArea):
-            w = w.widget()
+        w = self.sync_page(self._sync_tabs.tabBar().tabData(self._sync_tabs.currentIndex()))
         for fn in ("refresh_preview", "refresh"):
             if hasattr(w, fn):
                 getattr(w, fn)()

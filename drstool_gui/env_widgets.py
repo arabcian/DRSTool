@@ -514,7 +514,7 @@ class EnvVarEditorWidget(QWidget):
             group.addButton(btn)
             btn.clicked.connect(lambda checked, o=opt: self._toggle_enum_option(o))
             buttons.append(btn)
-        self._control_layout.addWidget(option_flow(buttons))
+        self._control_layout.addWidget(option_flow(buttons, self._control_widget))
 
     def _toggle_enum_option(self, opt: str):
         """Enum env-var button click: clicking the currently-set option
@@ -542,7 +542,7 @@ class EnvVarEditorWidget(QWidget):
         # We keep a local dict so toggle logic can read state without re-querying widgets
         self._vkd3d_btns: Dict[str, QPushButton] = {}
 
-        host = QWidget()
+        host = QWidget(self._control_widget)   # born in place: a later reparent styles every child again
         host.setUpdatesEnabled(False)          # build off-screen, paint once
         host.setStyleSheet(_CFG_PAGE_QSS)
         grid = QGridLayout(host)
@@ -626,7 +626,7 @@ class EnvVarEditorWidget(QWidget):
                   if not (k in DXVK_CONFIG_KEY_NAMES and v is not None)]
 
         self._dxvkcfg_widgets: Dict[str, QWidget] = {}
-        host = QWidget()
+        host = QWidget(self._control_widget)   # born in place: a later reparent styles every child again
         host.setUpdatesEnabled(False)          # build off-screen, paint once
         host.setStyleSheet(_CFG_PAGE_QSS)
         grid = QGridLayout(host)
@@ -671,6 +671,8 @@ class EnvVarEditorWidget(QWidget):
                 d = QLabel(tr(desc))
                 d.setObjectName("cfgDesc")
                 d.setWordWrap(True)
+                d.setMinimumWidth(120)
+                d.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Minimum)     # else the last lines are cut off
                 grid.addWidget(lbl, r, 0)
                 grid.addWidget(w, r, 1)
                 grid.addWidget(d, r, 2)
@@ -765,7 +767,7 @@ class EnvVarEditorWidget(QWidget):
             btn.setChecked(opt in active_plain)
             btn.toggled.connect(lambda checked, o=opt: self._on_flag_toggled(o, checked))
             self._flag_btns[opt] = btn
-        self._control_layout.addWidget(option_flow(list(self._flag_btns.values()), FLAG_BTN_SS))
+        self._control_layout.addWidget(option_flow(list(self._flag_btns.values()), self._control_widget, FLAG_BTN_SS))
 
         if param_options:
             hint = QLabel(tr("Also available (type manually, comma-separated): ") + ", ".join(param_options))

@@ -4,8 +4,8 @@ import logging
 import re
 import sys
 
-from PySide6.QtCore import QEvent, QObject, QProcess, QSettings, Qt
-from PySide6.QtGui import QColor, QIcon, QPixmap
+from PySide6.QtCore import QObject, QProcess, QSettings, Qt
+from PySide6.QtGui import QColor, QIcon, QPixmap, QShowEvent
 from PySide6.QtWidgets import (
     QAbstractButton, QAbstractItemView, QAbstractSlider, QAbstractSpinBox, QCheckBox, QComboBox,
     QDialog, QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
@@ -302,8 +302,12 @@ class UXFilter(QObject):
                     _a11y_label(w)
 
     def eventFilter(self, obj, ev):           # noqa: N802
+        # Python runs this for every event of the whole application. Comparing the wrapper's class
+        # costs a quarter of ev.type() == QEvent.Show, which builds an enum member each time.
+        if type(ev) is not QShowEvent:
+            return False
         try:
-            if ev.type() == QEvent.Show and isinstance(obj, QWidget):
+            if isinstance(obj, QWidget):
                 self._translate_control(obj)
                 if isinstance(obj, self._A11Y) and not obj.property("_a11y"):
                     obj.setProperty("_a11y", True)

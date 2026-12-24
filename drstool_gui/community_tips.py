@@ -109,7 +109,7 @@ class CommunityTipsWidget(QWidget):
                    value_2=f"{datetime.fromtimestamp(idx.get('built', 0)):%Y-%m-%d}",
                    value_3=idx.get('kept', 0),
                    value_4=_IDX_MONTHS,
-                   value_5=len(idx.get('by_app', {}))))
+                   value_5=idx.get('games', 0)))
         else:
             self._data_lbl.setText(tr("No report data yet. ProtonDB publishes its user reports as a public monthly "
                                       "dump (~70 MB, github.com/bdefore/protondb-data); download it once, it is then "

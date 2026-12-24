@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import io
 import re
+from functools import lru_cache
 from typing import Any
 
 
@@ -22,16 +23,21 @@ def _lutris_env_value(value: Any):
     """
     from ruamel.yaml.scalarstring import DoubleQuotedScalarString
     text = str(value)
+    return DoubleQuotedScalarString(text) if _misread_unquoted(text) else text
+
+
+@lru_cache(maxsize=1024)
+def _misread_unquoted(text: str) -> bool:
+    """PyYAML reads the bare text as something else than a string. Cached: every variable of the
+    profile is asked about again on each preview."""
     try:
         import yaml
-        if not isinstance(yaml.safe_load(text), str):
-            return DoubleQuotedScalarString(text)
     except ImportError:
-        if text.lower() in _YAML11_WORDS:
-            return DoubleQuotedScalarString(text)
+        return text.lower() in _YAML11_WORDS
+    try:
+        return not isinstance(yaml.safe_load(text), str)
     except yaml.YAMLError:
-        pass
-    return text
+        return False
 
 
 def merge_lutris_yaml(original_text: str, system_keys: dict[str, Any],

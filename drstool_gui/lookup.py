@@ -3,6 +3,7 @@ vars, GPU architecture ranking.
 """
 
 import re
+from functools import lru_cache
 from typing import Dict, Optional, TYPE_CHECKING
 
 from drstool_core.models import EnvVarDef, GPUArch, Setting
@@ -35,7 +36,13 @@ _SETTING_BY_INT: Dict[int, Setting] = {int(s.id, 16): s for s in ALL_SETTINGS}
 
 
 def _parse_int_any(raw) -> Optional[int]:
-    t = str(raw if raw is not None else "").strip()
+    return _parse_int_text(str(raw if raw is not None else ""))
+
+
+# The same few hundred ids and values are compared again and again (profile diffs, dirty check).
+@lru_cache(maxsize=4096)
+def _parse_int_text(t: str) -> Optional[int]:
+    t = t.strip()
     if not t:
         return None
     try:
