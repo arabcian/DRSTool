@@ -88,10 +88,13 @@ def merge_lutris_yaml(original_text: str, system_keys: dict[str, Any],
             sys_removed.add(key)
     sys_changed = set()
     for key, value in system_keys.items():
+        # Text gets the same quoting as env values: a bare NO would reach Lutris as false.
+        new = _lutris_env_value(value) if isinstance(value, str) else value
         if key in system and system[key] == value \
-                and isinstance(system[key], bool) == isinstance(value, bool):   # 1 is not true; "a" is a
-            continue
-        system[key] = value
+                and isinstance(system[key], bool) == isinstance(value, bool) \
+                and not (isinstance(new, DoubleQuotedScalarString) and type(system[key]) is str):
+            continue                                    # (1 is not true; "a" is a)
+        system[key] = new
         sys_changed.add(key)
 
     env = system.get('env')

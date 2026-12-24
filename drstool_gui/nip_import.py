@@ -61,7 +61,10 @@ def parse_nip(text: str) -> List[dict]:
 
 def decode_nip_bytes(data: bytes) -> str:
     if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
-        return data.decode("utf-16")
+        try:
+            return data.decode("utf-16")
+        except UnicodeDecodeError as ex:
+            raise ValueError(f"not a valid .nip (XML) file: {ex}") from ex
     return data.decode("utf-8-sig", errors="replace")
 
 

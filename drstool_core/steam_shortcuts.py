@@ -35,13 +35,24 @@ class VdfError(ValueError):
     pass
 
 
+class _FloatBits(float):
+    """A float read from a file, with its original bytes (converting a NaN can change them)."""
+
+    def __new__(cls, raw: bytes):
+        self = super().__new__(cls, struct.unpack("<f", raw)[0])
+        self.raw = raw
+        return self
+
+
 class KV:
     """Ordered, typed key/value map. Values: KV | (type, python value)."""
 
-    __slots__ = ("items",)
+    __slots__ = ("items", "end", "tail")
 
     def __init__(self, items: Optional[List[Tuple[str, object]]] = None):
         self.items: List[Tuple[str, object]] = list(items or [])
+        self.end = T_END            # the end marker this map had in the file
+        self.tail = b""             # root map: end markers / padding after it
 
     # dict-like helpers (case-insensitive lookup, Steam itself is inconsistent:
     # older files say "appname"/"exe", newer ones "AppName"/"Exe")
@@ -104,6 +115,7 @@ def _parse_map(data: bytes, pos: int, depth: int) -> Tuple[KV, int]:
         t = data[pos]
         pos += 1
         if t in (T_END, T_END_ALT):
+            kv.end = t
             return kv, pos
         key, pos = _cstr(data, pos)
         if t == T_MAP:
@@ -129,7 +141,7 @@ def _parse_map(data: bytes, pos: int, depth: int) -> Tuple[KV, int]:
         elif t == T_FLOAT:
             if pos + 4 > n:
                 raise VdfError("truncated float")
-            kv.items.append((key, (t, struct.unpack_from("<f", data, pos)[0])))
+            kv.items.append((key, (t, _FloatBits(data[pos:pos + 4]))))
             pos += 4
         elif t == T_U64:
             if pos + 8 > n:
@@ -148,6 +160,7 @@ def parse(data: bytes) -> KV:
     # The top level is terminated by its own trailing 0x08 (already consumed).
     if data[pos:].strip(b"\x00\x08"):
         raise VdfError("trailing data after the root map")
+    root.tail = data[pos:]
     return root
 
 
@@ -157,7 +170,7 @@ def _dump_map(kv: KV, out: bytearray):
         if isinstance(val, KV):
             out += bytes([T_MAP]) + kb
             _dump_map(val, out)
-            out.append(T_END)
+            out.append(val.end)
             continue
         t, v = val
         out += bytes([t]) + kb
@@ -168,7 +181,7 @@ def _dump_map(kv: KV, out: bytearray):
         elif t in (T_INT, T_PTR, T_COLOR):
             out += struct.pack("<i", int(v))
         elif t == T_FLOAT:
-            out += struct.pack("<f", float(v))
+            out += v.raw if isinstance(v, _FloatBits) else struct.pack("<f", float(v))
         elif t == T_U64:
             out += struct.pack("<Q", int(v))
         else:
@@ -178,8 +191,8 @@ def _dump_map(kv: KV, out: bytearray):
 def dump(root: KV) -> bytes:
     out = bytearray()
     _dump_map(root, out)
-    out.append(T_END)
-    return bytes(out)
+    out.append(root.end)
+    return bytes(out) + root.tail
 
 
 # ── shortcut ids ────────────────────────────────────────────────────────────

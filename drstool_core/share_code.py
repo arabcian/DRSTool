@@ -72,12 +72,15 @@ class DecodedShare:
 
 # ── encoding ────────────────────────────────────────────────────────────────
 
+# Where a home folder can start and end inside a value. _redact() and _expand() use the same
+# rule, so whatever is shortened to "~" on one side is written out again on the other
+# ("/mnt/home/me/x" is another path and stays as it is).
+_START, _END = r"(?<![\w./~-])", r"(?=[/:, ;\"']|$)"
+
+
 def _redact(value: str, home: Optional[str]) -> str:
-    if home and len(home) > 1:
-        value = value.replace(home.rstrip("/") + "/", "~/")
-        if value == home.rstrip("/"):
-            value = "~"
-    return value
+    home = (home or "").rstrip("/")
+    return re.sub(_START + re.escape(home) + _END, "~", value) if home else value
 
 
 def encode(name: str, profile: dict, home: Optional[str] = None) -> str:
@@ -88,7 +91,7 @@ def encode(name: str, profile: dict, home: Optional[str] = None) -> str:
         prof["env_vars"] = {k: _redact(v, home) for k, v in prof["env_vars"].items()}
         prof["gamescope_flags"] = {k: _redact(v, home) for k, v in prof["gamescope_flags"].items()}
     doc = {"v": VERSION, "name": str(name)[:MAX_KEY], "profile": prof}
-    raw = json.dumps(doc, separators=(",", ":"), ensure_ascii=False, sort_keys=True).encode("utf-8")
+    raw = json.dumps(doc, separators=(",", ":"), ensure_ascii=False, sort_keys=True).encode("utf-8", "replace")
     packed = zlib.compress(raw, 9)
     return PREFIX + base64.urlsafe_b64encode(packed).decode("ascii").rstrip("=")
 
@@ -137,7 +140,7 @@ def _unpack(code: str) -> dict:
         raise ShareCodeError("the code is damaged — was it copied completely?")
     try:
         doc = json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, ValueError):
+    except (ValueError, RecursionError):
         raise ShareCodeError("the code does not contain valid profile data")
     if not isinstance(doc, dict):
         raise ShareCodeError("the code does not contain valid profile data")
@@ -230,7 +233,7 @@ def flag_env(env: Dict[str, str]) -> Dict[str, str]:
     return out
 
 
-_TILDE_RE = re.compile(r"(^|[:=, ;])~(?=/|$|[:, ;])")
+_TILDE_RE = re.compile(_START + "~" + _END)
 
 
 def _expand(value: str, home: Optional[str]) -> str:
@@ -238,7 +241,7 @@ def _expand(value: str, home: Optional[str]) -> str:
     A launch line quotes every value, so a literal "~" would never be expanded later."""
     if not home:
         return value
-    return _TILDE_RE.sub(lambda m: m.group(1) + home.rstrip("/"), value)
+    return _TILDE_RE.sub(lambda m: home.rstrip("/"), value)
 
 
 def decode(text: str, home: Optional[str] = None) -> DecodedShare:
