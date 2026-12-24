@@ -24,7 +24,8 @@ app = QApplication.instance() or QApplication([])
 
 class MoveGamesTests(unittest.TestCase):
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
+        # A window of another test in this process can still write to HOME while the folder is deleted.
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(tmp.cleanup)
         self.home = Path(os.path.realpath(tmp.name))
         self.lutris = self.home / "data/lutris"
