@@ -80,5 +80,20 @@ class TelemetryTests(unittest.TestCase):
         self.assertEqual(SessionStore().recent(game_key="custom:telemetry")[0]["telemetry"]["status"], "unavailable")
 
 
+class DisplayTests(unittest.TestCase):
+    def displays(self, count=1):
+        from drstool_core import display_info
+        raw = (Path(__file__).parent / "data" / "edid" / "samsung-odyssey-g8-hdmi.bin").read_bytes()
+        edid = display_info.parse_edid(raw)
+        return display_info.combine([{"connector": f"DP-{i + 1}", "edid": edid} for i in range(count)],
+                                    [{"connector": "DP-1", "width": 3840, "height": 2160, "refresh_hz": 239.99}])
+
+    def test_system_page_lists_displays_with_their_sources(self):
+        from drstool_gui.diag_panels import display_lines
+        text = "\n".join(display_lines(self.displays()))
+        for part in ("DP-1 · Odyssey G8", "3840×2160  (desktop)", "239.99 Hz  (desktop)", "48–120 Hz  (EDID)", "1015 nit"):
+            self.assertIn(part, text)
+
+
 if __name__ == "__main__":
     unittest.main()

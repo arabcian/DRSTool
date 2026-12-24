@@ -15,6 +15,7 @@ from typing import Dict, List, Optional, TYPE_CHECKING
 from PySide6.QtCore import QObject, QSettings, Qt, QThread, Signal
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QWidget
 
+from drstool_core import display_info
 from drstool_core.fsutil import atomic_write
 
 from .i18n import tr
@@ -57,6 +58,7 @@ class SysInfo:
     vulkaninfo_error: str = ""
     session: str = ""
     ntsync_dev: bool = False
+    displays: List[dict] = field(default_factory=list)      # display_info.detect()
     tools: Dict[str, str] = field(default_factory=dict)
     raw_version: str = ""
 
@@ -212,6 +214,7 @@ def probe_system(use_cache: bool = True) -> SysInfo:
         p = shutil.which(t)
         if p:
             si.tools[t] = p
+    si.displays = display_info.detect()
     si.probed = True
     return si
 

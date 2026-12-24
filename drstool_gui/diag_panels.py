@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
-from drstool_core import wayland_probe
+from drstool_core import display_info, wayland_probe
 
 from .i18n import caps, tr
 from .lint import LintIssue
@@ -186,6 +186,35 @@ class WaylandProbeDialog(QDialog):
         self._output.setPlainText("\n".join(lines))
 
 
+def display_source(source: str) -> str:
+    return {"desktop": tr("desktop"), "edid": "EDID"}.get(source, tr("unknown"))
+
+
+def display_lines(displays: list) -> list:
+    """The connected displays as a fixed-width table; every value names its source."""
+    out = []
+    for d in displays:
+        def cell(text, field):
+            return f"{text}  ({display_source(d['source'][field])})"
+        hz, hz_source = display_info.refresh(d)
+        rows = [(tr("Mode"), f"{d['width']}×{d['height']}  ({display_source(d['source']['width'])})"
+                 if d["width"] else tr("unknown")),
+                (tr("Refresh rate"), f"{hz:g} Hz  ({display_source(hz_source)})" if hz else tr("unknown")),
+                (tr("VRR range"), cell(f"{d['vrr_min']}–{d['vrr_max'] or '?'} Hz", "vrr_min")
+                 if d["vrr_min"] else tr("unknown")),
+                (tr("VRR setting"), cell({"never": tr("never"), "always": tr("always"),
+                                          "automatic": tr("automatic")}[d["vrr_policy"]], "vrr_policy")
+                 if d["vrr_policy"] else tr("unknown")),
+                ("HDR", tr("unknown") if d["hdr"] is None else
+                 cell((tr("supported") if d["hdr"] else tr("not supported"))
+                      + (f", {d['hdr_max_nits']} nit" if d["hdr_max_nits"] else ""), "hdr"))]
+        if d["hdr_on"] is not None:
+            rows.append((tr("HDR now"), cell(tr("on") if d["hdr_on"] else tr("off"), "hdr_on")))
+        out.append(display_info.title(d))
+        out += [f"  {label:<18} {value}" for label, value in rows]
+    return out
+
+
 class SystemInfoWidget(QWidget):
     WATCH = [("VK_NV_low_latency2", "Reflex / DXVK low-latency"),
              ("VK_EXT_descriptor_heap", "descriptor heap (DXVK / VKD3D flag)"),
@@ -274,6 +303,9 @@ class SystemInfoWidget(QWidget):
             L.append(tr("/dev/ntsync   : {status}").format(status=tr("present") if si.ntsync_dev else tr("missing")))
             for tname in ("gamescope", "mangohud", "vulkaninfo", "nvidia-smi", "wine", "zstd"):
                 L.append(f"{tname:<13} : {si.tools.get(tname, '—')}")
+            L += ["", tr("Displays"), *(f"  {line}" for line in display_lines(si.displays) or [tr("none found")])]
+            if si.displays:
+                L.append("  " + tr("The VRR range is what the display reports; it does not prove that VRR is on."))
             L.append("")
             if si.vk_ok:
                 for i, g in enumerate(si.vk_gpus):
