@@ -132,6 +132,7 @@ jobs:
           if-no-files-found: error
 
   appimage-start:
+    name: appimage on ${{ matrix.image }}
     needs: appimage
     runs-on: ubuntu-latest
     strategy:
@@ -142,15 +143,15 @@ jobs:
             install: >-
               apt-get update -q && apt-get install -y -q --no-install-recommends libegl1 libgl1 libfontconfig1 libdbus-1-3
               libglib2.0-0 libx11-xcb1 libxcb-glx0 libxcb-randr0 libxcb-shape0 libxcb-shm0 libxcb-sync1 libxcb-xfixes0
-              libxcb-render0 libwayland-client0 libwayland-cursor0 libwayland-egl1 fonts-dejavu-core xvfb xauth weston
+              libxcb-render0 libwayland-client0 libwayland-cursor0 libwayland-egl1 fonts-dejavu-core xvfb xauth weston fuse3
           - image: fedora:latest
             install: >-
               dnf install -y -q findutils libglvnd-egl libglvnd-glx mesa-libEGL fontconfig dbus-libs glib2 libX11-xcb libxcb
-              libwayland-client libwayland-cursor libwayland-egl dejavu-sans-fonts xorg-x11-server-Xvfb xauth weston
+              libwayland-client libwayland-cursor libwayland-egl dejavu-sans-fonts xorg-x11-server-Xvfb xauth weston fuse3
           - image: archlinux:latest
             install: >-
               pacman -Syu --noconfirm --noprogressbar libglvnd mesa fontconfig dbus glib2 libx11 libxcb wayland
-              ttf-dejavu xorg-server-xvfb xorg-xauth weston
+              ttf-dejavu xorg-server-xvfb xorg-xauth weston fuse3
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
@@ -161,6 +162,7 @@ jobs:
         env:
           INSTALL: ${{ matrix.install }}
         run: >-
-          docker run --rm -v "$PWD:/src" -w /src -e INSTALL ${{ matrix.image }}
-          bash -c '(eval "$INSTALL") > /tmp/install.log 2>&1 || { tail -30 /tmp/install.log; exit 1; }
+          docker run --rm --device /dev/fuse --cap-add SYS_ADMIN --security-opt apparmor=unconfined
+          -v "$PWD:/src" -w /src -e INSTALL ${{ matrix.image }}
+          bash -c '(eval "$INSTALL") > /tmp/install.log 2>&1 || { tail -30 /tmp/install.log; exit 1; };
           scripts/appimage-smoke.sh appimage/*.AppImage'

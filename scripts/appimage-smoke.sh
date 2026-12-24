@@ -11,6 +11,7 @@ image="$work/my apps/$(basename -- "$1")"             # a path with a space, as 
 cp -- "$1" "$image"
 chmod +x "$image"
 { [[ -e /dev/fuse ]] && command -v fusermount3 fusermount >/dev/null; } || export APPIMAGE_EXTRACT_AND_RUN=1
+echo "start: $([[ -n "${APPIMAGE_EXTRACT_AND_RUN:-}" ]] && echo unpacked || echo mounted with FUSE)"
 export HOME="$work/home"
 unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME
 mkdir -p "$HOME/.config/drstool"
