@@ -44,6 +44,8 @@ Bu bulut ortamında yapılamayanlar. Gereken: NVIDIA ekran kartlı ve Codeberg'e
 
 ## Katalogların karşılaştırıldığı sürümler
 
-DXVK 3.2.1 · vkd3d-proton 3.2 · dxvk-nvapi 0.9.3 · gamescope 3.17.3 · MangoHud 0.8.5-rc2 · GE-Proton11-19 ·
-Proton-CachyOS 11.0-20261204 · dwproton 11.0-20 · dxvk-low-latency 3.2-beta5 · DXVK-Sarek 1.15.0 · d7vk 2.5 ·
-NVIDIA 620.85.02 · winetricks `cee3f9a`
+DXVK 3.2.1 · vkd3d-proton 3.2 · dxvk-nvapi 0.9.3 · gamescope 3.17.4 · MangoHud 0.8.5-rc2 · GE-Proton11-19 ·
+Proton-CachyOS 11.0-20261204 · Proton-Wineland 11.0-20261222 · dwproton 11.0-20 · dxvk-low-latency 3.2-beta5 · DXVK-Sarek 1.15.0 · d7vk 2.5 ·
+NVIDIA 620.85.02, Vulkan beta 621.73.07 · winetricks `cee3f9a`
+
+Son karşılaştırma: 24 Aralık 2026. dwproton ve Luxtorpeda sürüm listelerine bu ortamdan erişilemediği için yeniden bakılmadı.

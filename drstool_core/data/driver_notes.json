@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "source": "NVIDIA Linux driver release notes and README files up to 620.85.02; vkd3d-proton 3.2 change log. Checked 2026-12-22.",
+  "source": "NVIDIA Linux driver release notes and README files up to 620.85.02 and of the Vulkan beta drivers up to 621.73.07; vkd3d-proton 3.2 change log. Checked 2026-12-24.",
   "notes": [
     {
       "id": "explicit-sync-var",
@@ -89,6 +89,30 @@
       "below": "615.78.08",
       "general": true,
       "msg": "The Last of Us Part II can show corruption on this driver; fixed in 615.78.08."
+    },
+    {
+      "id": "device-groups-wayland",
+      "sev": "info",
+      "from": "610.43.02",
+      "below": "620.70.06",
+      "all": ["env:PROTON_ENABLE_WAYLAND", "env:__VK_ENABLE_DEVICE_GROUPS"],
+      "msg": "__VK_ENABLE_DEVICE_GROUPS can cause corruption or flickering on multi-GPU Wayland systems with this driver; fixed in 620.70.06."
+    },
+    {
+      "id": "beta-pipeline-libraries",
+      "sev": "warn",
+      "from": "621",
+      "below": "621.73.04",
+      "general": true,
+      "msg": "This Vulkan beta driver can lose the GPU device or crash with pipeline libraries and pipeline binaries; fixed in 621.73.04."
+    },
+    {
+      "id": "beta-embedded-heap",
+      "sev": "info",
+      "from": "621",
+      "below": "621.73.07",
+      "general": true,
+      "msg": "Shader creation can fail with descriptor heaps on this Vulkan beta driver; fixed in 621.73.07."
     }
   ]
 }

@@ -123,6 +123,8 @@ DRIFT_SOURCES += [
                        "master", "Proton", optional=True),
     _drift_fork_source("proton", "proton-cachyos", "Proton-CachyOS", "github", "CachyOS/proton-cachyos",
                        "cachyos_main", "Proton", discover=["**/proton"], optional=True),
+    _drift_fork_source("proton", "proton-wineland", "Proton-Wineland", "github", "nanomatters/proton-cachyos",
+                       "master", "Proton", optional=True),
 ]
 
 

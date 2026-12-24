@@ -40,7 +40,7 @@ drstool --compat-check "Gaming" --dxvk-version 3.0 --dxvk-build upstream
 - Uygulamadan önce ortaya çıkacak komut/ortamın önizlemesi
 
 ### Ortam Değişkenleri
-Ortam sekmesi aşağıdaki gruplarda 352 değişkeni kapsar:
+Ortam sekmesi aşağıdaki gruplarda 405 değişkeni kapsar:
 
 - **DXVK** (`DXVK_HUD` bayrak tablosu ve `DXVK_CONFIG` anahtar seçici dahil)
 - **DXVK çatalları**: d7vk, dxvk-low-latency, dxvk-gplasync-lowlatency, DXVK-Sarek (hangi Proton çatalına ait olduğu etiketli)
