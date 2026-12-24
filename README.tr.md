@@ -266,6 +266,7 @@ Arayüzü, vk_flip_meter katmanını, masaüstü girdisini ve simgeyi kurar. lut
 python3 -m unittest discover -s tests -p 'test_core.py' -v     # drstool_core, Qt gerekmez
 QT_QPA_PLATFORM=offscreen python3 -m unittest tests.test_gui -v  # arayüz uçtan uca, sahte ev klasörüyle
 bash lutris-game-tune-main/tests/run-tests.sh                   # lutris-game-tune (normal kullanıcı olarak)
+scripts/test-flm-runtime.sh                                     # FLM, gerçek Vulkan yükleyicisiyle (lavapipe, vkcube, Xvfb)
 ```
 
 ## Gentoo'ya kurulum

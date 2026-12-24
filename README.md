@@ -271,6 +271,7 @@ Installs the GUI, the vk_flip_meter layer, the desktop entry and the icon. lutri
 python3 -m unittest discover -s tests -p 'test_core.py' -v     # drstool_core, no Qt needed
 QT_QPA_PLATFORM=offscreen python3 -m unittest tests.test_gui -v  # GUI end-to-end, fake home folder
 bash lutris-game-tune-main/tests/run-tests.sh                   # lutris-game-tune (as a normal user)
+scripts/test-flm-runtime.sh                                     # FLM under the real Vulkan loader (lavapipe, vkcube, Xvfb)
 ```
 
 ## Installing on Gentoo

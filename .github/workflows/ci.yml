@@ -52,6 +52,25 @@ jobs:
       - name: Sanitizer compile checks (does not assert GPU runtime correctness)
         run: bash scripts/test-flm-sanitizers.sh
 
+  flm-runtime:
+    # Not blocking yet: remove continue-on-error after 20 clean runs in a row.
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - name: Vulkan loader, lavapipe and vkcube
+        run: >-
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends
+          cmake g++ libvulkan-dev vulkan-tools mesa-vulkan-drivers xvfb xauth
+      - name: FLM under the real Vulkan loader (FPS cap on software Vulkan)
+        run: bash scripts/test-flm-runtime.sh "${RUNNER_TEMP}/flm-runtime"
+      - name: Keep logs and captures
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: flm-runtime
+          path: ${{ runner.temp }}/flm-runtime
+
   package-smoke:
     runs-on: ubuntu-latest
     steps:
