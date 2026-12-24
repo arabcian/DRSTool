@@ -39,6 +39,7 @@ from .external_change import ExternalChangeBanner, ExternalChangeWatcher
 from .extra_tools import ExtraToolsWidget
 from .favorites import FAVS, install_fav_menu
 from .game_card import GameCardWidget, GameListWidget
+from .full_backup_ui import BackupDialog, ProfileMirror, recover_interrupted as recover_restore
 from .gamescope import GamescopeFlagsWidget
 from .history import HistoryWidget
 from .launch_import import looks_like_launch_text
@@ -322,6 +323,7 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         _mm.addAction(tr("Appearance…\tCtrl+,")).triggered.connect(self.open_appearance)
         _mm.addAction(tr("Keyboard shortcuts\tF1")).triggered.connect(self.open_shortcuts)
         _mm.addAction(tr("Background tasks")).triggered.connect(self._tasks_menu)
+        _mm.addAction(tr("Full backup…")).triggered.connect(lambda: BackupDialog(self).exec())
         _mm.addAction(tr("What changed?")).triggered.connect(self.open_changes)
         self._updates_act = _mm.addAction(tr("Check for updates"))
         self._updates_act.triggered.connect(lambda: self._updates.check_now())
@@ -669,6 +671,8 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         self._chip_new.setVisible(self._sidebar_stack.currentIndex() == self.TAB_ENV)
         QTimer.singleShot(300, SYSHUB.refresh)
         QTimer.singleShot(400, recover_interrupted)
+        QTimer.singleShot(400, recover_restore)
+        self._mirror = ProfileMirror(self, self._ext_banner)
         self._updates = UpdateNotifier(self)
         self._changes = ChangeWatcher(self)
         self._changes.changed.connect(self._update_changes_btn)

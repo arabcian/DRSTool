@@ -112,6 +112,8 @@ def _cli_parse(argv):
     g.add_argument("--migrate-runner", metavar=("OLD", "NEW"), nargs="*",
                    help=tr("move every game from one Proton/Wine build to another (preview with --dry-run); "
                            "--migrate-runner --undo reverts the last move"))
+    g.add_argument("--backup", metavar="FILE", help=tr("save profiles, game links, catalog, recipes and settings in one file"))
+    g.add_argument("--restore-backup", metavar="FILE", help=tr("restore such a file (preview with --dry-run)"))
     g.add_argument("--archive-health", action="store_true", help=tr("check the saved offline tool archives (JSON)"))
     g.add_argument("--explain-setting", metavar="NAME", help=tr("show what a setting needs and what overrides it (JSON)"))
     g.add_argument("--storage-budget", action="store_true", help=tr("disk space used by DRSTool data per game (JSON)"))
@@ -527,7 +529,8 @@ def _incident_cli(argv) -> int:
 _FEATURE_COMMANDS = ('--restore-preview', '--prefix-map', '--session-files', '--trials',
                      '--trial-end', '--trial-run', '--tool-usage', '--archive-health',
                      '--explain-setting', '--storage-budget', '--driver-check',
-                     '--modernize', '--whats-new', '--migrate-runner')
+                     '--modernize', '--whats-new', '--migrate-runner', '--backup',
+                     '--restore-backup')
 
 
 def _scan_games():
@@ -546,7 +549,7 @@ def _features_cli(argv) -> int:
     """Restore preview, prefix map, session folders, trials, tool usage, archive
     health, setting dependencies, storage budget, driver notes, outdated settings and
     catalog news. Only --restore-preview --apply, --archive-health --remove, --trial-end,
-    --trial-run, --modernize --apply and --migrate-runner write anything."""
+    --trial-run, --modernize --apply, --migrate-runner, --backup and --restore-backup write anything."""
     mode = argv[0]
     parser = _ArgumentParser(prog=f'drstool {mode}', allow_abbrev=False)
     command = []
@@ -584,6 +587,18 @@ def _features_cli(argv) -> int:
         parser.add_argument('--dry-run', action='store_true', help=tr('only print the changes'))
         parser.add_argument('-y', '--yes', action='store_true', help=tr('write without asking'))
         parser.add_argument('--undo', action='store_true', help=tr('put the files of the last move back'))
+    elif mode == '--backup':
+        parser.add_argument('file', type=Path)
+    elif mode == '--restore-backup':
+        parser.add_argument('file', type=Path)
+        parser.add_argument('--dry-run', action='store_true', help=tr('only print the changes'))
+        parser.add_argument('-y', '--yes', action='store_true', help=tr('write without asking'))
+        parser.add_argument('--mode', choices=('merge', 'replace'), default='merge',
+                            help=tr('merge adds what is missing here (default), replace takes the backup'))
+        parser.add_argument('--part', action='append', default=[], metavar='NAME=MODE',
+                            help=tr('another mode for one part, e.g. profiles=replace or appearance=skip'))
+        parser.add_argument('--drop-flagged', action='store_true',
+                            help=tr('leave out variables that load libraries, programs or shell code'))
     elif mode == '--archive-health':
         parser.add_argument('--verify', action='store_true', help=tr('recompute every SHA-512 (slow)'))
         parser.add_argument('--remove', type=Path, nargs='+', default=[],
@@ -670,6 +685,8 @@ def _features_cli(argv) -> int:
             if bool(opts.undo) == bool(opts.old or opts.new) or bool(opts.old) != bool(opts.new):
                 parser.error(tr('expected OLD NEW, or --undo'))
             return _migrate_runner(opts)
+        if mode in ('--backup', '--restore-backup'):
+            return _backup(opts, mode)
         if mode == '--archive-health':
             from drstool_core import archive_health
             if opts.remove:
@@ -714,6 +731,49 @@ def _features_cli(argv) -> int:
         print(tr('drstool: {value_1}: {value_2}').format(value_1=mode, value_2=ex), file=sys.stderr)
         return 2
     return 2
+
+
+def _backup(opts, mode) -> int:
+    from drstool_core import full_backup as fb
+    from .full_backup_ui import count_text, flagged_text, read_settings, save_settings, SECTION_NAMES
+    if mode == '--backup':
+        if opts.file.exists():
+            fb.read(opts.file)                # only an older backup is overwritten
+        data = fb.collect(read_settings())
+        fb.write(opts.file, data)
+        print(tr('Backup saved: {value_1}').format(value_1=opts.file))
+        print(tr('Included: {value_1}').format(value_1=', '.join(tr(SECTION_NAMES[s]) for s in data)))
+        print(tr('Not included: {value_1}').format(value_1=', '.join(tr(n) for n in fb.LEFT_OUT)))
+        return 0
+    modes = dict.fromkeys(fb.SECTIONS, opts.mode)
+    for part in opts.part:
+        name, _sep, value = part.partition('=')
+        if name not in fb.SECTIONS or value not in fb.MODES:
+            raise ValueError(tr('expected --part NAME=MODE with NAME in {value_1} and MODE in {value_2}').format(
+                value_1=', '.join(fb.SECTIONS), value_2=', '.join(fb.MODES)))
+        modes[name] = value
+    data = fb.read(opts.file)
+    settings = read_settings()
+    todo = fb.plan(data, modes, settings, keep_flagged=not opts.drop_flagged)
+    for section in data:
+        count = todo.counts.get(section)
+        print(f"{section} [{modes[section]}]: {count_text(count) if count is not None else '-'}")
+    if todo.held_back:
+        print(tr('Not added, because the base profile is different here: {value_1}').format(
+            value_1=', '.join(todo.held_back)), file=sys.stderr)
+    if (flags := flagged_text(data)) and not opts.drop_flagged:
+        print(tr('These load libraries, programs or shell code:') + '\n' + flags, file=sys.stderr)
+    if opts.dry_run or not todo:
+        return 0
+    if not opts.yes:
+        if not sys.stdin.isatty():
+            print('drstool: ' + tr('refusing to write without --yes (use --dry-run to preview)'), file=sys.stderr)
+            return 1
+        if input(tr('Write these changes? [y/N] ')).strip().lower() not in ('y', 'yes'):
+            return 1
+    folder = fb.apply(todo, settings, save_settings)
+    print(tr('Backup restored. The state before is in {value_1}').format(value_1=folder))
+    return 0
 
 
 def _migrate_runner(opts) -> int:

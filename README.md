@@ -118,6 +118,10 @@ The card only reads files; nothing is downloaded unless you press *Fetch*.
 
 **What changed?** A page in the Games tab for "it worked yesterday": a new NVIDIA driver with its known problems, games that now run with another Proton / Wine build, DLLs that DRSTool installed and something replaced, games behind their profile, profiles with outdated settings, and new versions found by the update check. Each row says when it was noticed and has one button that fixes it or opens the right place. *Got it* removes a row; *⋯* hides a whole kind. The first run only records the starting point. The comparison runs in the background after the start and after a library scan; the `Δ` button on the top bar shows the count.
 
+**Full backup.** *Menu › Full backup…* or `drstool --backup FILE` saves everything you made in DRSTool in one zip: profiles, which game uses which profile, personal catalog, recipes, `dxvk/` files, `flm.conf`, favorites and appearance. The dialog lists what stays out (caches, DLL backups, sessions, the draft, `/etc/lutris-game-tune.conf`). Paths of your home folder are written as `~`, and file paths of games are left out, so the file fits another computer; there, games show as *linked, not written yet*. The file can hold tokens from your environment variables, so only you can read it. Restoring shows what changes and lets you add, replace or skip each part; variables that load libraries or programs are listed first. The state before is kept under `~/.local/state/drstool/full-backups/`. A damaged file is refused before anything changes.
+
+In the same dialog you can choose a folder that always holds one file per profile, for git or Syncthing. DRSTool never sends it anywhere. When a file there changes, a banner offers to take the change or to keep yours.
+
 ### Launchers and sync
 The sync tabs write the current configuration to wherever the game is started from. Every write keeps a timestamped backup.
 
@@ -209,6 +213,8 @@ These print JSON. Only `--restore-preview --apply`, `--archive-health --remove`,
 | `drstool --driver-check [PROFILE] [--driver-version X]` | what the installed NVIDIA driver version means for the profiles: variables it does not read yet, and known problems a later version fixes, with that version (from NVIDIA's release notes). The linter shows the same notes for the settings in use |
 | `drstool --modernize [PROFILE] [--apply]` | settings that current DXVK, vkd3d-proton and Proton releases no longer read, with their replacement (e.g. `DXVK_FRAME_RATE` → `dxvk.maxFrameRate`). Settings a fork chosen in the profile still reads are left alone. Without `--apply` nothing is written; the linter offers the same steps as one-click fixes |
 | `drstool --whats-new` | what the last catalog update added and changed. The *New* chip in the Environment tab lists the new variables |
+| `drstool --backup FILE` | save profiles, game links, catalog, recipes and settings in one file; an existing file is only replaced if it is such a backup |
+| `drstool --restore-backup FILE [--dry-run] [-y] [--mode merge\|replace] [--part NAME=MODE]… [--drop-flagged]` | restore it. `merge` (default) adds what is missing. Parts: `profiles`, `links`, `catalog`, `recipes`, `dxvk`, `flm`, `favorites`, `appearance`; the mode of a part can also be `skip` |
 
 ### Lutris notes
 Lutris writes to its own config as well; if you edit a game in both places, use the external-change banner (above) and *Load from selected game* to bring DRSTool back in sync.
@@ -228,6 +234,8 @@ One check can run by itself, and only if you switch it on: *Menu › Appearance 
 | `~/.local/state/drstool/draft.json` | unsaved edits, until they are saved or discarded |
 | `~/.local/state/drstool/updates.json` | last update check, announced and skipped versions |
 | `~/.local/state/drstool/last_seen.json` | what the *What changed?* page compares with |
+| `~/.local/state/drstool/full-backups/` | the state before each restore |
+| `~/.local/state/drstool/mirror.json` | what was written to the profile folder last |
 | `~/.local/state/drstool/runner-migrations/` | launcher files before and during a *Move games* run (last 20) |
 | `~/.cache/drstool/hints/`, `~/.cache/drstool/logs/` | Game hints cache; logs written when "Enable logging vars" is used |
 | `~/.local/share/drstool/dll-backups/` | originals of DLLs replaced by the DLL Manager (last 10 per game) |

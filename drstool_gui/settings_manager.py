@@ -434,6 +434,10 @@ class SettingsManager(QObject):
             self._current_profile = None
         return self._commit_profiles(snapshot)
 
+    def disk_differs(self) -> bool:
+        """profiles.json was written by something else and not reloaded yet."""
+        return self._file_sha(self._profiles_path()) != self._last_disk_sha
+
     def reload_from_disk(self, merge: bool) -> str:
         """Adopt an externally modified profiles.json. merge=True keeps our profiles on
         name conflicts and only adds the ones that exist solely on disk."""

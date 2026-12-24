@@ -47,6 +47,11 @@ class FavoritesStore(QObject):
         except Exception:
             _log.debug("ignored error", exc_info=True)
 
+    def reload(self) -> None:
+        """The settings were changed elsewhere (a restored backup)."""
+        self._data = None
+        self.changed.emit()
+
     def is_fav(self, kind: str, key: str) -> bool:
         return key in self._load().get(kind, [])
 

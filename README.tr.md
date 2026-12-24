@@ -113,6 +113,10 @@ Kart yalnızca dosya okur; *Fetch*'e basmadıkça hiçbir şey indirilmez.
 
 **Ne değişti?** Oyunlar sekmesinde "dün çalışıyordu" sorusunun sayfası: yeni NVIDIA sürücüsü ve bilinen sorunları, başka bir Proton / Wine sürümüyle çalışan oyunlar, DRSTool'un kurup başka bir şeyin değiştirdiği DLL'ler, profilinin gerisinde kalan oyunlar, eskimiş ayarlı profiller ve güncelleme denetiminin bulduğu yeni sürümler. Her satırda ne zaman fark edildiği ve düzelten ya da doğru yeri açan tek bir düğme vardır. *Gördüm* satırı kaldırır, *⋯* o türün tamamını gizler. İlk çalıştırma yalnızca başlangıç durumunu kaydeder. Karşılaştırma açılıştan ve kitaplık taramasından sonra arka planda yapılır; üst çubuktaki `Δ` düğmesi sayıyı gösterir.
 
+**Tam yedek.** *Menü › Tam yedek…* veya `drstool --backup DOSYA`, DRSTool'da yaptığınız her şeyi tek zip dosyasına kaydeder: profiller, hangi oyunun hangi profili kullandığı, kişisel katalog, tarifler, `dxvk/` dosyaları, `flm.conf`, favoriler ve görünüm. Dışarıda kalanlar pencerede yazar (önbellekler, DLL yedekleri, oturumlar, taslak, `/etc/lutris-game-tune.conf`). Ev klasörünüzün yolları `~` olarak yazılır, oyunların dosya yolları alınmaz; böylece dosya başka bir bilgisayara uyar ve oyunlar orada *bağlı, henüz yazılmadı* görünür. Dosyada ortam değişkenlerinizdeki erişim anahtarları bulunabilir, bu yüzden yalnızca siz okuyabilirsiniz. Geri yüklerken neyin değişeceği gösterilir ve her bölüm için ekleme, değiştirme veya atlama seçilir; kitaplık ya da program yükleyen değişkenler önceden listelenir. Önceki durum `~/.local/state/drstool/full-backups/` altında saklanır. Bozuk dosya, hiçbir şey değişmeden reddedilir.
+
+Aynı pencerede, git veya Syncthing için her profili ayrı dosya olarak tutan bir klasör seçebilirsiniz. DRSTool bu klasörü hiçbir yere göndermez. Oradaki bir dosya değişirse bir şerit, değişikliği almayı veya sizinkini korumayı önerir.
+
 ### Başlatıcılar ve senkronizasyon
 Senkronizasyon sekmeleri geçerli yapılandırmayı oyunun başlatıldığı yere yazar. Her yazmada zaman damgalı yedek alınır.
 
@@ -204,6 +208,8 @@ Bunlar JSON yazdırır. Yalnızca `--restore-preview --apply`, `--archive-health
 | `drstool --driver-check [PROFİL] [--driver-version X]` | kurulu NVIDIA sürücü sürümünün profiller için anlamı: sürücünün henüz okumadığı değişkenler ve sonraki bir sürümün düzelttiği bilinen sorunlar, düzelten sürümle birlikte (NVIDIA sürüm notlarından). Linter aynı notları kullanımdaki ayarlar için gösterir |
 | `drstool --modernize [PROFİL] [--apply]` | güncel DXVK, vkd3d-proton ve Proton sürümlerinin artık okumadığı ayarlar ve yerlerine geçenler (ör. `DXVK_FRAME_RATE` → `dxvk.maxFrameRate`). Profilde seçili bir çatalın hâlâ okuduğu ayarlara dokunulmaz. `--apply` olmadan hiçbir şey yazılmaz; linter aynı adımları tek tıkla düzeltme olarak sunar |
 | `drstool --whats-new` | son katalog güncellemesinin eklediği ve değiştirdiği öğeler. Environment sekmesindeki *New* çipi yeni değişkenleri listeler |
+| `drstool --backup DOSYA` | profilleri, oyun bağlarını, kataloğu, tarifleri ve ayarları tek dosyaya kaydeder; var olan dosya yalnızca böyle bir yedekse değiştirilir |
+| `drstool --restore-backup DOSYA [--dry-run] [-y] [--mode merge\|replace] [--part AD=KİP]… [--drop-flagged]` | geri yükler. `merge` (varsayılan) eksikleri ekler. Bölümler: `profiles`, `links`, `catalog`, `recipes`, `dxvk`, `flm`, `favorites`, `appearance`; bir bölümün kipi `skip` de olabilir |
 
 ### Lutris notları
 Lutris de kendi yapılandırmasına yazar; bir oyunu iki yerde de düzenlerseniz yukarıdaki dış değişiklik şeridini ve *Seçili oyundan yükle* düğmesini kullanarak DRSTool'u yeniden eşitleyin.
@@ -223,6 +229,8 @@ Kendiliğinden çalışabilen tek denetim vardır, o da siz açarsanız: *Menü 
 | `~/.local/state/drstool/draft.json` | kaydedilene veya bırakılana kadar kaydedilmemiş düzenlemeler |
 | `~/.local/state/drstool/updates.json` | son güncelleme denetimi, bildirilen ve atlanan sürümler |
 | `~/.local/state/drstool/last_seen.json` | *Ne değişti?* sayfasının karşılaştırdığı durum |
+| `~/.local/state/drstool/full-backups/` | her geri yüklemeden önceki durum |
+| `~/.local/state/drstool/mirror.json` | profil klasörüne en son yazılanlar |
 | `~/.local/state/drstool/runner-migrations/` | *Oyunları taşı* işleminden önceki başlatıcı dosyaları (son 20) |
 | `~/.cache/drstool/hints/`, `~/.cache/drstool/logs/` | Game hints önbelleği; "Enable logging vars" ile yazılan loglar |
 | `~/.local/share/drstool/dll-backups/` | DLL Manager'ın değiştirdiği DLL'lerin orijinalleri (oyun başına son 10) |
