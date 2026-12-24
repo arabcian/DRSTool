@@ -19,6 +19,7 @@ python -m unittest discover -s tests -p test_feature_ideas.py -v
 python -m unittest discover -s tests -p test_review_fixes.py -v
 python -m unittest discover -s tests -p test_quality_of_life.py -v
 python -m unittest discover -s tests -p test_driver_modernize.py -v
+python -m unittest discover -s tests -p test_properties_core.py -v   # needs hypothesis; skips otherwise
 bash lutris-game-tune-main/tests/run-tests.sh
 bash lutris-game-tune-main/tests/wrapper-tests.sh   # needs root; skips otherwise
 gcc -Wall -Wextra -Werror -fsyntax-only lutris-game-tune-main/lutris-game-tune-wrapper.c

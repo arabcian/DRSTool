@@ -7,7 +7,7 @@ python - <<'PY'
 import importlib.util
 import shutil
 missing = []
-for name in ('PySide6', 'yaml', 'ruamel', 'pytest'):
+for name in ('PySide6', 'yaml', 'ruamel', 'pytest', 'hypothesis'):
     ok = importlib.util.find_spec(name) is not None
     print(f'{name}: {"available" if ok else "MISSING"}')
     if not ok: missing.append(name)

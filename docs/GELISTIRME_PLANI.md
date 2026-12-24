@@ -22,7 +22,7 @@ bölüneceğidir.
 
 | Sıra | No | İş | Aşama | Efor | PR | Önce bitmesi gereken | Durum |
 |---|---|---|---|---|---|---|---|
-| 1 | 29 | Rastgele girdiyle ayrıştırıcı testleri | 0 | S | 1 | yok | Başlamadı |
+| 1 | 29 | Rastgele girdiyle ayrıştırıcı testleri | 0 | S | 1 | yok | Bitti |
 | 2 | 20 | Profil dosyasına şema sürümü | 0 | S | 1 | 29 | Başlamadı |
 | 3 | 24 | Sürüm yayın hattı | 0 | S | 1 | yok | Başlamadı |
 | 4 | 30a | Canlı süreç mantığını çekirdeğe taşıma | 1 | S | 1 | yok | Başlamadı |
