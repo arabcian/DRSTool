@@ -1,0 +1,1676 @@
+{
+"not-probed": {
+"dlss-latest": {
+"ops": [
+[
+"drs",
+"0x10E41DF3",
+"0xffffff"
+],
+[
+"drs",
+"0x10E41DF7",
+"0xffffff"
+],
+[
+"env",
+"PROTON_DLSS_UPGRADE",
+"1"
+]
+],
+"met": true
+},
+"dlaa": {
+"ops": [
+[
+"drs",
+"0x10E41DF4",
+"0x1"
+],
+[
+"drs",
+"0x10AFB768",
+"0x4"
+]
+],
+"met": true
+},
+"mfg-4x": {
+"ops": [
+[
+"drs",
+"0x104D6667",
+"0x3"
+],
+[
+"drs",
+"0x10E41DF1",
+"0xffffff"
+]
+],
+"met": true
+},
+"dlss-verify": {
+"ops": [
+[
+"env",
+"PROTON_DLSS_INDICATOR",
+"1"
+],
+[
+"env",
+"DXVK_NVAPI_LOG_LEVEL",
+"info"
+]
+],
+"met": true
+},
+"reflex-vk": {
+"ops": [
+[
+"env",
+"DXVK_NVAPI_VKREFLEX",
+"1"
+],
+[
+"env_unset",
+"DISABLE_DXVK_NVAPI_VKREFLEX",
+null
+]
+],
+"met": true
+},
+"smooth-motion": {
+"ops": [
+[
+"env",
+"NVPRESENT_ENABLE_SMOOTH_MOTION",
+"1"
+]
+],
+"met": true
+},
+"hdr-wayland": {
+"ops": [
+[
+"env",
+"PROTON_ENABLE_WAYLAND",
+"1"
+],
+[
+"env",
+"DXVK_HDR",
+"1"
+],
+[
+"env",
+"PROTON_ENABLE_HDR",
+"1"
+],
+[
+"env_unset",
+"DXVK_NO_HDR",
+null
+]
+],
+"met": true
+},
+"hdr-gamescope": {
+"ops": [
+[
+"gs_on",
+"enabled",
+"on"
+],
+[
+"gs_flag",
+"--hdr-enabled",
+""
+],
+[
+"env",
+"DXVK_HDR",
+"1"
+],
+[
+"env_unset",
+"DXVK_NO_HDR",
+null
+]
+],
+"met": true
+},
+"shader-cache": {
+"ops": [
+[
+"env",
+"__GL_SHADER_DISK_CACHE",
+"1"
+],
+[
+"env",
+"__GL_SHADER_DISK_CACHE_SIZE",
+"10737418240"
+],
+[
+"env",
+"__GL_SHADER_DISK_CACHE_SKIP_CLEANUP",
+"1"
+],
+[
+"env",
+"PROTON_LOCAL_SHADER_CACHE",
+"1"
+]
+],
+"met": true
+},
+"hybrid-dgpu": {
+"ops": [
+[
+"env",
+"__NV_PRIME_RENDER_OFFLOAD",
+"1"
+],
+[
+"env",
+"__VK_LAYER_NV_optimus",
+"NVIDIA_only"
+],
+[
+"env",
+"__GLX_VENDOR_LIBRARY_NAME",
+"nvidia"
+],
+[
+"env_unset",
+"DRI_PRIME",
+null
+]
+],
+"met": true
+},
+"ntsync": {
+"ops": [
+[
+"env",
+"PROTON_USE_NTSYNC",
+"1"
+],
+[
+"env_unset",
+"PROTON_NO_NTSYNC",
+null
+]
+],
+"met": true
+},
+"dxvk-lowlatency": {
+"ops": [
+[
+"env",
+"PROTON_DXVK_LOWLATENCY",
+"1"
+]
+],
+"met": true
+},
+"lsfg-vk": {
+"ops": [
+[
+"env",
+"LSFGVK_ENV",
+"1"
+],
+[
+"env",
+"LSFGVK_MULTIPLIER",
+"2"
+],
+[
+"env_unset",
+"NVPRESENT_ENABLE_SMOOTH_MOTION",
+null
+]
+],
+"met": true
+}
+},
+"amd": {
+"dlss-latest": {
+"ops": [
+[
+"drs",
+"0x10E41DF3",
+"0xffffff"
+],
+[
+"drs",
+"0x10E41DF7",
+"0xffffff"
+],
+[
+"env",
+"PROTON_DLSS_UPGRADE",
+"1"
+]
+],
+"met": false
+},
+"dlaa": {
+"ops": [
+[
+"drs",
+"0x10E41DF4",
+"0x1"
+],
+[
+"drs",
+"0x10AFB768",
+"0x4"
+]
+],
+"met": false
+},
+"mfg-4x": {
+"ops": [
+[
+"drs",
+"0x104D6667",
+"0x3"
+],
+[
+"drs",
+"0x10E41DF1",
+"0xffffff"
+]
+],
+"met": false
+},
+"dlss-verify": {
+"ops": [
+[
+"env",
+"PROTON_DLSS_INDICATOR",
+"1"
+],
+[
+"env",
+"DXVK_NVAPI_LOG_LEVEL",
+"info"
+]
+],
+"met": true
+},
+"reflex-vk": {
+"ops": [
+[
+"env",
+"DXVK_NVAPI_VKREFLEX",
+"1"
+],
+[
+"env_unset",
+"DISABLE_DXVK_NVAPI_VKREFLEX",
+null
+]
+],
+"met": false
+},
+"smooth-motion": {
+"ops": [
+[
+"env",
+"NVPRESENT_ENABLE_SMOOTH_MOTION",
+"1"
+]
+],
+"met": false
+},
+"hdr-wayland": {
+"ops": [
+[
+"env",
+"PROTON_ENABLE_WAYLAND",
+"1"
+],
+[
+"env",
+"DXVK_HDR",
+"1"
+],
+[
+"env",
+"PROTON_ENABLE_HDR",
+"1"
+],
+[
+"env_unset",
+"DXVK_NO_HDR",
+null
+]
+],
+"met": true
+},
+"hdr-gamescope": {
+"ops": [
+[
+"gs_on",
+"enabled",
+"on"
+],
+[
+"gs_flag",
+"--hdr-enabled",
+""
+],
+[
+"env",
+"DXVK_HDR",
+"1"
+],
+[
+"env_unset",
+"DXVK_NO_HDR",
+null
+]
+],
+"met": true
+},
+"shader-cache": {
+"ops": [
+[
+"env",
+"__GL_SHADER_DISK_CACHE",
+"1"
+],
+[
+"env",
+"__GL_SHADER_DISK_CACHE_SIZE",
+"10737418240"
+],
+[
+"env",
+"__GL_SHADER_DISK_CACHE_SKIP_CLEANUP",
+"1"
+],
+[
+"env",
+"PROTON_LOCAL_SHADER_CACHE",
+"1"
+]
+],
+"met": true
+},
+"hybrid-dgpu": {
+"ops": [
+[
+"env",
+"__NV_PRIME_RENDER_OFFLOAD",
+"1"
+],
+[
+"env",
+"__VK_LAYER_NV_optimus",
+"NVIDIA_only"
+],
+[
+"env",
+"__GLX_VENDOR_LIBRARY_NAME",
+"nvidia"
+],
+[
+"env_unset",
+"DRI_PRIME",
+null
+]
+],
+"met": false
+},
+"ntsync": {
+"ops": [
+[
+"env",
+"PROTON_USE_NTSYNC",
+"1"
+],
+[
+"env_unset",
+"PROTON_NO_NTSYNC",
+null
+]
+],
+"met": true
+},
+"dxvk-lowlatency": {
+"ops": [
+[
+"env",
+"PROTON_DXVK_LOWLATENCY",
+"1"
+]
+],
+"met": true
+},
+"lsfg-vk": {
+"ops": [
+[
+"env",
+"LSFGVK_ENV",
+"1"
+],
+[
+"env",
+"LSFGVK_MULTIPLIER",
+"2"
+],
+[
+"env_unset",
+"NVPRESENT_ENABLE_SMOOTH_MOTION",
+null
+]
+],
+"met": true
+}
+},
+"rtx5080-595-wayland": {
+"dlss-latest": {
+"ops": [
+[
+"drs",
+"0x10E41DF3",
+"0xffffff"
+],
+[
+"drs",
+"0x10E41DF7",
+"0xffffff"
+],
+[
+"env",
+"PROTON_DLSS_UPGRADE",
+"1"
+]
+],
+"met": true
+},
+"dlaa": {
+"ops": [
+[
+"drs",
+"0x10E41DF4",
+"0x1"
+],
+[
+"drs",
+"0x10AFB768",
+"0x4"
+]
+],
+"met": true
+},
+"mfg-4x": {
+"ops": [
+[
+"drs",
+"0x104D6667",
+"0x3"
+],
+[
+"drs",
+"0x10E41DF1",
+"0xffffff"
+]
+],
+"met": true
+},
+"dlss-verify": {
+"ops": [
+[
+"env",
+"PROTON_DLSS_INDICATOR",
+"1"
+],
+[
+"env",
+"DXVK_NVAPI_LOG_LEVEL",
+"info"
+]
+],
+"met": true
+},
+"reflex-vk": {
+"ops": [
+[
+"env",
+"DXVK_NVAPI_VKREFLEX",
+"1"
+],
+[
+"env_unset",
+"DISABLE_DXVK_NVAPI_VKREFLEX",
+null
+]
+],
+"met": true
+},
+"smooth-motion": {
+"ops": [
+[
+"env",
+"NVPRESENT_ENABLE_SMOOTH_MOTION",
+"1"
+]
+],
+"met": true
+},
+"hdr-wayland": {
+"ops": [
+[
+"env",
+"PROTON_ENABLE_WAYLAND",
+"1"
+],
+[
+"env",
+"DXVK_HDR",
+"1"
+],
+[
+"env",
+"PROTON_ENABLE_HDR",
+"1"
+],
+[
+"env_unset",
+"DXVK_NO_HDR",
+null
+]
+],
+"met": true
+},
+"hdr-gamescope": {
+"ops": [
+[
+"gs_on",
+"enabled",
+"on"
+],
+[
+"gs_flag",
+"--hdr-enabled",
+""
+],
+[
+"env",
+"DXVK_HDR",
+"1"
+],
+[
+"env_unset",
+"DXVK_NO_HDR",
+null
+]
+],
+"met": true
+},
+"shader-cache": {
+"ops": [
+[
+"env",
+"__GL_SHADER_DISK_CACHE",
+"1"
+],
+[
+"env",
+"__GL_SHADER_DISK_CACHE_SIZE",
+"10737418240"
+],
+[
+"env",
+"__GL_SHADER_DISK_CACHE_SKIP_CLEANUP",
+"1"
+],
+[
+"env",
+"PROTON_LOCAL_SHADER_CACHE",
+"1"
+]
+],
+"met": true
+},
+"hybrid-dgpu": {
+"ops": [
+[
+"env",
+"__NV_PRIME_RENDER_OFFLOAD",
+"1"
+],
+[
+"env",
+"__VK_LAYER_NV_optimus",
+"NVIDIA_only"
+],
+[
+"env",
+"__GLX_VENDOR_LIBRARY_NAME",
+"nvidia"
+],
+[
+"env_unset",
+"DRI_PRIME",
+null
+]
+],
+"met": false
+},
+"ntsync": {
+"ops": [
+[
+"env",
+"PROTON_USE_NTSYNC",
+"1"
+],
+[
+"env_unset",
+"PROTON_NO_NTSYNC",
+null
+]
+],
+"met": true
+},
+"dxvk-lowlatency": {
+"ops": [
+[
+"env",
+"PROTON_DXVK_LOWLATENCY",
+"1"
+]
+],
+"met": true
+},
+"lsfg-vk": {
+"ops": [
+[
+"env",
+"LSFGVK_ENV",
+"1"
+],
+[
+"env",
+"LSFGVK_MULTIPLIER",
+"2"
+],
+[
+"env_unset",
+"NVPRESENT_ENABLE_SMOOTH_MOTION",
+null
+]
+],
+"met": true
+}
+},
+"rtx4090-590-x11": {
+"dlss-latest": {
+"ops": [
+[
+"drs",
+"0x10E41DF3",
+"0xffffff"
+],
+[
+"drs",
+"0x10E41DF7",
+"0xffffff"
+],
+[
+"env",
+"PROTON_DLSS_UPGRADE",
+"1"
+]
+],
+"met": true
+},
+"dlaa": {
+"ops": [
+[
+"drs",
+"0x10E41DF4",
+"0x1"
+],
+[
+"drs",
+"0x10AFB768",
+"0x4"
+]
+],
+"met": true
+},
+"mfg-4x": {
+"ops": [
+[
+"drs",
+"0x104D6667",
+"0x3"
+],
+[
+"drs",
+"0x10E41DF1",
+"0xffffff"
+]
+],
+"met": false
+},
+"dlss-verify": {
+"ops": [
+[
+"env",
+"PROTON_DLSS_INDICATOR",
+"1"
+],
+[
+"env",
+"DXVK_NVAPI_LOG_LEVEL",
+"info"
+]
+],
+"met": true
+},
+"reflex-vk": {
+"ops": [
+[
+"env",
+"DXVK_NVAPI_VKREFLEX",
+"1"
+],
+[
+"env_unset",
+"DISABLE_DXVK_NVAPI_VKREFLEX",
+null
+]
+],
+"met": true
+},
+"smooth-motion": {
+"ops": [
+[
+"env",
+"NVPRESENT_ENABLE_SMOOTH_MOTION",
+"1"
+]
+],
+"met": false
+},
+"hdr-wayland": {
+"ops": [
+[
+"env",
+"PROTON_ENABLE_WAYLAND",
+"1"
+],
+[
+"env",
+"DXVK_HDR",
+"1"
+],
+[
+"env",
+"PROTON_ENABLE_HDR",
+"1"
+],
+[
+"env_unset",
+"DXVK_NO_HDR",
+null
+],
+[
+"env",
+"ENABLE_HDR_WSI",
+"1"
+]
+],
+"met": false
+},
+"hdr-gamescope": {
+"ops": [
+[
+"gs_on",
+"enabled",
+"on"
+],
+[
+"gs_flag",
+"--hdr-enabled",
+""
+],
+[
+"env",
+"DXVK_HDR",
+"1"
+],
+[
+"env_unset",
+"DXVK_NO_HDR",
+null
+]
+],
+"met": true
+},
+"shader-cache": {
+"ops": [
+[
+"env",
+"__GL_SHADER_DISK_CACHE",
+"1"
+],
+[
+"env",
+"__GL_SHADER_DISK_CACHE_SIZE",
+"10737418240"
+],
+[
+"env",
+"__GL_SHADER_DISK_CACHE_SKIP_CLEANUP",
+"1"
+],
+[
+"env",
+"PROTON_LOCAL_SHADER_CACHE",
+"1"
+]
+],
+"met": true
+},
+"hybrid-dgpu": {
+"ops": [
+[
+"env",
+"__NV_PRIME_RENDER_OFFLOAD",
+"1"
+],
+[
+"env",
+"__VK_LAYER_NV_optimus",
+"NVIDIA_only"
+],
+[
+"env",
+"__GLX_VENDOR_LIBRARY_NAME",
+"nvidia"
+],
+[
+"env_unset",
+"DRI_PRIME",
+null
+]
+],
+"met": false
+},
+"ntsync": {
+"ops": [
+[
+"env",
+"PROTON_USE_NTSYNC",
+"1"
+],
+[
+"env_unset",
+"PROTON_NO_NTSYNC",
+null
+]
+],
+"met": false
+},
+"dxvk-lowlatency": {
+"ops": [
+[
+"env",
+"PROTON_DXVK_LOWLATENCY",
+"1"
+]
+],
+"met": true
+},
+"lsfg-vk": {
+"ops": [
+[
+"env",
+"LSFGVK_ENV",
+"1"
+],
+[
+"env",
+"LSFGVK_MULTIPLIER",
+"2"
+],
+[
+"env_unset",
+"NVPRESENT_ENABLE_SMOOTH_MOTION",
+null
+]
+],
+"met": true
+}
+},
+"gtx1080-580-wayland": {
+"dlss-latest": {
+"ops": [
+[
+"drs",
+"0x10E41DF3",
+"0xffffff"
+],
+[
+"drs",
+"0x10E41DF7",
+"0xffffff"
+],
+[
+"env",
+"PROTON_DLSS_UPGRADE",
+"1"
+]
+],
+"met": false
+},
+"dlaa": {
+"ops": [
+[
+"drs",
+"0x10E41DF4",
+"0x1"
+],
+[
+"drs",
+"0x10AFB768",
+"0x4"
+]
+],
+"met": false
+},
+"mfg-4x": {
+"ops": [
+[
+"drs",
+"0x104D6667",
+"0x3"
+],
+[
+"drs",
+"0x10E41DF1",
+"0xffffff"
+]
+],
+"met": false
+},
+"dlss-verify": {
+"ops": [
+[
+"env",
+"PROTON_DLSS_INDICATOR",
+"1"
+],
+[
+"env",
+"DXVK_NVAPI_LOG_LEVEL",
+"info"
+]
+],
+"met": true
+},
+"reflex-vk": {
+"ops": [
+[
+"env",
+"DXVK_NVAPI_VKREFLEX",
+"1"
+],
+[
+"env_unset",
+"DISABLE_DXVK_NVAPI_VKREFLEX",
+null
+]
+],
+"met": false
+},
+"smooth-motion": {
+"ops": [
+[
+"env",
+"NVPRESENT_ENABLE_SMOOTH_MOTION",
+"1"
+]
+],
+"met": false
+},
+"hdr-wayland": {
+"ops": [
+[
+"env",
+"PROTON_ENABLE_WAYLAND",
+"1"
+],
+[
+"env",
+"DXVK_HDR",
+"1"
+],
+[
+"env",
+"PROTON_ENABLE_HDR",
+"1"
+],
+[
+"env_unset",
+"DXVK_NO_HDR",
+null
+],
+[
+"env",
+"ENABLE_HDR_WSI",
+"1"
+]
+],
+"met": true
+},
+"hdr-gamescope": {
+"ops": [
+[
+"gs_on",
+"enabled",
+"on"
+],
+[
+"gs_flag",
+"--hdr-enabled",
+""
+],
+[
+"env",
+"DXVK_HDR",
+"1"
+],
+[
+"env_unset",
+"DXVK_NO_HDR",
+null
+]
+],
+"met": true
+},
+"shader-cache": {
+"ops": [
+[
+"env",
+"__GL_SHADER_DISK_CACHE",
+"1"
+],
+[
+"env",
+"__GL_SHADER_DISK_CACHE_SIZE",
+"10737418240"
+],
+[
+"env",
+"__GL_SHADER_DISK_CACHE_SKIP_CLEANUP",
+"1"
+],
+[
+"env",
+"PROTON_LOCAL_SHADER_CACHE",
+"1"
+]
+],
+"met": true
+},
+"hybrid-dgpu": {
+"ops": [
+[
+"env",
+"__NV_PRIME_RENDER_OFFLOAD",
+"1"
+],
+[
+"env",
+"__VK_LAYER_NV_optimus",
+"NVIDIA_only"
+],
+[
+"env",
+"__GLX_VENDOR_LIBRARY_NAME",
+"nvidia"
+],
+[
+"env_unset",
+"DRI_PRIME",
+null
+]
+],
+"met": false
+},
+"ntsync": {
+"ops": [
+[
+"env",
+"PROTON_USE_NTSYNC",
+"1"
+],
+[
+"env_unset",
+"PROTON_NO_NTSYNC",
+null
+]
+],
+"met": true
+},
+"dxvk-lowlatency": {
+"ops": [
+[
+"env",
+"PROTON_DXVK_LOWLATENCY",
+"1"
+]
+],
+"met": true
+},
+"lsfg-vk": {
+"ops": [
+[
+"env",
+"LSFGVK_ENV",
+"1"
+],
+[
+"env",
+"LSFGVK_MULTIPLIER",
+"2"
+],
+[
+"env_unset",
+"NVPRESENT_ENABLE_SMOOTH_MOTION",
+null
+]
+],
+"met": true
+}
+},
+"laptop-rtx3060": {
+"dlss-latest": {
+"ops": [
+[
+"drs",
+"0x10E41DF3",
+"0xffffff"
+],
+[
+"drs",
+"0x10E41DF7",
+"0xffffff"
+],
+[
+"env",
+"PROTON_DLSS_UPGRADE",
+"1"
+]
+],
+"met": true
+},
+"dlaa": {
+"ops": [
+[
+"drs",
+"0x10E41DF4",
+"0x1"
+],
+[
+"drs",
+"0x10AFB768",
+"0x4"
+]
+],
+"met": true
+},
+"mfg-4x": {
+"ops": [
+[
+"drs",
+"0x104D6667",
+"0x3"
+],
+[
+"drs",
+"0x10E41DF1",
+"0xffffff"
+]
+],
+"met": false
+},
+"dlss-verify": {
+"ops": [
+[
+"env",
+"PROTON_DLSS_INDICATOR",
+"1"
+],
+[
+"env",
+"DXVK_NVAPI_LOG_LEVEL",
+"info"
+]
+],
+"met": true
+},
+"reflex-vk": {
+"ops": [
+[
+"env",
+"DXVK_NVAPI_VKREFLEX",
+"1"
+],
+[
+"env_unset",
+"DISABLE_DXVK_NVAPI_VKREFLEX",
+null
+]
+],
+"met": true
+},
+"smooth-motion": {
+"ops": [
+[
+"env",
+"NVPRESENT_ENABLE_SMOOTH_MOTION",
+"1"
+]
+],
+"met": false
+},
+"hdr-wayland": {
+"ops": [
+[
+"env",
+"PROTON_ENABLE_WAYLAND",
+"1"
+],
+[
+"env",
+"DXVK_HDR",
+"1"
+],
+[
+"env",
+"PROTON_ENABLE_HDR",
+"1"
+],
+[
+"env_unset",
+"DXVK_NO_HDR",
+null
+],
+[
+"env",
+"ENABLE_HDR_WSI",
+"1"
+]
+],
+"met": true
+},
+"hdr-gamescope": {
+"ops": [
+[
+"gs_on",
+"enabled",
+"on"
+],
+[
+"gs_flag",
+"--hdr-enabled",
+""
+],
+[
+"env",
+"DXVK_HDR",
+"1"
+],
+[
+"env_unset",
+"DXVK_NO_HDR",
+null
+]
+],
+"met": true
+},
+"shader-cache": {
+"ops": [
+[
+"env",
+"__GL_SHADER_DISK_CACHE",
+"1"
+],
+[
+"env",
+"__GL_SHADER_DISK_CACHE_SIZE",
+"10737418240"
+],
+[
+"env",
+"__GL_SHADER_DISK_CACHE_SKIP_CLEANUP",
+"1"
+],
+[
+"env",
+"PROTON_LOCAL_SHADER_CACHE",
+"1"
+]
+],
+"met": true
+},
+"hybrid-dgpu": {
+"ops": [
+[
+"env",
+"__NV_PRIME_RENDER_OFFLOAD",
+"1"
+],
+[
+"env",
+"__VK_LAYER_NV_optimus",
+"NVIDIA_only"
+],
+[
+"env",
+"__GLX_VENDOR_LIBRARY_NAME",
+"nvidia"
+],
+[
+"env_unset",
+"DRI_PRIME",
+null
+]
+],
+"met": true
+},
+"ntsync": {
+"ops": [
+[
+"env",
+"PROTON_USE_NTSYNC",
+"1"
+],
+[
+"env_unset",
+"PROTON_NO_NTSYNC",
+null
+]
+],
+"met": true
+},
+"dxvk-lowlatency": {
+"ops": [
+[
+"env",
+"PROTON_DXVK_LOWLATENCY",
+"1"
+]
+],
+"met": true
+},
+"lsfg-vk": {
+"ops": [
+[
+"env",
+"LSFGVK_ENV",
+"1"
+],
+[
+"env",
+"LSFGVK_MULTIPLIER",
+"2"
+],
+[
+"env_unset",
+"NVPRESENT_ENABLE_SMOOTH_MOTION",
+null
+]
+],
+"met": true
+}
+},
+"driver-unknown": {
+"dlss-latest": {
+"ops": [
+[
+"drs",
+"0x10E41DF3",
+"0xffffff"
+],
+[
+"drs",
+"0x10E41DF7",
+"0xffffff"
+],
+[
+"env",
+"PROTON_DLSS_UPGRADE",
+"1"
+]
+],
+"met": true
+},
+"dlaa": {
+"ops": [
+[
+"drs",
+"0x10E41DF4",
+"0x1"
+],
+[
+"drs",
+"0x10AFB768",
+"0x4"
+]
+],
+"met": true
+},
+"mfg-4x": {
+"ops": [
+[
+"drs",
+"0x104D6667",
+"0x3"
+],
+[
+"drs",
+"0x10E41DF1",
+"0xffffff"
+]
+],
+"met": true
+},
+"dlss-verify": {
+"ops": [
+[
+"env",
+"PROTON_DLSS_INDICATOR",
+"1"
+],
+[
+"env",
+"DXVK_NVAPI_LOG_LEVEL",
+"info"
+]
+],
+"met": true
+},
+"reflex-vk": {
+"ops": [
+[
+"env",
+"DXVK_NVAPI_VKREFLEX",
+"1"
+],
+[
+"env_unset",
+"DISABLE_DXVK_NVAPI_VKREFLEX",
+null
+]
+],
+"met": true
+},
+"smooth-motion": {
+"ops": [
+[
+"env",
+"NVPRESENT_ENABLE_SMOOTH_MOTION",
+"1"
+]
+],
+"met": true
+},
+"hdr-wayland": {
+"ops": [
+[
+"env",
+"PROTON_ENABLE_WAYLAND",
+"1"
+],
+[
+"env",
+"DXVK_HDR",
+"1"
+],
+[
+"env",
+"PROTON_ENABLE_HDR",
+"1"
+],
+[
+"env_unset",
+"DXVK_NO_HDR",
+null
+]
+],
+"met": true
+},
+"hdr-gamescope": {
+"ops": [
+[
+"gs_on",
+"enabled",
+"on"
+],
+[
+"gs_flag",
+"--hdr-enabled",
+""
+],
+[
+"env",
+"DXVK_HDR",
+"1"
+],
+[
+"env_unset",
+"DXVK_NO_HDR",
+null
+]
+],
+"met": true
+},
+"shader-cache": {
+"ops": [
+[
+"env",
+"__GL_SHADER_DISK_CACHE",
+"1"
+],
+[
+"env",
+"__GL_SHADER_DISK_CACHE_SIZE",
+"10737418240"
+],
+[
+"env",
+"__GL_SHADER_DISK_CACHE_SKIP_CLEANUP",
+"1"
+],
+[
+"env",
+"PROTON_LOCAL_SHADER_CACHE",
+"1"
+]
+],
+"met": true
+},
+"hybrid-dgpu": {
+"ops": [
+[
+"env",
+"__NV_PRIME_RENDER_OFFLOAD",
+"1"
+],
+[
+"env",
+"__VK_LAYER_NV_optimus",
+"NVIDIA_only"
+],
+[
+"env",
+"__GLX_VENDOR_LIBRARY_NAME",
+"nvidia"
+],
+[
+"env_unset",
+"DRI_PRIME",
+null
+]
+],
+"met": true
+},
+"ntsync": {
+"ops": [
+[
+"env",
+"PROTON_USE_NTSYNC",
+"1"
+],
+[
+"env_unset",
+"PROTON_NO_NTSYNC",
+null
+]
+],
+"met": false
+},
+"dxvk-lowlatency": {
+"ops": [
+[
+"env",
+"PROTON_DXVK_LOWLATENCY",
+"1"
+]
+],
+"met": true
+},
+"lsfg-vk": {
+"ops": [
+[
+"env",
+"LSFGVK_ENV",
+"1"
+],
+[
+"env",
+"LSFGVK_MULTIPLIER",
+"2"
+],
+[
+"env_unset",
+"NVPRESENT_ENABLE_SMOOTH_MOTION",
+null
+]
+],
+"met": true
+}
+}
+}

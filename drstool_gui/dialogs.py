@@ -1,4 +1,4 @@
-"""Dialogs: change plan / import preview, recipe gallery, changes, share-code import."""
+"""Dialogs: change plan / import preview, changes, share-code import."""
 
 import logging
 from pathlib import Path
@@ -8,7 +8,7 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QHBoxLayout, QHeaderView,
-    QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit, QPushButton,
+    QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton,
     QTreeWidget, QTreeWidgetItem, QVBoxLayout,
 )
 
@@ -23,8 +23,7 @@ from .launch_line import gamescope_arg_string
 from .lint import lint_config
 from .lookup import CUSTOM_ENV_CAT, drs_lookup, env_def
 from .profile_io import lint_profile, unique_profile_name
-from .recipes import all_recipes, ops_from_diff, Recipe, recipe_coverage, recipe_ops, recipe_requirement, save_user_recipe
-from .state import copy_state, empty_state, state_diff, state_from_profile, state_payload
+from .state import copy_state, state_diff, state_payload
 from .sysinfo import SYSHUB
 from .theme import btn_ss, caption, T
 from .tool_ui import _tool_btn
@@ -60,7 +59,7 @@ class PlanDialog(QDialog):
 
     def __init__(self, cur_state: dict, mode: str = "paste", title: str = "", subtitle: str = "",
                  ops: Optional[List[dict]] = None, text: str = "", gs_replace: bool = True,
-                 parent=None):
+                 parent=None, notes: Optional[List[tuple]] = None):
         super().__init__(parent)
         self.setWindowTitle(title or tr("Import launch line"))
         self.resize(940, 680)
@@ -166,7 +165,7 @@ class PlanDialog(QDialog):
         if mode in ("paste", "explain"):
             self._reparse()
         else:
-            self._fill([], self._ops)
+            self._fill(notes or [], self._ops)
         if mode == "paste":
             self._text.setFocus()
 
@@ -331,129 +330,6 @@ class PlanDialog(QDialog):
 def _html_esc(s: str) -> str:
     import html as _h
     return _h.escape(str(s))
-
-
-# ----------------------------------------------------------------------------
-# Recipe gallery
-# ----------------------------------------------------------------------------
-
-class RecipeGallery(QDialog):
-    def __init__(self, cur_state: dict, parent=None):
-        super().__init__(parent)
-        self.setWindowTitle(tr("Recipes"))
-        self.resize(900, 560)
-        self._cur = copy_state(cur_state)
-        self.chosen: Optional[Recipe] = None
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(14, 12, 14, 12)
-        lay.setSpacing(8)
-        lay.addWidget(_pack2_title(
-            "Recipes", "Curated bundles of settings for common goals. Each one opens a preview with a "
-            "lint forecast before anything changes; every value comes from DRSTool's own catalog."))
-        body = QHBoxLayout()
-        self._list = QListWidget()
-        self._list.setStyleSheet(
-            f"QListWidget{{background:{T['bg']};border:1px solid {T['border']};border-radius:5px;outline:none;}}"
-            f"QListWidget::item{{padding:7px 8px;color:{T['text2']};border-bottom:1px solid {T['border']};}}"
-            f"QListWidget::item:selected{{background:rgba(118,185,0,0.18);color:{T['text']};}}")
-        self._list.setFixedWidth(330)
-        for r in all_recipes():
-            done, total, full = recipe_coverage(r, self._cur)
-            why = recipe_requirement(r)
-            mark = "✔ " if full else "◐ " if done else "   "
-            title = r.title if r.rid.startswith("user:") else tr(r.title)
-            li = QListWidgetItem(f"{mark}{title}\n      {' · '.join(r.tags)}"
-                                 + ("   ⚠" if why else ""))
-            li.setData(Qt.UserRole, r)
-            if why:
-                li.setForeground(QColor(T["muted"]))
-            self._list.addItem(li)
-        self._list.currentItemChanged.connect(self._show)
-        self._list.itemDoubleClicked.connect(lambda _i: self._choose())
-        body.addWidget(self._list)
-        right = QVBoxLayout()
-        self._title = QLabel()
-        self._title.setStyleSheet(f"color:{T['text']}; font-size:16px; font-weight:700;")
-        self._req = QLabel()
-        self._req.setWordWrap(True)
-        self._body = QLabel()
-        self._body.setWordWrap(True)
-        self._body.setTextFormat(Qt.RichText)
-        self._body.setStyleSheet(f"color:{T['text2']}; font-size:13px;")
-        self._items = QLabel()
-        self._items.setWordWrap(True)
-        self._items.setTextFormat(Qt.RichText)
-        self._items.setStyleSheet(f"font-family:{T['mono']}; font-size:12px; background:{T['surface']};"
-                                  f"border:1px solid {T['border']}; border-radius:4px; padding:8px;")
-        for w in (self._title, self._req, self._body, self._items):
-            right.addWidget(w)
-        right.addStretch(1)
-        row = QHBoxLayout()
-        row.addStretch(1)
-        mine = _tool_btn(tr("Save editor changes as recipe…"))
-        mine.setToolTip(tr("What the editor changes compared with the loaded profile becomes a recipe of your own "
-                        "(stored in ~/.config/drstool/recipes.json)"))
-        mine.clicked.connect(self._save_mine)
-        row.addWidget(mine)
-        close = _tool_btn(tr("Close"))
-        close.clicked.connect(self.reject)
-        row.addWidget(close)
-        self._go = QPushButton(tr("Preview && apply…"))
-        self._go.setStyleSheet(_PRIMARY_BTN_SS)
-        self._go.clicked.connect(self._choose)
-        row.addWidget(self._go)
-        right.addLayout(row)
-        body.addLayout(right, 1)
-        lay.addLayout(body, 1)
-        self._list.setCurrentRow(0)
-
-    def _save_mine(self):
-        from PySide6.QtWidgets import QInputDialog
-        sm = getattr(self.parent(), "settings_manager", None)
-        name = sm.get_current_profile() if sm else None
-        base = state_from_profile(sm.get_profiles().get(name)) if name else empty_state()
-        ops = ops_from_diff(base, self._cur)
-        if not ops:
-            QMessageBox.information(self, tr("Recipes"), tr("The editor has no changes against ")
-                                    + (f"“{name}”." if name else tr("an empty configuration.")))
-            return
-        title, ok = QInputDialog.getText(self, tr("Save recipe"), tr('{value_1} change(s). Recipe name:').format(value_1=len(ops)))
-        if ok and title.strip():
-            save_user_recipe(title.strip(), f"{len(ops)} setting(s) saved from the editor"
-                             + (f" (relative to “{name}”)" if name else ""), ops)
-            self._list.addItem(QListWidgetItem("   " + title.strip() + tr("\n      mine")))
-            self._list.item(self._list.count() - 1).setData(
-                Qt.UserRole, next(r for r in all_recipes() if r.rid == f"user:{title.strip()}"))
-
-    def _show(self, cur, _prev=None):
-        if cur is None:
-            return
-        r: Recipe = cur.data(Qt.UserRole)
-        self._title.setText(tr(r.title) if not r.rid.startswith("user:") else r.title)
-        why = recipe_requirement(r)
-        if why:
-            self._req.setText(tr('⚠ {value_1} — you can still apply it (e.g. for another PC).').format(value_1=why))
-            self._req.setStyleSheet(f"color:{T['warn']}; font-size:12px;")
-        else:
-            self._req.setText(tr("✔ Requirements met (or not detectable here)"))
-            self._req.setStyleSheet(f"color:{T['accent']}; font-size:12px;")
-        summary, details = (r.summary, r.details) if r.rid.startswith("user:") else (tr(r.summary), tr(r.details))
-        self._body.setText(f"<p>{_html_esc(summary)}</p><p>{details}</p>")
-        rows = []
-        for o in recipe_ops(r):
-            name, shown, _d = op_label(o)
-            st = op_status(o, self._cur)
-            stxt, scol = _STATUS_STYLE[st]
-            rows.append(f'<span style="color:{T["text"]}">{_html_esc(name)}</span> = '
-                        f'<span style="color:{T["accent"]}">{_html_esc(shown)}</span> '
-                        f'<span style="color:{T[scol]}">({tr(stxt)})</span>')
-        self._items.setText("<br>".join(rows) or "—")
-
-    def _choose(self):
-        it = self._list.currentItem()
-        if it:
-            self.chosen = it.data(Qt.UserRole)
-            self.accept()
 
 
 # ----------------------------------------------------------------------------

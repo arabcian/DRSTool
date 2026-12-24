@@ -1,0 +1,162 @@
+{"version": 2, "recipes": [
+ {
+  "id": "dlss-latest",
+  "title": "DLSS: newest models",
+  "tags": ["DLSS", "quality"],
+  "summary": "Driver picks the newest DLSS Super Resolution / Ray Reconstruction model, and Proton swaps in the newest DLL.",
+  "details": "Sets the SR and RR presets to <b>Latest</b> (the same thing the NVIDIA App's \"Latest\" override does) and PROTON_DLSS_UPGRADE=1 so Proton builds that support it download the newest nvngx_dlss DLL instead of the one the game shipped. Has no effect in games without DLSS.",
+  "when": {"min_gpu": "TU100"},
+  "ops": [
+   {"kind": "drs", "key": "0x10E41DF3", "value": "0xffffff"},
+   {"kind": "drs", "key": "0x10E41DF7", "value": "0xffffff"},
+   {"kind": "env", "key": "PROTON_DLSS_UPGRADE", "value": "1"}
+  ]
+ },
+ {
+  "id": "dlaa",
+  "title": "DLSS: force DLAA",
+  "tags": ["DLSS", "quality", "AA"],
+  "summary": "Native-resolution DLSS anti-aliasing instead of upscaling.",
+  "details": "Forces the DLAA override and puts DLSS-SR into DLAA mode. Costs more GPU time than Quality mode but gives the cleanest image; pair with <i>DLSS: newest models</i>.",
+  "when": {"min_gpu": "TU100"},
+  "ops": [
+   {"kind": "drs", "key": "0x10E41DF4", "value": "0x1"},
+   {"kind": "drs", "key": "0x10AFB768", "value": "0x4"}
+  ]
+ },
+ {
+  "id": "mfg-4x",
+  "title": "Frame Generation: Multi-Frame 4x",
+  "tags": ["DLSS", "FPS", "RTX 50"],
+  "summary": "Turns a game's DLSS Frame Generation into 4x multi-frame generation.",
+  "details": "Sets DLSS-G Multi-Frame to 4x and the Frame Generation preset to Latest. The game must already offer DLSS Frame Generation; enable it in-game. Multi-frame generation is an RTX 50 (Blackwell) feature.",
+  "when": {"min_gpu": "GB200"},
+  "ops": [
+   {"kind": "drs", "key": "0x104D6667", "value": "0x3"},
+   {"kind": "drs", "key": "0x10E41DF1", "value": "0xffffff"}
+  ]
+ },
+ {
+  "id": "dlss-verify",
+  "title": "DLSS: show the on-screen indicator",
+  "tags": ["DLSS", "debug"],
+  "summary": "Proves DLSS actually runs and shows which version / preset is active.",
+  "details": "PROTON_DLSS_INDICATOR=1 draws NVIDIA's DLSS debug overlay in a corner; DXVK_NVAPI_LOG_LEVEL=info makes dxvk-nvapi log what it reports to the game. Remove both again once you have checked.",
+  "ops": [
+   {"kind": "env", "key": "PROTON_DLSS_INDICATOR", "value": "1"},
+   {"kind": "env", "key": "DXVK_NVAPI_LOG_LEVEL", "value": "info"}
+  ]
+ },
+ {
+  "id": "reflex-vk",
+  "title": "Reflex in native-Vulkan games",
+  "tags": ["latency"],
+  "summary": "Enables dxvk-nvapi's Vulkan Reflex layer for titles like DOOM: The Dark Ages.",
+  "details": "DXVK_NVAPI_VKREFLEX=1 (and removes DISABLE_DXVK_NVAPI_VKREFLEX). Only for games that render in Vulkan natively; D3D11/D3D12 games get Reflex through DXVK / VKD3D-Proton.",
+  "when": {"vulkan_ext": "VK_NV_low_latency2"},
+  "ops": [
+   {"kind": "env", "key": "DXVK_NVAPI_VKREFLEX", "value": "1"},
+   {"kind": "env_unset", "key": "DISABLE_DXVK_NVAPI_VKREFLEX"}
+  ]
+ },
+ {
+  "id": "smooth-motion",
+  "title": "NVIDIA Smooth Motion",
+  "tags": ["FPS", "RTX 50"],
+  "summary": "Driver-side frame interpolation for Vulkan games without DLSS Frame Generation.",
+  "details": "NVPRESENT_ENABLE_SMOOTH_MOTION=1 loads VK_LAYER_NV_present. Do not combine with in-game frame generation.",
+  "when": {"min_gpu": "GB200"},
+  "ops": [
+   {"kind": "env", "key": "NVPRESENT_ENABLE_SMOOTH_MOTION", "value": "1"}
+  ]
+ },
+ {
+  "id": "hdr-wayland",
+  "title": "HDR without gamescope (Wayland)",
+  "tags": ["HDR", "Wayland"],
+  "summary": "Native Wine Wayland driver + HDR10 output, no nested compositor.",
+  "details": "PROTON_ENABLE_WAYLAND=1 switches Wine to winewayland.drv; DXVK_HDR / PROTON_ENABLE_HDR expose the HDR10 colour space to the game. On drivers older than 595 ENABLE_HDR_WSI=1 is added too. The Steam overlay does not work on winewayland in several builds.",
+  "when": {"wayland": true},
+  "ops": [
+   {"kind": "env", "key": "PROTON_ENABLE_WAYLAND", "value": "1"},
+   {"kind": "env", "key": "DXVK_HDR", "value": "1"},
+   {"kind": "env", "key": "PROTON_ENABLE_HDR", "value": "1"},
+   {"kind": "env_unset", "key": "DXVK_NO_HDR"},
+   {"kind": "env", "key": "ENABLE_HDR_WSI", "value": "1", "if": {"driver_max": 594}}
+  ]
+ },
+ {
+  "id": "hdr-gamescope",
+  "title": "HDR through gamescope",
+  "tags": ["HDR", "gamescope"],
+  "summary": "Runs the game in gamescope with HDR output.",
+  "details": "Enables the gamescope wrapper with --hdr-enabled and DXVK_HDR=1. Set the output resolution / refresh in the Gamescope builder afterwards.",
+  "ops": [
+   {"kind": "gs_on", "key": "enabled", "value": "on"},
+   {"kind": "gs_flag", "key": "--hdr-enabled", "value": ""},
+   {"kind": "env", "key": "DXVK_HDR", "value": "1"},
+   {"kind": "env_unset", "key": "DXVK_NO_HDR"}
+  ]
+ },
+ {
+  "id": "shader-cache",
+  "title": "Fewer shader-compile stutters",
+  "tags": ["stutter", "cache"],
+  "summary": "Big, persistent, per-game NVIDIA shader cache that never gets evicted.",
+  "details": "Enables the NVIDIA disk cache, raises its size to 10 GiB, disables automatic cleanup and gives every game its own cache directory (PROTON_LOCAL_SHADER_CACHE). Shaders are still compiled the first time — this stops them from being thrown away again.",
+  "ops": [
+   {"kind": "env", "key": "__GL_SHADER_DISK_CACHE", "value": "1"},
+   {"kind": "env", "key": "__GL_SHADER_DISK_CACHE_SIZE", "value": "10737418240"},
+   {"kind": "env", "key": "__GL_SHADER_DISK_CACHE_SKIP_CLEANUP", "value": "1"},
+   {"kind": "env", "key": "PROTON_LOCAL_SHADER_CACHE", "value": "1"}
+  ]
+ },
+ {
+  "id": "hybrid-dgpu",
+  "title": "Hybrid laptop: render on the RTX GPU",
+  "tags": ["laptop", "PRIME"],
+  "summary": "Same as prefixing with prime-run, expressed as environment variables.",
+  "details": "Routes Vulkan and GLX to the NVIDIA GPU on Optimus / PRIME laptops and removes a conflicting Mesa DRI_PRIME. Unnecessary when the iGPU is disabled in firmware (dGPU-only / MUX mode).",
+  "when": {"two_gpus": true},
+  "ops": [
+   {"kind": "env", "key": "__NV_PRIME_RENDER_OFFLOAD", "value": "1"},
+   {"kind": "env", "key": "__VK_LAYER_NV_optimus", "value": "NVIDIA_only"},
+   {"kind": "env", "key": "__GLX_VENDOR_LIBRARY_NAME", "value": "nvidia"},
+   {"kind": "env_unset", "key": "DRI_PRIME"}
+  ]
+ },
+ {
+  "id": "ntsync",
+  "title": "NTSync",
+  "tags": ["CPU", "sync"],
+  "summary": "Kernel-backed Windows synchronisation primitives for Proton builds that need opting in.",
+  "details": "PROTON_USE_NTSYNC=1 (and removes PROTON_NO_NTSYNC). Builds where ntsync is already the default ignore it.",
+  "when": {"ntsync": true},
+  "ops": [
+   {"kind": "env", "key": "PROTON_USE_NTSYNC", "value": "1"},
+   {"kind": "env_unset", "key": "PROTON_NO_NTSYNC"}
+  ]
+ },
+ {
+  "id": "dxvk-lowlatency",
+  "title": "Low-latency DXVK (Proton-CachyOS)",
+  "tags": ["latency", "CachyOS"],
+  "summary": "Uses the dxvk-low-latency fork bundled with Proton-CachyOS.",
+  "details": "PROTON_DXVK_LOWLATENCY=1. Mostly helps single-player D3D9-11 games; leave it off where Reflex is available.",
+  "ops": [
+   {"kind": "env", "key": "PROTON_DXVK_LOWLATENCY", "value": "1"}
+  ]
+ },
+ {
+  "id": "lsfg-vk",
+  "title": "lsfg-vk frame generation (2x)",
+  "tags": ["FPS", "any GPU"],
+  "summary": "Frame generation through the lsfg-vk Vulkan layer, an alternative to Smooth Motion. Needs lsfg-vk installed (lsfg-vk.dev).",
+  "details": "LSFGVK_ENV=1 takes the settings from these variables instead of the config file; LSFGVK_MULTIPLIER=2 is the frame generation multiplier. Do not combine with Smooth Motion or in-game frame generation. Details: lsfg-vk.dev/docs/configuration/environment-variables.",
+  "ops": [
+   {"kind": "env", "key": "LSFGVK_ENV", "value": "1"},
+   {"kind": "env", "key": "LSFGVK_MULTIPLIER", "value": "2"},
+   {"kind": "env_unset", "key": "NVPRESENT_ENABLE_SMOOTH_MOTION"}
+  ]
+ }
+]}

@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
     QTabWidget, QToolButton, QVBoxLayout, QWidget,
 )
 
-from drstool_core import draft, support_bundle
+from drstool_core import draft, recipes as recipes_core, support_bundle
 from drstool_core.risk import assess_profile, risk_level
 from drstool_core.models import GPUArch
 from drstool_core.version import VERSION, version_text
@@ -32,7 +32,7 @@ from .crash_lab import SEARCH as CRASH_SEARCH, TRIAGE as CRASH_TRIAGE, CrashLabS
 from . import base as _base
 from .base import _CORE_ERR, APP_ID, APP_TITLE, ICON_PATH, share_code
 from .catalog_data import ALL_ENV_VARS, ALL_SETTINGS, GPU_ARCHS
-from .dialogs import PlanDialog, RecipeGallery
+from .dialogs import PlanDialog
 from .dxvk_conf import DxvkConfWidget
 from .env_widgets import EnvVarEditorWidget, EnvVarsWidget
 from .external_change import ExternalChangeBanner, ExternalChangeWatcher
@@ -60,7 +60,8 @@ from .palette import CommandPalette
 from .profile_io import profile_share_code, unique_profile_name
 from .profiles import ProfileManagerWidget
 from .perf_trace import GuiPerfTimer
-from .recipes import all_recipes, recipe_coverage, recipe_ops, recipe_requirement
+from .recipe_ui import RecipeGallery
+from .recipes import all_recipes, recipe_coverage, recipe_plan, recipe_requirement, recipe_text
 from .runner_migration_ui import recover_interrupted
 from .setting_editor import SettingEditorWidget
 from .settings_list import SettingsListWidget
@@ -954,7 +955,7 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         cur = self.capture_state()
         for r in all_recipes():
             _done, _total, full = recipe_coverage(r, cur)
-            title, summary = (r.title, r.summary) if r.rid.startswith("user:") else (tr(r.title), tr(r.summary))
+            title, summary = recipe_text(r)
             items.append(dict(kind="recipe", key=r.rid, title=tr("Recipe: {title}").format(title=title), sub=tr("Recipe"),
                               desc=summary + " " + " ".join(r.tags),
                               is_set=full,
@@ -1084,17 +1085,25 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
     def open_import_dialog(self, text: str = ""):
         if not text:
             clip = QApplication.clipboard().text()
-            if share_code and share_code.looks_like_code(clip):
-                self.open_share_import(clip)
+            if self._open_shared(clip):
                 return
             text = clip if looks_like_launch_text(clip) else ""
-        elif share_code and share_code.looks_like_code(text):
-            self.open_share_import(text)
+        elif self._open_shared(text):
             return
         dlg = PlanDialog(self.capture_state(), "paste", "Import a launch line", text=text, parent=self)
         if dlg.exec() == QDialog.Accepted and dlg.result_state is not None:
             self.apply_state(dlg.result_state, "Import launch line")
             self.statusBar().showMessage(tr("Imported launch line — Ctrl+Z to undo"), 5000, "ok")
+
+    def _open_shared(self, text: str) -> bool:
+        """Open a profile or recipe share code; False if `text` has none."""
+        if recipes_core.looks_like_code(text):
+            self.open_recipes(text)
+        elif share_code and share_code.looks_like_code(text):
+            self.open_share_import(text)
+        else:
+            return False
+        return True
 
     def open_share_import(self, text: str = ""):
         self._profiles_widget.open_share_import(text)
@@ -1123,26 +1132,30 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
                    "Every part of the current launch string, decoded with its catalog description.",
                    text=line, parent=self).exec()
 
-    def open_recipes(self):
+    def open_recipes(self, shared: str = ""):
+        """The gallery; `shared` is a recipe code to look at first."""
         dlg = RecipeGallery(self.capture_state(), self)
+        if shared:
+            QTimer.singleShot(0, lambda: dlg.import_recipe(shared))
         if dlg.exec() == QDialog.Accepted and dlg.chosen:
             self.apply_recipe(dlg.chosen)
 
     def apply_recipe(self, r: "Recipe"):
-        ops = recipe_ops(r)
+        ops, notes = recipe_plan(r)
         why = recipe_requirement(r)
-        sub = r.summary + (f"   ⚠ {why}" if why else "")
-        dlg = PlanDialog(self.capture_state(), "recipe", f"Recipe: {r.title}", sub, ops=ops,
-                         gs_replace=r.gs_replace, parent=self)
+        title, sub = recipe_text(r)
+        heading = tr("Recipe: {title}").format(title=title)
+        dlg = PlanDialog(self.capture_state(), "recipe", heading, sub + (f"   ⚠ {why}" if why else ""), ops=ops,
+                         gs_replace=r.gs_replace, parent=self, notes=[("warn", n) for n in notes])
         if dlg.exec() == QDialog.Accepted and dlg.result_state is not None:
-            self.apply_state(dlg.result_state, f"Recipe: {r.title}")
-            self.statusBar().showMessage(tr('Applied recipe “{value_1}” — Ctrl+Z to undo').format(value_1=r.title), 5000, "ok")
+            self.apply_state(dlg.result_state, heading)
+            self.statusBar().showMessage(tr('Applied recipe “{value_1}” — Ctrl+Z to undo').format(value_1=title), 5000, "ok")
 
     # Drop a launch line (text) anywhere on the window → import preview
     def dragEnterEvent(self, e):          # noqa: N802
         md = e.mimeData()
         if md.hasText() and not md.hasUrls() and (
-                looks_like_launch_text(md.text())
+                looks_like_launch_text(md.text()) or recipes_core.looks_like_code(md.text())
                 or (share_code is not None and share_code.looks_like_code(md.text()))):
             e.acceptProposedAction()
         else:

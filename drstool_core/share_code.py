@@ -34,7 +34,6 @@ MAX_KEY = 256
 MAX_VALUE = 8192
 
 _ENV_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-_CODE_RE = re.compile(re.escape(PREFIX) + r"([A-Za-z0-9_\-\s=]+)")
 
 # Variables that decide which libraries / layers / programs get loaded. A shared
 # profile can legitimately carry them, but the receiver should look first.
@@ -72,13 +71,13 @@ class DecodedShare:
 
 # ── encoding ────────────────────────────────────────────────────────────────
 
-# Where a home folder can start and end inside a value. _redact() and _expand() use the same
+# Where a home folder can start and end inside a value. redact() and expand() use the same
 # rule, so whatever is shortened to "~" on one side is written out again on the other
 # ("/mnt/home/me/x" is another path and stays as it is).
 _START, _END = r"(?<![\w./~-])", r"(?=[/:, ;\"']|$)"
 
 
-def _redact(value: str, home: Optional[str]) -> str:
+def redact(value: str, home: Optional[str]) -> str:
     home = (home or "").rstrip("/")
     return re.sub(_START + re.escape(home) + _END, "~", value) if home else value
 
@@ -88,12 +87,16 @@ def encode(name: str, profile: dict, home: Optional[str] = None) -> str:
     in env values so a share does not leak the sender's user name."""
     prof = sanitize_profile(profile)[0]
     if home:
-        prof["env_vars"] = {k: _redact(v, home) for k, v in prof["env_vars"].items()}
-        prof["gamescope_flags"] = {k: _redact(v, home) for k, v in prof["gamescope_flags"].items()}
+        prof["env_vars"] = {k: redact(v, home) for k, v in prof["env_vars"].items()}
+        prof["gamescope_flags"] = {k: redact(v, home) for k, v in prof["gamescope_flags"].items()}
     doc = {"v": VERSION, "name": str(name)[:MAX_KEY], "profile": prof}
+    return pack(doc)
+
+
+def pack(doc: dict, prefix: str = PREFIX) -> str:
     raw = json.dumps(doc, separators=(",", ":"), ensure_ascii=False, sort_keys=True).encode("utf-8", "replace")
     packed = zlib.compress(raw, 9)
-    return PREFIX + base64.urlsafe_b64encode(packed).decode("ascii").rstrip("=")
+    return prefix + base64.urlsafe_b64encode(packed).decode("ascii").rstrip("=")
 
 
 def wrap(code: str, width: int = 76) -> str:
@@ -103,17 +106,17 @@ def wrap(code: str, width: int = 76) -> str:
 
 # ── decoding ────────────────────────────────────────────────────────────────
 
-def _candidates(text: str) -> List[str]:
+def _candidates(text: str, prefix: str) -> List[str]:
     """Bounded scan; zlib identifies the stream end even with trailing forum prose."""
     if not isinstance(text, str):
         return []
-    m = _CODE_RE.search(text[:MAX_CODE_CHARS * 2])
+    m = re.search(re.escape(prefix) + r"([A-Za-z0-9_\-\s=]+)", text[:MAX_CODE_CHARS * 2])
     if not m:
         return []
     body = ''.join(m.group(1).split()).split('=', 1)[0][:MAX_CODE_CHARS]
     if len(body) % 4 == 1:
         body = body[:-1]  # impossible for a complete unpadded base64 stream
-    return [PREFIX + body] if body else []
+    return [body] if body else []
 
 
 def looks_like_code(text: str) -> bool:
@@ -121,8 +124,18 @@ def looks_like_code(text: str) -> bool:
     return isinstance(text, str) and PREFIX in text
 
 
-def _unpack(code: str) -> dict:
-    body = code[len(PREFIX):]
+def unpack(text: str, prefix: str = PREFIX) -> dict:
+    """The document in the first code found in `text`. Nothing in it is checked yet."""
+    first_err = None
+    for body in _candidates(text, prefix):
+        try:
+            return _unpack(body)
+        except ShareCodeError as ex:
+            first_err = first_err or ex
+    raise first_err or ShareCodeError(f"no share code found (it starts with {prefix})")
+
+
+def _unpack(body: str) -> dict:
     if len(body) > MAX_CODE_CHARS:
         raise ShareCodeError("the code is too long to be a profile")
     try:
@@ -236,7 +249,7 @@ def flag_env(env: Dict[str, str]) -> Dict[str, str]:
 _TILDE_RE = re.compile(_START + "~" + _END)
 
 
-def _expand(value: str, home: Optional[str]) -> str:
+def expand(value: str, home: Optional[str]) -> str:
     """Undo encode()'s home redaction for the receiver ("~/x" -> "<their home>/x").
     A launch line quotes every value, so a literal "~" would never be expanded later."""
     if not home:
@@ -247,18 +260,7 @@ def _expand(value: str, home: Optional[str]) -> str:
 def decode(text: str, home: Optional[str] = None) -> DecodedShare:
     """Text containing a share code -> DecodedShare. With `home`, "~" in values
     is replaced by that folder (pass the receiver's home)."""
-    cands = _candidates(text)
-    if not cands:
-        raise ShareCodeError(f"no share code found (it starts with {PREFIX})")
-    doc, first_err = None, None
-    for cand in cands:
-        try:
-            doc = _unpack(cand)
-            break
-        except ShareCodeError as ex:
-            first_err = first_err or ex
-    if doc is None:
-        raise first_err
+    doc = unpack(text)
     ver = doc.get("v")
     if not isinstance(ver, int) or isinstance(ver, bool) or ver < 1:
         raise ShareCodeError("unknown share code format")
@@ -266,8 +268,8 @@ def decode(text: str, home: Optional[str] = None) -> DecodedShare:
         raise ShareCodeError(f"this code was made by a newer DRSTool (format {ver}); update DRSTool")
     profile, dropped = sanitize_profile(doc.get("profile"))
     if home:
-        profile["env_vars"] = {k: _expand(v, home) for k, v in profile["env_vars"].items()}
-        profile["gamescope_flags"] = {k: _expand(v, home) for k, v in profile["gamescope_flags"].items()}
+        profile["env_vars"] = {k: expand(v, home) for k, v in profile["env_vars"].items()}
+        profile["gamescope_flags"] = {k: expand(v, home) for k, v in profile["gamescope_flags"].items()}
     name = doc.get("name")
     name = name.strip()[:MAX_KEY] if isinstance(name, str) and name.strip() else "Shared profile"
     name = re.sub(r"[\x00-\x1f]", " ", name)

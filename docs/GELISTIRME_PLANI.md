@@ -41,7 +41,7 @@ bölüneceğidir.
 | 17 | 30d | Lutris yazma mantığını çekirdeğe taşıma | 3 | M | 1 | 29 | Tamamlandı |
 | 18 | 6 | Toplu Proton taşıma | 3 | M | 2 | 30d | Tamamlandı |
 | 19 | 22 | Tam yedek ve makine taşıma | 3 | M | 2 | 20 | Başlamadı |
-| 20 | 16 | Tarifleri düzenleme ve paylaşma | 4 | M | 2 | 20 | Başlamadı |
+| 20 | 16 | Tarifleri düzenleme ve paylaşma | 4 | M | 2 | 20 | Tamamlandı |
 | 21 | 17 | Uygulamadan bağımsız katalog güncellemesi | 4 | M | 2 | 16, 24 | Başlamadı |
 | 22 | 15 | OptiScaler yöneticisi | 4 | L | 2 | 29 | Başlamadı |
 | 23 | 19 | Topluluk profil deposu | 4 | L | 3 | 16, 17 | Ertelendi: depo şimdilik açılmayacak (24 Aralık kararı) |

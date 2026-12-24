@@ -71,7 +71,7 @@ class AdvisorMixin:
         dialog.resize(760, 620)
         layout = QVBoxLayout(dialog)
         note = QLabel(tr('Optional measured values: leave fields empty if unknown. '
-                      'No changes are applied. Base FPS means measured real rendered frames, not output FPS.'))
+                      'The report changes nothing. Base FPS means measured real rendered frames, not output FPS.'))
         note.setWordWrap(True)
         layout.addWidget(note)
         form = QFormLayout()
