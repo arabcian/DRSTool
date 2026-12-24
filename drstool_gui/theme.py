@@ -100,7 +100,7 @@ DENSITY_ROWS = {"compact": (25, 30, 42), "default": (30, 34, 50), "spacious": (3
 
 def _load_appearance() -> dict:
     ap = {"theme": "dark", "accent": "green", "density": "default", "scale": 100, "restore": True,
-          "animations": True}
+          "animations": True, "review_save": False}
     try:
         qs = QSettings(APP_ID, APP_ID)
         for k in ("theme", "accent", "density"):
@@ -119,6 +119,9 @@ def _load_appearance() -> dict:
         v = qs.value("appearance/animations")
         if v not in (None, ""):
             ap["animations"] = str(v).lower() not in ("false", "0", "no")
+        v = qs.value("appearance/review_save")
+        if v not in (None, ""):
+            ap["review_save"] = str(v).lower() not in ("false", "0", "no")
     except Exception:
         _log.debug("ignored error", exc_info=True)
     if ap["theme"] not in ("dark", "light"):

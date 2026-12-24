@@ -8,18 +8,20 @@ from typing import Dict, List, Optional, TYPE_CHECKING
 from PySide6.QtCore import QEvent, QPoint, QSettings, Qt, QTimer
 from PySide6.QtGui import QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QApplication, QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QLayout, QLineEdit, QListWidget, QMainWindow,
+    QApplication, QDialog, QFileDialog, QFrame, QHBoxLayout, QInputDialog, QLabel, QLayout, QLineEdit, QListWidget,
+    QMainWindow,
     QMenu, QMessageBox, QPushButton, QScrollArea, QSizePolicy, QSplitter,
     QTabWidget, QToolButton, QVBoxLayout, QWidget,
 )
 
-from drstool_core import support_bundle
+from drstool_core import draft, support_bundle
 from drstool_core.risk import assess_profile, risk_level
 from drstool_core.models import GPUArch
 
 from .i18n import tr
 from .main_games import GameLinksMixin
 from .main_history import HistoryMixin
+from .main_items import ItemActionsMixin
 from .main_session import SessionMixin
 from .app_dialogs import _qbool, _spawn_restart, AppearanceDialog, ShortcutsDialog
 from .active_settings import ActiveSettingsDialog, PausedItems
@@ -53,7 +55,7 @@ from .motion import FadeStack
 from .nip_import import NipImportWidget
 from .output_bar import OutputBarWidget
 from .palette import CommandPalette
-from .profile_io import profile_share_code
+from .profile_io import profile_share_code, unique_profile_name
 from .profiles import ProfileManagerWidget
 from .perf_trace import GuiPerfTimer
 from .recipes import all_recipes, recipe_coverage, recipe_ops, recipe_requirement
@@ -77,7 +79,7 @@ if TYPE_CHECKING:
     from .recipes import Recipe
 
 
-class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
+class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, QMainWindow):
     # Tab indices (sidebar stack pages). Nav order on screen matches.
     TAB_DRS, TAB_ARCH, TAB_ENV, TAB_GAMES, TAB_PROFILES, TAB_TOOLS, TAB_CRASH = range(7)
     # Right-stack pages
@@ -113,6 +115,10 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         self._state_timer.setSingleShot(True)
         self._state_timer.setInterval(350)
         self._state_timer.timeout.connect(self._on_state_settled)
+        self._draft_timer = QTimer(self)       # unsaved edits go to disk, see main_session
+        self._draft_timer.setSingleShot(True)
+        self._draft_timer.setInterval(1500)
+        self._draft_timer.timeout.connect(self._write_draft)
         self._qsettings = QSettings(APP_ID, APP_ID)
         self._restart_pending = False
         self._closing_for_tasks = False
@@ -318,6 +324,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         self._filter_timer.setInterval(120)
         self._filter_timer.timeout.connect(lambda: self._filter(self._search.text()))
         self._search.textChanged.connect(lambda _t: self._filter_timer.start())
+        self._search.installEventFilter(self)          # Enter / Down: into the list
         sidebar_layout.addWidget(self._search)
 
         # Filter chips: "only set" and "★ favorites" for the DRS / Arch / Env lists
@@ -577,8 +584,9 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         self._extra_tools.cache.driver_changed.connect(lambda _m: self._driver_lint_report())
         SYSHUB.info_changed.connect(self._on_sysinfo)
         FAVS.changed.connect(self._on_favs_changed)
-        install_fav_menu(self._settings_list, "drs")
-        install_fav_menu(self._env_widget, "env")
+        install_fav_menu(self._settings_list, "drs", more=lambda m, k: self._item_menu(m, "drs", k))
+        install_fav_menu(self._env_widget, "env", more=lambda m, k: self._item_menu(m, "env", k))
+        install_fav_menu(self._games_list.list, "game", more=lambda m, _k: self._game_card.fill_menu(m))
         install_fav_menu(self._arch_list, "arch", key_of=lambda a: getattr(a, "code", None))
         self._seen_set_ids = frozenset()
         self._seen_env_keys = frozenset()
@@ -606,6 +614,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         self._schedule_lint()
         self._timeline = UndoTimeline(self.capture_state())
         self._update_undo_ui()
+        self._restore_draft()
         self.setAcceptDrops(True)
         self._install_a11y()
         perf.report()
@@ -817,25 +826,36 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         elif tab == self.TAB_ARCH and self._arch_list.currentItem():
             a = self._arch_list.currentItem().data(Qt.UserRole)
             kind, key = "arch", getattr(a, "code", None)
+        elif tab == self.TAB_GAMES and self._games_list.list.currentItem():
+            kind, key = "game", self._games_list.list.currentItem().data(Qt.UserRole)
         if not key or (isinstance(key, str) and key.startswith("__")):
             return
         now = FAVS.toggle(kind, key)
         text = tr("★ Added to favorites: {value_1}") if now else tr("Removed from favorites: {value_1}")
+        if kind == "game":
+            text = tr("Pinned to the top: {value_1}") if now else tr("Unpinned: {value_1}")
+            game = self._games_list.game(key)
+            key = game.name if game else key
         self.statusBar().showMessage(text.format(value_1=key), 2500, "ok")
 
     def _palette_items(self) -> List[dict]:
+        def both(text):                  # found by the English words as well as the translated ones
+            local = tr(text)
+            return text if local == text else f"{text} {local}"
+
         items: List[dict] = []
         state = self.settings_manager.get_settings_list()
         for s in self.all_settings:
             cur = state.get(s.id)
-            items.append(dict(kind="drs", key=s.id, title=tr(s.name), sub=f"DRS \u00b7 {tr(s.cat)}", desc=s.desc,
+            items.append(dict(kind="drs", key=s.id, title=tr(s.name), sub=f"DRS \u00b7 {tr(s.cat)}",
+                              desc=f"{s.name} {both(s.desc)}",
                               is_set=cur is not None,
                               value=_fmt_drs_value(s, cur) if cur is not None else "",
                               fav=FAVS.is_fav("drs", s.id), fav_kind="drs", fav_key=s.id,
                               unavail=drs_unavailable(s)))
         vals = self._env_widget.get_env_dict()
         for ev in ALL_ENV_VARS:
-            items.append(dict(kind="env", key=ev.name, title=ev.name, sub=f"Env \u00b7 {ev.cat}", desc=ev.desc,
+            items.append(dict(kind="env", key=ev.name, title=ev.name, sub=f"Env \u00b7 {ev.cat}", desc=both(ev.desc),
                               is_set=ev.name in vals, value=vals.get(ev.name, ""),
                               fav=FAVS.is_fav("env", ev.name), fav_kind="env", fav_key=ev.name,
                               unavail=env_unavailable(ev)))
@@ -846,6 +866,11 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
                               fav=FAVS.is_fav("arch", a.code), fav_kind="arch", fav_key=a.code))
         items.append(dict(kind="gamescope", key="gamescope", title="Gamescope launch flags", sub="Builder",
                           desc="gamescope CLI flags", is_set=self._gamescope.is_enabled()))
+        current = self.settings_manager.get_current_profile()
+        for name in self.settings_manager.get_profiles():
+            items.append(dict(kind="profile", key=str(name), title=str(name), sub=tr("Load profile"), desc="profile",
+                              is_set=name == current))
+        items += self._palette_games()
         # Built from the real tab bars, so new tools never go missing from Ctrl+K.
         for title in self._extra_tools.tab_titles():
             items.append(dict(kind="tool", key=title, title=tr(title), sub=tr("Extra Tools"), desc=""))
@@ -873,6 +898,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
                 ("logging", "Toggle logging", "all log levels on/off"),
                 ("copy_steam", "Copy Steam launch options", "env … gamescope … -- %command%"),
                 ("save", "Save profile", "Ctrl+S"),
+                ("save_as", "Save as a new profile…", "Ctrl+Shift+S"),
                 ("shortcuts", "Keyboard shortcuts", "F1"),
                 ("appearance", "Appearance…", "theme, accent, density, UI scale  Ctrl+,"),
                 ("tasks", "Background tasks", "running and finished downloads / scans"),
@@ -883,10 +909,18 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
     def _open_palette(self):
         perf = GuiPerfTimer("CommandPalette.build")
         dlg = CommandPalette(self._palette_items(), self, self._palette_recent())
+
+        def late():
+            dlg.add_items(self._palette_games())
+        self._games_list.scanned.connect(late)
+        QTimer.singleShot(0, self._games_list.ensure_scanned)      # until the Games tab was open, no game is known
         perf.report()
         g = self.geometry()
         dlg.move(g.center().x() - dlg.width() // 2, g.top() + 90)
-        if dlg.exec() == QDialog.Accepted and dlg.chosen:
+        accepted = dlg.exec() == QDialog.Accepted
+        self._games_list.scanned.disconnect(late)
+        dlg.deleteLater()
+        if accepted and dlg.chosen:
             self._palette_remember(dlg.chosen)
             self.navigate_to(dlg.chosen)
 
@@ -909,6 +943,16 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         elif kind == "env":
             self._switch_tab(self.TAB_ENV)
             self._select_item(self._env_widget, key)
+        elif kind == "profile":
+            if self.load_profile_by_name(key):
+                self.statusBar().showMessage(tr("Loaded “{value_1}” into the editor").format(value_1=key), 3000, "ok")
+        elif kind == "game":
+            self._search.clear()
+            self._games_list.set_filter("")
+            self._games_list.show_all()
+            self._games_list.want_key = key
+            self._switch_tab(self.TAB_GAMES)
+            self._games_list.select_key(key)
         elif kind == "arch":
             self._switch_tab(self.TAB_ARCH)
             for i in range(self._arch_list.count()):
@@ -938,6 +982,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
              "explain": self.open_explain_dialog, "recipes": self.open_recipes,
              "active": self.open_active_settings, "changes": self._show_unsaved_changes, "logging": self._toggle_logging,
              "copy_steam": self._output_bar._copy_steam_env, "save": self._shortcut_save,
+             "save_as": self.save_profile_as,
              "shortcuts": self.open_shortcuts, "appearance": self.open_appearance,
              "tasks": self._tasks_menu, "support": self._create_support_bundle}[key]()
 
@@ -1051,6 +1096,10 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         for i in range(len(self._nav_tabs)):
             sc(f"Ctrl+{i + 1}", lambda i=i: self._switch_tab(i))
         sc("Ctrl+S", self._shortcut_save)
+        sc("Ctrl+Shift+S", self.save_profile_as)
+        sc("F5", lambda: self._game_card.play() if self._sidebar_stack.currentIndex() == self.TAB_GAMES else None)
+        for lw in (self._settings_list, self._env_widget):
+            sc("Delete", self._remove_current, lw, Qt.WidgetShortcut)
         sc("Ctrl+Shift+C", lambda: self._output_bar._copy_all(steam=False))
         sc("Ctrl+K", self._open_palette)
         sc("Ctrl+E", self.open_active_settings)
@@ -1099,8 +1148,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
             a = m.addAction(tr("Save") + "\tCtrl+S")
             a.setEnabled(self._dirty)
             a.triggered.connect(self._shortcut_save)
-        else:
-            m.addAction(tr("Save as a new profile\u2026")).triggered.connect(self._shortcut_save)
+        m.addAction(tr("Save as a new profile\u2026") + "\tCtrl+Shift+S").triggered.connect(self.save_profile_as)
         m.addAction(tr("Manage profiles") + "\tCtrl+5").triggered.connect(lambda: self._switch_tab(self.TAB_PROFILES))
         return m
 
@@ -1235,12 +1283,25 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         self._filter("")
 
     def _shortcut_save(self):
-        if self.settings_manager.get_current_profile():
-            self._output_bar._save_to_profile()
-        else:
-            self._switch_tab(self.TAB_PROFILES)
-            self._profiles_widget._profile_name.setFocus()
-            self.statusBar().showMessage(tr("No profile loaded — type a name and press Enter to save one"), 4000, "warn")
+        self._output_bar._save_to_profile()              # asks for a name when no profile is loaded
+
+    def save_profile_as(self):
+        """Save the editor under a new name, from any page. On a game's card its name is suggested."""
+        profiles = self.settings_manager.get_profiles()
+        game = self._game_card.game if self._sidebar_stack.currentIndex() == self.TAB_GAMES else None
+        cur = self.settings_manager.get_current_profile()
+        suggest = game.name if game and game.name not in profiles else unique_profile_name(cur, profiles) if cur else ""
+        name, ok = QInputDialog.getText(self, tr("Save as a new profile"), tr("Profile name:"), text=suggest)
+        if not ok or not self._profiles_widget.save_as(name):
+            return
+        name = name.strip()
+        text = tr("Saved to: {path}").format(path=name)
+        action = None
+        if game and not LINKS.get(game.key).get("profile"):
+            action = (tr("Link to {game}").format(game=game.name),
+                      lambda: LINKS.assign(game.key, name, name=game.name, launcher=game.launcher))
+        self.statusBar().showMessage(text)
+        toast(text, "ok", 9000 if action else 3000, action)
 
     def _restore_ui_state(self):
         try:
@@ -1269,6 +1330,8 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         # A badge, the profile chip or the lint pill changed width: the nav bar may need another step.
         if ev.type() == QEvent.LayoutRequest and obj is self._nav_layout.parentWidget():
             self._fit_nav()
+        elif ev.type() == QEvent.KeyPress and obj is self._search and self._filter_key(ev):
+            return True
         return super().eventFilter(obj, ev)
 
     def _fit_nav(self):
@@ -1297,6 +1360,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
                 self._nav_short = short
                 self._set_lint_button(*self._lint_counts)
                 self._update_log_btn()
+                self._update_window_title()           # the chip: its colour and dot say "unsaved" as well
             self._menu_btn.setText("\u2699" if short else tr("\u2699  Menu  \u25be"))
             self._recipes_btn.setText("\u2726" if short else tr("\u2726 Recipes"))
             lay.invalidate()
@@ -1305,6 +1369,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
 
     def closeEvent(self, event):          # noqa: N802
         restart = self._restart_pending
+        answered = self._closing_for_tasks           # closed a moment ago, waited for a background task
         if self._closing_for_tasks:
             if TASKS.running():
                 event.ignore()
@@ -1314,7 +1379,9 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         if self._state_timer.isActive():
             self._state_timer.stop()
             self._on_state_settled()
-        if self._dirty:
+        if answered:
+            pass
+        elif self._dirty:
             name = self.settings_manager.get_current_profile() or ""
             box = QMessageBox.question(
                 self, tr("Unsaved changes"),
@@ -1331,6 +1398,11 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
                     self._restart_pending = False
                     event.ignore()
                     return
+            else:
+                draft.clear()
+        else:
+            self._write_draft()          # without a profile nothing was asked: the edits come back on start
+        self._draft_timer.stop()
         try:
             self._qsettings.setValue("window/geometry", self.saveGeometry())
             self._qsettings.setValue("window/splitter", self._splitter.saveState())
@@ -1360,6 +1432,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
             event.ignore()
             return
         self._restart_pending = False
+        draft.release()                  # the new copy reads it
         if restart:
             _spawn_restart()
         super().closeEvent(event)
@@ -1393,6 +1466,8 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         self._dirty = dirty
         self._output_bar.set_dirty(dirty)
         self._update_window_title()
+        self._update_saved_hint()
+        self._draft_timer.start()
 
     def _refresh_badges(self, *_):
         n_drs = len(self.settings_manager.get_settings_list())
@@ -1467,6 +1542,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
                 self._right_stack.setCurrentIndex(self.PAGE_CRASH)
             else:
                 self._right_stack.setCurrentIndex(self.PAGE_EMPTY)
+        self._update_saved_hint()
         perf.report()
 
     # ===== Settings =====
@@ -1509,6 +1585,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         setting = self._settings_list._by_id.get(setting_id) or drs_lookup(setting_id)
         if setting:
             self._setting_editor.set_setting(setting)
+            self._update_saved_hint()
             # Only steal the right panel if the DRS Settings sidebar page is
             # actually the one showing. Without this guard, anything that
             # re-fires currentItemChanged on the (hidden) settings list --
@@ -1538,6 +1615,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         ev = env_def(var_name)
         if ev:
             self._env_editor.set_var(ev)
+            self._update_saved_hint()
             # Same guard as _open_setting: don't yank the right panel onto
             # the env var editor unless the Env Vars sidebar page is what's
             # actually showing right now.
@@ -1682,7 +1760,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         self._seen_env_keys = frozenset(self._env_widget.get_env_dict())
 
     def _on_profile_loaded(self, name):
-        self._pending_label = f"Load profile “{name}”"
+        self._pending_label = tr("Load profile “{name}”").format(name=name)
         self.paused.clear()
         if self.settings_manager.load_warnings:
             toast(tr('Profile “{value_1}”: {value_2}').format(
@@ -1744,7 +1822,7 @@ class MainWindow(HistoryMixin, SessionMixin, GameLinksMixin, QMainWindow):
         mark = " •" if self._dirty else ""
         self.setWindowTitle(f"{APP_TITLE} — {name}{mark}")
         if self._dirty:
-            self._profile_chip.setText(self._chip_text("\u25cf", name, tr("  \u2022 unsaved")))
+            self._profile_chip.setText(self._chip_text("\u25cf", name, "" if self._nav_short else tr("  \u2022 unsaved")))
             self._profile_chip.setToolTip(tr("Unsaved changes. Click to switch profiles or compare  (Ctrl+P)"))
             self._style_chip(T["warn"], True)
         else:

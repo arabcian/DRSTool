@@ -10,13 +10,13 @@ from PySide6.QtWidgets import (
 )
 
 from drstool_core.change_plan import plan as profile_change_plan, render as render_profile_changes
-from drstool_core.risk import risk_level
 
 from .base import APP_TITLE
 from .i18n import tr
 from .launch_line import build_launch_line
 from .settings_manager import SettingsManager
-from .theme import btn_ss, caption, T
+from .theme import APPEARANCE, btn_ss, caption, T
+from .toasts import toast
 from .widgets import ElidedLabel
 
 if TYPE_CHECKING:
@@ -90,7 +90,6 @@ class OutputBarWidget(QWidget):
 
         self._save_profile_btn = QPushButton(tr("Save"))
         self._save_profile_btn.setStyleSheet(self._btn_ss_quiet)
-        self._save_profile_btn.setEnabled(False)
         self._save_profile_btn.clicked.connect(self._save_to_profile)
 
         steam_btn = QPushButton(tr("Steam line"))
@@ -269,9 +268,8 @@ class OutputBarWidget(QWidget):
 
 
         current = self.settings_manager.get_current_profile()
-        self._save_profile_btn.setEnabled(current is not None)
         dirty = bool(current) and self._dirty
-        self._save_profile_btn.setText(tr("Save •") if dirty else tr("Save"))
+        self._save_profile_btn.setText(tr("Save •") if dirty else tr("Save") if current else tr("Save as…"))
         self._save_profile_btn.setStyleSheet(self._btn_ss_dirty if dirty else self._btn_ss_quiet)
         if current:
             self._save_profile_btn.setToolTip(
@@ -279,7 +277,7 @@ class OutputBarWidget(QWidget):
                 + (tr("\nThere are unsaved changes.") if dirty else ""))
         else:
             self._save_profile_btn.setToolTip(
-                tr("Load or create a profile in the Profiles tab first"))
+                tr("Save the launch string as a new profile  (Ctrl+S)"))
         self._style_values()
 
     def _on_profile_loaded(self, name):
@@ -327,9 +325,12 @@ class OutputBarWidget(QWidget):
             editor.commit_pending_edit()
 
     def _save_to_profile(self):
+        """Overwrite the loaded profile. No question first: the toast can take it back."""
         self._commit_pending_edit()
         current = self.settings_manager.get_current_profile()
-        if current:
+        if not current:
+            self._call_win("save_profile_as")
+        else:
             env_vars = self._env_widget.get_env_dict() if self._env_widget else {}
             gs_enabled = False
             gs_flags: Dict[str, str] = {}
@@ -344,27 +345,42 @@ class OutputBarWidget(QWidget):
                 "gamescope_flags": gs_flags,
             }
             saved = self.settings_manager.get_profile(current)
-            if isinstance(saved, dict):
-                changes = profile_change_plan(saved, proposed)
-                if changes:
-                    risk = risk_level(env_vars)
-                    text = (f"Profile: {current}\nChanges: {len(changes)}\n"
-                            f"Configuration risk: {risk} (advisory only)\n\n"
-                            + render_profile_changes(changes))
-                    dialog = QMessageBox(self)
-                    dialog.setWindowTitle(tr("Review profile changes"))
-                    dialog.setText(tr("Review the changes before overwriting the saved profile."))
-                    dialog.setDetailedText(text)
-                    dialog.setStandardButtons(QMessageBox.Save | QMessageBox.Cancel)
-                    dialog.setDefaultButton(QMessageBox.Cancel)
-                    if dialog.exec() != QMessageBox.Save:
-                        return
+            changes = profile_change_plan(saved, proposed) if isinstance(saved, dict) else []
+            if changes and APPEARANCE["review_save"] and not self._review(current, changes):
+                return
+            before = self.settings_manager.get_raw_profiles().get(current)
             if self.settings_manager.save_profile(
                     current, env_vars, gamescope_enabled=gs_enabled,
                     gamescope_flags=gs_flags):
-                self._show_feedback(tr("Saved to: {path}").format(path=current))
+                if changes:
+                    text = tr("Saved “{name}”: {count} change(s)").format(name=current, count=len(changes))
+                    after = self.settings_manager.get_raw_profiles().get(current)
+                    self.window().statusBar().showMessage(text)
+                    toast(text, "ok", 7000, (tr("Undo"), lambda: self._undo_save(current, before, after)))
+                else:
+                    self._show_feedback(tr("Saved to: {path}").format(path=current))
             else:
                 self._show_feedback(tr("Save failed: {path} (see error message)").format(path=current))
+
+    def _review(self, name: str, changes) -> bool:
+        dialog = QMessageBox(self)
+        dialog.setWindowTitle(tr("Review profile changes"))
+        dialog.setText(tr("Save {count} change(s) to “{name}”?").format(count=len(changes), name=name))
+        dialog.setInformativeText(render_profile_changes(changes[:15]) + ("\n…" if len(changes) > 15 else ""))
+        dialog.setStandardButtons(QMessageBox.Save | QMessageBox.Cancel)
+        dialog.setDefaultButton(QMessageBox.Save)
+        return dialog.exec() == QMessageBox.Save
+
+    def _undo_save(self, name: str, before: dict, after: dict):
+        """Put the profile back as it was before that save. The editor keeps the edits."""
+        sm = self.settings_manager
+        if sm.get_raw_profiles().get(name) != after:
+            toast(tr("“{name}” has changed since; its older versions are in Profiles › History").format(name=name), "warn", 6000)
+        elif sm.restore_profile(name, before):
+            win = self.window()
+            if hasattr(win, "_reeval_dirty"):
+                win._reeval_dirty()
+            toast(tr("“{name}” is as before the save; your edits are still in the editor").format(name=name), "ok", 5000)
 
     def _reset_all(self):
         reply = QMessageBox.question(

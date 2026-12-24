@@ -14,7 +14,7 @@ _log = logging.getLogger(__name__)
 
 
 # ----------------------------------------------------------------------------
-# Favorites (persisted in QSettings, shared by DRS / Env / Arch lists)
+# Favorites (persisted in QSettings, shared by the DRS / Env / Arch / Games lists)
 # ----------------------------------------------------------------------------
 
 class FavoritesStore(QObject):
@@ -29,7 +29,7 @@ class FavoritesStore(QObject):
             self._data = {}
             try:
                 qs = QSettings(APP_ID, APP_ID)
-                for kind in ("drs", "env", "arch"):
+                for kind in ("drs", "env", "arch", "game"):
                     v = qs.value(f"favorites/{kind}", [])
                     if isinstance(v, str):
                         v = [v] if v else []
@@ -69,8 +69,9 @@ class FavoritesStore(QObject):
 FAVS = FavoritesStore()
 
 
-def install_fav_menu(lw: QListWidget, kind: str, key_of=None) -> None:
-    """Right-click -> add/remove favorite on any sidebar list item."""
+def install_fav_menu(lw: QListWidget, kind: str, key_of=None, more=None) -> None:
+    """Right-click -> add/remove favorite on any sidebar list item. `more(menu, key)` adds the
+    actions that only this list has."""
     lw.setContextMenuPolicy(Qt.CustomContextMenu)
 
     def _menu(pos):
@@ -83,9 +84,14 @@ def install_fav_menu(lw: QListWidget, kind: str, key_of=None) -> None:
         if not key or (isinstance(key, str) and key.startswith("__")):
             return
         m = QMenu(lw)
-        a = m.addAction(tr("Remove from favorites") if FAVS.is_fav(kind, key)
-                        else tr("★  Add to favorites   (Ctrl+D)"))
-        if m.exec(lw.viewport().mapToGlobal(pos)) is a:
-            FAVS.toggle(kind, key)
+        on, off = ((tr("Pin to the top   (Ctrl+D)"), tr("Unpin")) if kind == "game" else
+                   (tr("★  Add to favorites   (Ctrl+D)"), tr("Remove from favorites")))
+        a = m.addAction(off if FAVS.is_fav(kind, key) else on)
+        a.triggered.connect(lambda: FAVS.toggle(kind, key))
+        if more is not None:
+            m.addSeparator()
+            more(m, key)
+        m.exec(lw.viewport().mapToGlobal(pos))
+        m.deleteLater()
 
     lw.customContextMenuRequested.connect(_menu)

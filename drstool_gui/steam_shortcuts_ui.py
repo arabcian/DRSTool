@@ -14,16 +14,18 @@ from PySide6.QtWidgets import (
     QPlainTextEdit, QSpinBox, QVBoxLayout, QWidget,
 )
 
+from drstool_core.game_launch import launcher_argv
 from drstool_core.launcher_paths import steam_persona_name
 
 from .i18n import tr
 from .base import (
-    _atomic_write, _atomic_write_bytes, _backup_file, _CORE_ERR, _proc_running, _run, game_scan,
+    _atomic_write, _atomic_write_bytes, _backup_file, _CORE_ERR, _run, game_scan,
     steam_shortcuts,
 )
 from .launch_line import build_launch_line
 from .launchers import SteamBackend
 from .lgtune import lgtune_mode, lgtune_install_error, valid_lgtune_profile
+from .steam_process import CLOSED, free_steam, offer_steam_start
 from .steam_utils import (
     STEAM_COMPAT_PATH, steam_compat_tools, vdf_get_app_value, vdf_remove_app_block,
     vdf_set_app_value,
@@ -267,16 +269,8 @@ _WIN_EXE_RE = re.compile(r"\.(exe|bat|msi|lnk)$", re.I)
 
 def _launcher_cmd(kind: str) -> tuple:
     """(program, argument prefix) that starts Lutris / Heroic, native or Flatpak."""
-    if kind == "lutris":
-        native, flat = shutil.which("lutris"), "net.lutris.Lutris"
-    else:
-        native, flat = shutil.which("heroic"), "com.heroicgameslauncher.hgl"
-    if native:
-        return native, ""
-    fp = shutil.which("flatpak")
-    if fp and _run([fp, "info", flat], 5).strip():
-        return fp, f"run {flat} "
-    return (shutil.which("xdg-open") or "xdg-open"), ""
+    prog, *args = launcher_argv(kind)
+    return prog, "".join(f"{a} " for a in args)
 
 
 class SteamShortcutsWidget(QWidget):
@@ -622,11 +616,12 @@ class SteamShortcutsWidget(QWidget):
 
     # -- actions ----------------------------------------------------------
     def _steam_busy(self) -> bool:
-        if _proc_running("steam", "steamwebhelper"):
-            QMessageBox.warning(self, tr("Add to Steam"), tr("Steam is running. Close Steam first — it keeps its own "
-                                "copy of the shortcuts and would overwrite this change when it exits."))
-            return True
-        return False
+        p = self._vdf_path()
+        steam = free_steam(self, tr("Add to Steam"), tr("Steam is running. Close Steam first — it keeps its own "
+                           "copy of the shortcuts and would overwrite this change when it exits."), p)
+        if steam == CLOSED:
+            offer_steam_start(p)
+        return not steam
 
     def _write(self, root_kv) -> str:
         """Dump + self-check + backup + atomic write. Returns the backup file name ('' if new)."""

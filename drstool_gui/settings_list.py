@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QListWidget, QListWidgetItem
 
 from drstool_core.i18n import translate
 from drstool_core.models import Setting
+from drstool_core.textmatch import matches, words
 
 from .favorites import FAVS
 from .i18n import current_language
@@ -48,21 +49,15 @@ class SettingsListWidget(QListWidget):
         self.setProperty("filterText", filter_text)      # SidebarDelegate marks the match
         self._by_id = {s.id: s for s in settings}
         self._displayed_state = current_state.copy()
-        filter_lower = filter_text.lower()
+        query = words(filter_text)
         language = current_language()
 
         categories: Dict[str, List[Setting]] = {}
         for s in settings:
-            if filter_text and not (
-                filter_lower in s.name.lower() or
-                (language == "tr" and filter_lower in translate(s.name, language).lower()) or
-                filter_lower in s.id.lower() or
-                filter_lower in s.cat.lower() or
-                filter_lower in s.desc.lower() or
-                (language == "tr" and filter_lower in translate(s.detailed_desc or s.desc, language).lower()) or
-                (s.id in current_state
-                 and filter_lower in _fmt_drs_value(s, current_state[s.id]).lower())
-            ):
+            if query and not matches(
+                    query, s.name, translate(s.name, language), s.id, s.cat, translate(s.cat, language), s.desc,
+                    translate(s.detailed_desc or s.desc, language),
+                    _fmt_drs_value(s, current_state[s.id]) if s.id in current_state else ""):
                 continue
             if self.only_set and s.id not in current_state:
                 continue

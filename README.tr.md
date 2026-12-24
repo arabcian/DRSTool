@@ -57,7 +57,11 @@ Sabit değer kümesi olan değişkenler onay kutusu veya açılır liste olarak,
 Bayrak kataloğundan (ölçekleme, kare sıralaması, girdi, oturum seçenekleri) `gamescope` komut satırları üretir.
 
 ### Gezinme ve günlük yardımcılar
-- **Ctrl+K** tüm DRS ayarlarında, ortam değişkenlerinde, GPU mimarilerinde ve araç sayfalarında arar; **Ctrl+F** geçerli listeyi filtreler; **Ctrl+1…7** üst sekmeleri değiştirir; **Ctrl+D** favori ekler/çıkarır; **Ctrl+S** geçerli profili kaydeder
+- **Ctrl+K** tüm DRS ayarlarında, ortam değişkenlerinde, GPU mimarilerinde, oyunlarda, profillerde ve araç sayfalarında arar; **Ctrl+F** geçerli listeyi filtreler; **Ctrl+1…7** üst sekmeleri değiştirir; **Ctrl+D** favori ekler/çıkarır, oyunu listenin üstüne sabitler
+- Bütün aramalar kelimeleri her sırada kabul eder, büyük/küçük harfe ve Türkçe karakterlere bakmaz (`golge` yazınca *Gölge* bulunur). Filtre kutusunda **Enter** ilk eşleşmeyi açar, **↓** listeye geçer
+- **Ctrl+S** geçerli profili hemen kaydeder; ardından çıkan bildirimde *Geri al* bulunur. Profil yüklü değilse ve **Ctrl+Shift+S** ile bir ad sorar. Her kayıttan önce değişiklikleri görmek isterseniz bunu *Görünüm* penceresinden açabilirsiniz
+- **Kaydedilmemiş düzenlemeler** çökme, oturum kapanması veya programı profilsiz kapatma durumunda kaybolmaz: sonraki açılışta *Bırak* düğmesiyle birlikte geri gelir
+- DRS veya Ortam listesinde bir girdiye **sağ tıklayarak** onu kopyalayabilir, duraklatabilir veya kaldırabilirsiniz; **Del** seçili olanı kaldırır. Açık girdi kayıtlı profilden farklıysa yanındaki *↺ Kayıtlı: …* kayıtlı değeri geri getirir
 - **Etkin ayarlar** (Ctrl+E veya *Başlatma komutu* yanındaki sayılara tıklama) başlatma komutundaki her şeyi tek sayfada listeler: bir girdiyi açabilir, kaldırabilir veya işaretini kaldırıp **duraklatabilirsiniz**. Duraklatılan girdi komuttan çıkar ama değeri siz sürdürene, başka bir profil yükleyene veya programı kapatana kadar saklanır
 - **Ctrl+P** veya üst çubuktaki profil adına tıklama her sayfadan profil değiştirir
 - Sayfaya yer gerektiğinde **F8** başlatma komutunu katlar, **F9** yan listeyi gizler
@@ -99,6 +103,10 @@ Bayrak kataloğundan (ölçekleme, kare sıralaması, girdi, oturum seçenekleri
 | **ProtonDB** | tier, trending ve en iyi bildirilen tier; oyun açıldığında kendiliğinden bakılır (bir hafta önbellekte). Steam'de olmayan oyun adıyla aranır; net bir eşleşme alınıp hatırlanır, yoksa kutuya appid yazmanız istenir. *Fetch* her zaman çalışır; appid kutusunda Enter, yazılan appid'yi getirir |
 
 Kart yalnızca dosya okur; *Fetch*'e basmadıkça hiçbir şey indirilmez.
+
+**▶ Oyna** (bu sekmede F5) bir Steam, Lutris veya Heroic oyununu kendi başlatıcısı üzerinden başlatır. Profilinde oyuna henüz yazılmamış değişiklikler varsa DRSTool önce onları yazmayı önerir.
+
+**Steam'in dosyaları yazılırken Steam kapalı olmalıdır.** DRSTool onu kapatmayı önerir, kendi dosyalarını kaydetmesini bekler, yazar ve yeniden başlatmayı önerir. Bir Steam oyunu çalışırken bunu yapmaz.
 
 **Profil–oyun bağlantısı.** Lutris, Steam, Heroic veya Bottles sekmesinden (ya da karttan) yapılan her yazma, hangi profilin hangi oyuna yazıldığını ve yazılanın parmak izini kaydeder. Bir profil kaydedildiğinde oyunları kontrol edilir: bazılarında eski sürüm varsa bir bildirim **Update N games…** önerir; bu, oyunları listeler (güncellenecekleri işaretleyin) ve kaydedilmiş profili her birine yazar. Aynı liste profilin sağ tık menüsünde de vardır (*Linked games…*) ve profil listesi her profili kaç oyunun kullandığını gösterir. Profil yeniden adlandırılınca bağlantılar korunur; silinince oyunların bağı kaldırılır (son yazma kaydı kalır). Steam oyunlarına yazmak için, Steam sekmesinde olduğu gibi Steam kapalı olmalıdır.
 
@@ -202,12 +210,13 @@ DRSTool'un çoğu çevrimdışı çalışır. Şu özellikler yalnızca düğmel
 | `~/.config/drstool/game_links.json` | hangi profilin hangi oyuna yazıldığı (Games sekmesi) |
 | `~/.config/drstool/dxvk/` | "config dir" modunda oluşturulan `dxvk.conf` dosyaları |
 | `~/.local/share/drstool/launchers/` | Shortcut sekmesinin betikleri (`.desktop` dosyaları `~/.local/share/applications/drstool-*.desktop` altına gider) |
+| `~/.local/state/drstool/draft.json` | kaydedilene veya bırakılana kadar kaydedilmemiş düzenlemeler |
 | `~/.cache/drstool/hints/`, `~/.cache/drstool/logs/` | Game hints önbelleği; "Enable logging vars" ile yazılan loglar |
 | `~/.local/share/drstool/dll-backups/` | DLL Manager'ın değiştirdiği DLL'lerin orijinalleri (oyun başına son 10) |
 | `~/.cache/drstool/dll-manager/` | indirilen DLSS / Streamline sürümleri |
 | düzenlenen dosyaların yanı | zaman damgalı `.bak` kopyaları |
 
-(`XDG_CONFIG_HOME`, `XDG_DATA_HOME` ve `XDG_CACHE_HOME` dikkate alınır.)
+(`XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` ve `XDG_CACHE_HOME` dikkate alınır.)
 
 ## Gereksinimler
 

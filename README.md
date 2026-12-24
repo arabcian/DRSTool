@@ -62,7 +62,11 @@ Variables that take a fixed set of values are shown as checkboxes or dropdowns; 
 Builds `gamescope` command lines from a flag catalog (upscaling, frame pacing, input, session options).
 
 ### Navigation and everyday helpers
-- **Ctrl+K** searches every DRS setting, environment variable, GPU architecture and tool page; **Ctrl+F** filters the current list; **Ctrl+1…7** switches the top tabs; **Ctrl+D** toggles a favorite; **Ctrl+S** saves the current profile
+- **Ctrl+K** searches every DRS setting, environment variable, GPU architecture, game, profile and tool page; **Ctrl+F** filters the current list; **Ctrl+1…7** switches the top tabs; **Ctrl+D** toggles a favorite or pins a game to the top of its list
+- Every search takes the words in any order and ignores case and accents (`golge` finds *Gölge*). In the filter box **Enter** opens the first match and **↓** goes into the list
+- **Ctrl+S** saves the current profile at once; the message that follows has *Undo*. Without a profile, and with **Ctrl+Shift+S**, it asks for a name. To see the changes before each save, turn that on in *Appearance*
+- **Unsaved edits** survive a crash, a logout or closing the program without a profile: they are back at the next start, with a *Discard* button
+- **Right-click** an entry of the DRS or Environment list to copy, pause or remove it; **Del** removes the selected one. Where the open entry differs from the saved profile, *↺ Saved: …* next to it brings the saved value back
 - **Active settings** (Ctrl+E, or click the counts next to *Launch string*) lists everything in the launch string on one page: open an entry, remove it, or untick it to **pause** it. A paused entry leaves the launch string but keeps its value until you resume it, load another profile or close the program
 - **Ctrl+P** or a click on the profile name in the top bar switches profiles from any page
 - **F8** folds the launch string and **F9** hides the side list when the page needs the room
@@ -104,6 +108,10 @@ The **Games** tab (Ctrl+4) lists every game DRSTool finds — Steam, Lutris, Her
 | **ProtonDB** | tier, trending and best-reported tier, looked up when the game is opened (cached for a week). A game that is not on Steam is searched by name; a clear match is taken and remembered, otherwise the tile asks you to type the appid. *Fetch* always works; Enter in the appid box fetches the typed appid |
 
 The card only reads files; nothing is downloaded unless you press *Fetch*.
+
+**▶ Play** (F5 on this tab) starts a Steam, Lutris or Heroic game through its launcher. If its profile has changes that the game does not have yet, DRSTool offers to write them first.
+
+**Steam has to be closed** while its files are written. DRSTool offers to close it, waits until it has saved its own files, writes, and offers to start it again. It never does so while a Steam game is running.
 
 **Profile ↔ game links.** Every write from the Lutris, Steam, Heroic or Bottles sync tab (or from a card) remembers which profile went to which game, together with a fingerprint of what was written. Saving a profile then checks its games: if some of them have an older version, a toast offers **Update N games…**, which lists them (tick the ones to update) and writes the saved profile to each. The same list is in the profile's right-click menu (*Linked games…*), and the profile list shows how many games use each profile. Renaming a profile keeps its links; deleting one unlinks its games (their last write stays recorded). Writes to Steam need Steam to be closed, as in the Steam tab.
 
@@ -207,12 +215,13 @@ Most of DRSTool works offline. These features contact the internet only when you
 | `~/.config/drstool/game_links.json` | which profile was written to which game (Games tab) |
 | `~/.config/drstool/dxvk/` | `dxvk.conf` files created in "config dir" mode |
 | `~/.local/share/drstool/launchers/` | scripts created by the Shortcut tab (the `.desktop` files go to `~/.local/share/applications/drstool-*.desktop`) |
+| `~/.local/state/drstool/draft.json` | unsaved edits, until they are saved or discarded |
 | `~/.cache/drstool/hints/`, `~/.cache/drstool/logs/` | Game hints cache; logs written when "Enable logging vars" is used |
 | `~/.local/share/drstool/dll-backups/` | originals of DLLs replaced by the DLL Manager (last 10 per game) |
 | `~/.cache/drstool/dll-manager/` | downloaded DLSS / Streamline builds |
 | next to edited files | timestamped `.bak` copies |
 
-(`XDG_CONFIG_HOME`, `XDG_DATA_HOME` and `XDG_CACHE_HOME` are honoured.)
+(`XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME` are honoured.)
 
 ## Requirements
 

@@ -7,9 +7,13 @@ from PySide6.QtWidgets import (
     QDialog, QMessageBox,
 )
 
+from drstool_core.game_launch import game_uri, launcher_argv, play_argv
+
+from .favorites import FAVS
 from .i18n import tr
-from .game_card import LinkedGamesDialog
+from .game_card import default_target, link_status, LinkedGamesDialog
 from .links import game_key_for_target, LINKS, plain_title, profile_fp, state_fp
+from .steam_process import CLOSED, free_steam, start_detached
 from .toasts import toast
 
 _log = logging.getLogger(__name__)
@@ -30,6 +34,52 @@ class GameLinksMixin:
         LINKS.record(key, name=plain_title(target.get("title", "")),
                      launcher=str(target.get("kind", "")).capitalize(), target=target,
                      profile=self.settings_manager.get_current_profile(), fp=state_fp(self.capture_state()))
+
+    def _palette_games(self) -> List[dict]:
+        links = LINKS.all(fields=("profile",))
+        return [dict(kind="game", key=g.key, title=g.name, sub=tr("Game") + f" · {g.launcher}", desc="game",
+                     value=(links.get(g.key) or {}).get("profile") or "",
+                     fav=FAVS.is_fav("game", g.key), fav_kind="game", fav_key=g.key) for g in self._games_list.games]
+
+    # ===== Starting a game =====
+    def play_game(self, game):
+        """Start a game through its launcher. When the game would run without what was changed for it,
+        ask first: that is easy to forget and looks like a setting without effect."""
+        ln = LINKS.get(game.key)
+        prof = ln.get("profile")
+        edited = bool(prof) and self._dirty and self.settings_manager.get_current_profile() == prof
+        behind = link_status(ln, self.settings_manager.get_profiles())[0] in ("behind", "never")
+        target = ln.get("target") or default_target(game)
+        if target and (edited or behind):
+            why = (tr("The editor has unsaved changes to “{profile}”, the profile of this game.") if edited else
+                   tr("“{profile}” has changes that were not written to this game yet.")).format(profile=prof)
+            box = QMessageBox(QMessageBox.Question, tr("Play {game}").format(game=game.name), why, parent=self)
+            write = box.addButton(tr("Save, write and play") if edited else tr("Write and play"), QMessageBox.AcceptRole)
+            plain = box.addButton(tr("Play without them"), QMessageBox.ActionRole)
+            box.addButton(QMessageBox.Cancel)
+            box.setDefaultButton(write)
+            box.exec()
+            if box.clickedButton() is write:
+                if edited:
+                    self._output_bar._save_to_profile()
+                    if self._dirty:
+                        return                       # the save failed or was cancelled
+                results = self.write_profile_to_games(prof, [(game.key, game.name, target)], confirm=False,
+                                                      ask_source=True)
+                if not results or not results[0][1]:
+                    return
+            elif box.clickedButton() is not plain:
+                return
+        self._start_game(game)
+
+    def _start_game(self, game):
+        argv = play_argv(game)
+        if not argv:
+            toast(tr("DRSTool can only start Steam, Lutris and Heroic games."), "warn", 5000)
+        elif start_detached(argv):
+            toast(tr("Starting {game} through {launcher}…").format(game=game.name, launcher=game.launcher), "ok", 5000)
+        else:
+            toast(tr("Could not start {value_1}").format(value_1=argv[0]), "error", 6000)
 
     def _apply_target(self, target: dict) -> tuple:
         w = {"lutris": self._lutris_sync_widget, "steam": self._steam_sync,
@@ -115,6 +165,10 @@ class GameLinksMixin:
                 + "\n".join(f"  • {n}" for _k, n, _t in items) + tr("\n\nA timestamped backup is kept."),
                 QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes) != QMessageBox.Yes:
             return []
+        steam = [t.get("path") for _k, _n, t in items if t.get("kind") == "steam"]
+        closed = free_steam(self, tr("Write to game"), self._steam_sync.backend.busy(), steam[0]) if steam else ""
+        if steam and not closed and len(steam) == len(items):
+            return []                                # with other launchers' games in the list those are written
         results = []
         for _key, name, target in items:
             ok, msg = self._apply_target(target)
@@ -122,8 +176,14 @@ class GameLinksMixin:
         bad = [r for r in results if not r[1]]
         what = f"“{profile}”" if profile else tr("the editor")
         if not bad:
+            game = self._games_list.game(items[0][0]) if len(items) == 1 else None
+            action = None
+            if game is not None and game_uri(game):
+                action = (tr("▶ Play"), lambda: self._start_game(game))
+            elif closed == CLOSED:
+                action = (tr("Start Steam"), lambda: start_detached(launcher_argv("steam", steam[0])))
             toast(tr('Wrote {value_1} to {value_2} game(s)').format(value_1=what,
-                     value_2=len(results)), "ok", 6000)
+                     value_2=len(results)), "ok", 9000 if action else 6000, action)
         else:
             QMessageBox.warning(
                 self, tr("Write to game"),

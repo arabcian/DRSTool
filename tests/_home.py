@@ -6,6 +6,7 @@ existed therefore sent every later QSettings write of the run to the developer's
 ~/.config/drstool/drstool.conf — and a "reviewed" mark left there made the next run fail.
 """
 import os
+import sys
 import tempfile
 from pathlib import Path
 
@@ -14,3 +15,8 @@ HOME = Path(_TMP.name)
 os.environ["HOME"] = str(HOME)
 for _k in ("XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR"):
     os.environ.pop(_k, None)
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from drstool_core import draft  # noqa: E402
+
+draft.ENABLED = False           # one test's unsaved edits must not turn up in the next one's window
