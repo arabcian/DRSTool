@@ -8,17 +8,14 @@ apply_target() (MainWindow.write_profile_to_games)."""
 
 import json
 import re
-import time
-from datetime import datetime
-from functools import partial
 from pathlib import Path
 from typing import Dict, List, Optional
 
 from PySide6.QtCore import QSettings, Qt, QThread, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
-    QApplication, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLabel,
-    QInputDialog, QLineEdit, QListWidget, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy,
+    QApplication, QComboBox, QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLabel,
+    QInputDialog, QLineEdit, QListWidget, QMessageBox, QPushButton, QScrollArea, QSizePolicy,
     QTreeWidget, QTreeWidgetItem,
     QVBoxLayout, QWidget,
 )
@@ -26,22 +23,20 @@ from PySide6.QtWidgets import (
 from drstool_core import game_info
 from drstool_core.frametime_csv import load_frametime_metrics
 from drstool_core.performance_history import trend_report
-from drstool_core.session_recorder import SessionStore, session_comparison
-from drstool_core.kernel_events import collect as collect_kernel_events, correlate as correlate_kernel_events
-from drstool_core.game_report import export_game
-from drstool_core.launch_preflight import evaluate as evaluate_preflight
-from drstool_core.pacing_advisor import advise as evaluate_pacing
-from drstool_core.compatibility import assess as evaluate_compatibility
+from drstool_core.session_recorder import SessionStore
 from drstool_core.game_launch import game_uri
 from drstool_core.textmatch import matches, words
-from .state import state_from_profile, state_payload
 
 from .base import _CORE_ERR, APP_ID, game_scan, winetricks
 from .dll_manager import detect_installed, PD_COMPONENTS, read_prefix_manifest, save_dll_versions
-from . import game_hints as _gh
-from .i18n import caps, tr
+from .i18n import tr
 from .favorites import FAVS
-from .game_hints import _HINT_CACHE_VER, _hints_cache_path, _HintWorker, pick_appid
+from .game_card_advisor import AdvisorMixin
+from .game_card_common import _esc, _rows_html, _when
+from .game_card_prefix import PrefixMixin
+from .game_card_protondb import ProtonDbMixin
+from .game_card_sessions import SessionsMixin
+from .game_hints import _HINT_CACHE_VER, _hints_cache_path
 from .launchers import SteamBackend
 from .links import LINKS, profile_fp
 from .logs import _log_analyse, _LOG_RULES, LogViewerWidget
@@ -55,30 +50,8 @@ from .widgets import (
 )
 
 _KIND_TITLES = {"dlss": "DLSS SR", "dlssd": "DLSS RR", "dlssg": "DLSS FG", "sl_sdk_0": "Streamline"}
-_TIER_COLOR = {"platinum": "#b9cde4", "gold": "#d8b638", "silver": "#b0b6c0", "bronze": "#cd8a4a",
-               "borked": T["danger"], "native": T["accent"]}
 _RULE_TITLE = {code: title for code, _rx, title, *_ in _LOG_RULES}
 _LAUNCHERS = ("Steam", "Lutris", "Heroic", "Bottles", "Custom")
-_PDB_TTL = 7 * 86400         # a ProtonDB summary older than this is fetched again when the game is opened
-_MISS_TTL = 30 * 86400       # a game that matched no Steam app is searched for again only after this
-
-
-def _ago(ts: float) -> str:
-    if not ts:
-        return ""
-    d = max(0, time.time() - ts)
-    for unit, sec in (("d", 86400), ("h", 3600), ("min", 60)):
-        if d >= sec:
-            return tr("{value_1} %s ago" % unit).format(value_1=int(d // sec))
-    return tr("just now")
-
-
-def _when(ts: float) -> str:
-    return f"{datetime.fromtimestamp(ts):%Y-%m-%d %H:%M}  ·  {_ago(ts)}" if ts else ""
-
-
-def _esc(s: str) -> str:
-    return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
 def default_target(game) -> Optional[dict]:
@@ -144,53 +117,6 @@ class _GameScanWorker(QThread):
         except Exception as ex:           # noqa: BLE001
             res = game_scan.ScanResult(errors=[str(ex)])
         self.done.emit(res)
-
-
-class _AppidFindWorker(QThread):
-    """Steam store search by game name (network); the card decides what the matches mean."""
-    done = Signal(object, str)            # [match dicts], error text
-
-    def __init__(self, name: str, parent=None):
-        super().__init__(parent)
-        self._name = name
-
-    def run(self):
-        try:
-            self.done.emit(_gh.steam_appid_search(self._name), "")
-        except Exception as ex:           # noqa: BLE001
-            self.done.emit([], str(ex))
-
-
-class _KernelEventsWorker(QThread):
-    done = Signal(str, object)
-
-    def __init__(self, game_key: str, session: dict, parent=None):
-        super().__init__(parent)
-        self.key, self.session = game_key, dict(session)
-
-    def run(self):
-        try:
-            result = correlate_kernel_events(self.session, collector=partial(collect_kernel_events, tr=tr))
-        except (OSError, ValueError) as ex:
-            result = {'status': 'unavailable', 'reason': str(ex), 'events': [], 'count': 0}
-        self.done.emit(self.key, result)
-
-
-class _GameReportWorker(QThread):
-    done = Signal(str, str, str)
-
-    def __init__(self, game_key: str, dest: Path, include_kernel: bool, log_file: Optional[Path], parent=None):
-        super().__init__(parent)
-        self.key, self.dest = game_key, dest
-        self.include_kernel, self.log_file = include_kernel, log_file
-
-    def run(self):
-        try:
-            result = export_game(self.key, output=self.dest, include_kernel=self.include_kernel,
-                                 log_file=self.log_file)
-            self.done.emit(self.key, str(result), '')
-        except (OSError, ValueError, TypeError) as ex:
-            self.done.emit(self.key, '', str(ex))
 
 
 class _CardWorker(QThread):
@@ -532,16 +458,7 @@ class _Tile(QFrame):
         self.detail.setVisible(bool(detail))
 
 
-def _rows_html(rows: List[tuple]) -> str:
-    """[(label, value, color)] as a two-column table."""
-    out = []
-    for label, value, color in rows:
-        out.append(f'<tr><td style="color:{T["muted"]}; padding-right:14px;">{_esc(label)}</td>'
-                   f'<td style="color:{color or T["text"]}; font-family:monospace;">{_esc(value)}</td></tr>')
-    return "<table cellspacing=0 cellpadding=1>" + "".join(out) + "</table>"
-
-
-class GameCardWidget(QWidget):
+class GameCardWidget(AdvisorMixin, SessionsMixin, PrefixMixin, ProtonDbMixin, QWidget):
     """Right-hand page of the Games tab."""
 
     def __init__(self, settings_manager, parent=None):
@@ -778,144 +695,6 @@ class GameCardWidget(QWidget):
             self._auto_pdb()
 
     # ── tiles ───────────────────────────────────────────────────────────────
-    def _advice_payload(self):
-        """Use the game's *linked* profile, not whatever happens to be in the editor."""
-        if not self.game:
-            return None
-        name = self.link().get('profile')
-        prof = self.sm.get_profiles().get(name) if name else None
-        if not isinstance(prof, dict):
-            QMessageBox.information(self, tr('Launch advisor'),
-                                    tr('Link a saved profile to this game before running the checks.'))
-            return None
-        return state_payload(state_from_profile(prof))
-
-    def _advice_show(self, title: str, report: str):
-        dialog = QDialog(self)
-        dialog.setWindowTitle(title)
-        dialog.resize(760, 520)
-        layout = QVBoxLayout(dialog)
-        view = QPlainTextEdit(dialog)
-        view.setReadOnly(True)
-        view.setPlainText(report)
-        layout.addWidget(view)
-        buttons = QDialogButtonBox(QDialogButtonBox.Close, parent=dialog)
-        buttons.rejected.connect(dialog.reject)
-        layout.addWidget(buttons)
-        dialog.exec()
-
-    def _advice_preflight(self):
-        payload = self._advice_payload()
-        if payload is None:
-            return
-        rt = self._info.get('runtime') or {}
-        r = evaluate_preflight(payload, prefix=str(self.game.prefix or ''), runtime=rt, tr=tr)
-        lines = [tr('Launch preflight: {status}').format(status=tr(r["status"])),
-                 tr('No launch command is supplied by the game card; launcher executable is unverified.'),
-                 tr('Checks never alter system or game files.'), '']
-        for issue in r['findings']:
-            lines += [f'[{caps(tr(issue["severity"]))}] {issue["code"]}: {issue["message"]}',
-                      tr('  Evidence: {evidence}').format(evidence=issue["evidence"]),
-                      tr('  Verify: {verification}').format(verification=issue["verify"]), '']
-        self._advice_show(tr('Game launch preflight'), '\n'.join(lines))
-
-    def _advice_pacing(self):
-        payload = self._advice_payload()
-        if payload is None:
-            return
-        dialog = QDialog(self)
-        dialog.setWindowTitle(tr('VRR / MFG / frame pacing advisor'))
-        dialog.resize(760, 620)
-        layout = QVBoxLayout(dialog)
-        note = QLabel(tr('Optional measured values: leave fields empty if unknown. '
-                      'No changes are applied. Base FPS means measured real rendered frames, not output FPS.'))
-        note.setWordWrap(True)
-        layout.addWidget(note)
-        form = QFormLayout()
-        edits = {}
-        for key, label in (('base_fps', tr('Measured base FPS')), ('refresh_hz', tr('Panel refresh (Hz)')),
-                           ('vrr_min', tr('VRR min (Hz)')), ('vrr_max', tr('VRR max (Hz)'))):
-            edit = QLineEdit(dialog)
-            edit.setPlaceholderText(tr('Unknown'))
-            edits[key] = edit
-            form.addRow(tr(label), edit)
-        mode = QComboBox(dialog)
-        mode.addItems([tr('Unknown'), 'FIFO_KHR', 'FIFO_LATEST_READY_KHR', 'MAILBOX_KHR',
-                       'IMMEDIATE_KHR', 'FIFO_RELAXED_KHR'])
-        form.addRow(tr('Observed swapchain present mode'), mode)
-        layout.addLayout(form)
-        view = QPlainTextEdit(dialog)
-        view.setReadOnly(True)
-        layout.addWidget(view, 1)
-
-        def calculate():
-            def number(key):
-                value = edits[key].text().strip()
-                if not value:
-                    return None
-                try:
-                    return float(value)
-                except ValueError:
-                    return float('nan')
-            kwargs = {key: number(key) for key in edits}
-            r = evaluate_pacing(payload, **kwargs, present_mode=mode.currentText()
-                                if mode.currentIndex() else '', tr=tr)
-            lines = [tr('Read-only pacing report'), '', tr('Configured limiters: ')
-                     + str(next((x['value'] for x in r['observations']
-                                 if x['key'] == 'configured_caps'), {})), '']
-            for item in r['findings']:
-                lines += [f'[{caps(tr(item["severity"]))}] {item["code"]}: {item["message"]}', '']
-            estimate = next((x['value'] for x in r['observations']
-                             if x['key'] == 'estimated_display_fps'), None)
-            if estimate is not None:
-                lines += [tr('Hypothetical output: {fps:.1f} FPS (not a measurement)').format(fps=estimate)]
-            view.setPlainText('\n'.join(lines))
-        actions = QHBoxLayout()
-        run = QPushButton(tr('Analyze'), dialog)
-        run.clicked.connect(calculate)
-        actions.addWidget(run)
-        actions.addStretch(1)
-        close = QPushButton(tr('Close'), dialog)
-        close.clicked.connect(dialog.reject)
-        actions.addWidget(close)
-        layout.addLayout(actions)
-        calculate()
-        dialog.exec()
-
-    def _advice_versions(self):
-        payload = self._advice_payload()
-        if payload is None:
-            return
-        dxvk, ok = QInputDialog.getText(self, tr('DXVK version'),
-                                       tr('Known DXVK version (e.g. 2.7 or 3.0); leave empty if unknown:'))
-        if not ok:
-            return
-        build, ok = QInputDialog.getItem(self, tr('DXVK build origin'),
-                                         tr('Identify build only if known (forks are not upstream):'),
-                                         ['unknown', 'upstream', 'fork'], 0, False)
-        if not ok:
-            return
-        proton, ok = QInputDialog.getText(self, tr('Proton version'),
-                                         tr('Known Proton version (optional):'))
-        if not ok:
-            return
-        proton_build = 'unknown'
-        if proton:
-            proton_build, ok = QInputDialog.getItem(self, tr('Proton origin'), tr('Build origin:'),
-                                                     ['unknown', 'upstream', 'fork'], 0, False)
-            if not ok:
-                return
-        r = evaluate_compatibility(payload,
-                                   versions={'dxvk': dxvk, 'proton': proton},
-                                   builds={'dxvk': build, 'proton': proton_build}, tr=tr)
-        summary = {tr(status): count for status, count in r["summary"].items()}
-        lines = [tr('Version compatibility: {summary}').format(summary=summary),
-                 tr('Evidence: built-in catalog, not a live upstream check.'),
-                 tr('Unknown means unverified, NOT supported or unsupported.'), '']
-        for item in r['items']:
-            lines += [f'[{tr(item["status"]).upper()}] {item["key"]}: {item["reason"]}',
-                      tr('  Evidence: {evidence}').format(evidence=item.get("source") or tr("no version metadata")), '']
-        self._advice_show(tr('Version-aware profile settings'), '\n'.join(lines))
 
     def _render_profile(self, *_):
         if self.game is None:
@@ -1066,178 +845,6 @@ class GameCardWidget(QWidget):
                 value_3=len(runs), value_4=_when(runs[-1].get("mtime") or 0)), ""))
         return f'<br><b>{tr("By profile version")}</b>{_rows_html(rows)}'
 
-
-    def _render_sessions(self, sessions: list):
-        if isinstance(sessions, dict) and sessions.get('error'):
-            self.t_sessions.set(tr('unavailable'), _esc(sessions['error']), T['warn'])
-            return
-        if not isinstance(sessions, list) or not sessions:
-            self.t_sessions.set(tr('No recordings'),
-                tr('Use drstool --record PROFILE -- COMMAND (Steam launch options supported). '
-                'A game key is inferred for Steam or supplied with --game-key.'), T['muted'])
-            return
-        most = sessions[0]
-        rows = [(tr('Last session'), _when(most.get('started_at') or 0), ''),
-                (tr('Exit'), tr(most.get('status', '?')) +
-                 (" (" + tr('code {value_1}').format(value_1=most['exit_code']) + ")" if most.get('exit_code') is not None else ''),
-                 T['danger'] if most.get('status') in ('launch_failed', 'nonzero_exit', 'signaled', 'interrupted') else '')]
-        if most.get('scene'):
-            rows.append((tr('Scene'), most['scene'], ''))
-        self.t_sessions.set(tr('{count} recent').format(count=len(sessions)), _rows_html(rows))
-
-    def _show_sessions(self):
-        if self.game is None:
-            return
-        ss = self._info.get('sessions') or []
-        if not isinstance(ss, list) or not ss:
-            QMessageBox.information(self, tr('Game sessions'), tr('No recorded session for this game yet.'))
-            return
-        lines = []
-        for e in ss[:12]:
-            code = e.get('exit_code')
-            lines.append(f"{_when(e.get('started_at') or 0)}  {tr(e.get('status', '?'))}"
-                         + (' · ' + tr('code {value_1}').format(value_1=code) if code is not None else '')
-                         + (f" · {e.get('scene')}" if e.get('scene') else '')
-                         + "\n  " + tr("profile: {value_1}").format(value_1=e.get('profile')) + f" [{str(e.get('profile_fp') or '')[:8]}]"
-                         + f"\n  id: {e.get('id')}")
-        QMessageBox.information(self, tr('Game sessions'), '\n\n'.join(lines))
-
-    def _mark_good_session(self):
-        if self.game is None:
-            return
-        key = self.game.key
-        store = SessionStore()
-        title = tr('Mark good session')
-        sessions = [e for e in store.recent(game_key=key) if e.get('status') == 'completed']
-        if not sessions:
-            QMessageBox.information(self, title, tr('No completed recording for this game.'))
-            return
-        choices = [f"{_when(e.get('started_at') or 0)} · {e.get('profile') or '?'} · {e['id'][:8]}"
-                   for e in sessions]
-        choice, accepted = QInputDialog.getItem(self, title, tr('Select a session that worked well:'),
-                                                choices, 0, False)
-        if not accepted:
-            return
-        try:
-            store.set_reference(key, sessions[choices.index(choice)]['id'])
-        except (OSError, ValueError) as ex:
-            QMessageBox.warning(self, title, _esc(str(ex)))
-            return
-        QMessageBox.information(self, title, tr('Reference session saved for this game.'))
-
-    def _compare_good_session(self):
-        if self.game is None:
-            return
-        key = self.game.key
-        store = SessionStore()
-        title = tr('Compare with last good session')
-        try:
-            reference = store.reference(key)
-        except (OSError, ValueError) as ex:
-            QMessageBox.warning(self, title, _esc(str(ex)))
-            return
-        if reference is None:
-            QMessageBox.information(self, title, tr('Mark a completed session as good first.'))
-            return
-        started = reference.get('started_at') or 0
-        latest = max(store.recent(game_key=key),
-                     key=lambda e: e.get('started_at') or 0, default=None)
-        if latest is None or (latest.get('started_at') or 0) <= started:
-            QMessageBox.information(self, title, tr('No newer recording for this game.'))
-            return
-        lines = [tr("Reference: {value_1}").format(value_1=_when(started)),
-                 tr("Latest: {value_1}").format(
-                     value_1=f"{_when(latest['started_at'])} · {tr(latest.get('status', '?'))}"), '']
-        for label, old, new in session_comparison(reference, latest):
-            status = tr('unknown') if not old or not new else tr('same') if old == new else tr('changed')
-            lines.append(f"{tr(label)}: {old or tr('unknown')} → {new or tr('unknown')} ({status})")
-        dialog = QMessageBox(self)
-        dialog.setWindowTitle(title)
-        dialog.setTextFormat(Qt.TextFormat.PlainText)
-        dialog.setText('\n'.join(lines))
-        dialog.exec()
-
-    def _show_kernel_events(self):
-        if self.game is None:
-            return
-        ss = self._info.get('sessions') or []
-        if not isinstance(ss, list) or not ss:
-            QMessageBox.information(self, tr('Kernel events'),
-                                    tr('No recorded game session. Start with drstool --record to associate events.'))
-            return
-        worker = _KernelEventsWorker(self.game.key, ss[0], self)
-        self._threads = [t for t in self._threads if t.isRunning()] + [worker]
-        worker.done.connect(self._on_kernel_events)
-        TASKS.track(worker, f'Kernel events: {self.game.name}')
-        worker.start()
-
-    def _on_kernel_events(self, game_key: str, report: dict):
-        if self.game is None or self.game.key != game_key:
-            return
-        if report['status'] != 'ok':
-            QMessageBox.warning(self, tr('Kernel events'),
-                                tr('Kernel events could not be read: {reason}').format(reason=report.get('reason') or tr('unknown')))
-            return
-        lines = [tr('Temporal correlation only — not proof that this game caused an event.'), '']
-        for e in report.get('events', [])[:50]:
-            lines.append(f"{datetime.fromtimestamp(e['timestamp']):%H:%M:%S} "
-                         f"[{tr(e['relation'])}] {e['category']} "
-                         + (f"Xid {e['xid']} " if e.get('xid') is not None else '')
-                         + str(e['message'])[:250])
-        if not report['events']:
-            lines.append(tr('No matching events in the available journal window.'))
-        QMessageBox.information(self, tr('Kernel event correlation'), '\n'.join(lines))
-
-    def _export_diagnosis(self):
-        if self.game is None:
-            return
-        from drstool_core.game_report import default_report_path
-        suggested = default_report_path(game_key=self.game.key)
-        path, _ = QFileDialog.getSaveFileName(self, tr('Export game diagnostic report'),
-                                              str(Path.home() / suggested.name),
-                                              'ZIP archives (*.zip)')
-        if not path:
-            return
-        if not path.endswith('.zip'):
-            path += '.zip'
-        if Path(path).exists():
-            QMessageBox.warning(self, tr('Diagnostic report'), tr('Destination already exists. Choose a new name.'))
-            return
-        ask = QMessageBox.question(self, tr('Include kernel events?'),
-                                   tr('Read kernel errors from the system journal around the last recorded session? '
-                                   'This is optional; entries can contain hardware identifiers.'),
-                                   QMessageBox.Yes | QMessageBox.No | QMessageBox.Cancel,
-                                   QMessageBox.No)
-        if ask == QMessageBox.Cancel:
-            return
-        include_kernel = ask == QMessageBox.Yes
-        log_path = (self._info.get('log') or {}).get('path')
-        include_log = False
-        if log_path:
-            ask_log = QMessageBox.question(self, tr('Include game log?'),
-                                           tr('Include a redacted excerpt (up to 128 KiB) of the latest game log? '
-                                           'Review the ZIP before sharing.'),
-                                           QMessageBox.Yes | QMessageBox.No | QMessageBox.Cancel,
-                                           QMessageBox.No)
-            if ask_log == QMessageBox.Cancel:
-                return
-            include_log = ask_log == QMessageBox.Yes
-        worker = _GameReportWorker(self.game.key, Path(path), include_kernel,
-                                   Path(log_path) if include_log else None, self)
-        self._threads = [t for t in self._threads if t.isRunning()] + [worker]
-        worker.done.connect(self._on_diagnosis_exported)
-        TASKS.track(worker, f'Export diagnosis: {self.game.name}')
-        worker.start()
-
-    def _on_diagnosis_exported(self, game_key: str, dest: str, error: str):
-        if self.game is None or self.game.key != game_key:
-            return
-        if error:
-            QMessageBox.warning(self, tr('Diagnostic report'), tr('Export failed: {error}').format(error=error))
-        else:
-            QMessageBox.information(self, tr('Diagnostic report'),
-                                    tr('Report saved to:\n{path}\n\nReview its contents before sharing.').format(path=dest))
-
     def _compare_performance(self):
         if self.game is None:
             return
@@ -1263,14 +870,6 @@ class GameCardWidget(QWidget):
                 lines.append(tr('Possible regression: {metrics}').format(metrics=', '.join(cmp['regressed_metrics'])))
         lines.extend(['', tr('This is descriptive; matching labels cannot prove identical test scenes.')])
         QMessageBox.information(self, tr('Game performance trend'), '\n'.join(lines))
-
-    def _fixes(self) -> list:
-        """Libraries the last log asks for that the prefix does not have yet -> [(verb, why)]."""
-        pfx = self.game.prefix if self.game is not None else None
-        if pfx is None or winetricks is None:
-            return []
-        have = winetricks.installed_verbs(pfx)
-        return [(v, w) for v, w in (self._info.get("log") or {}).get("fixes", []) if v not in have]
 
     def _render_log(self, lg: dict):
         self._log_open.setEnabled(bool(lg.get("path")))
@@ -1312,43 +911,6 @@ class GameCardWidget(QWidget):
                      f'{_esc(_when(lg.get("mtime", 0)))}</span>')
         self.t_log.set(value, "<br>".join(parts), color)
 
-    def _render_pdb(self, p: dict):
-        appid = p.get("appid", "")
-        is_steam = bool(game_info.steam_appid(self.game))
-        self._appid.setVisible(not is_steam)
-        if not self._appid.hasFocus():
-            self._appid.setText(appid if not is_steam else "")
-        busy = self._busy is not None and self.game is not None and self._busy[1] == self.game.key
-        self._pdb_btn.setEnabled(not busy)           # always available: with no appid it searches Steam
-        if self._over is not None and self.game is not None and self._over[0] == self.game.key:
-            self.t_pdb.set(self._over[1], self._over[2], self._over[3])
-            return
-        pd = p.get("protondb")
-        if p.get("error"):
-            self.t_pdb.set("?", _esc(p["error"]), T["danger"])
-        elif not appid:
-            self.t_pdb.set(tr("no appid"), tr("Press Fetch to find this game on Steam, or type its Steam appid."),
-                           T["muted"])
-        elif p.get("norating"):
-            self.t_pdb.set(tr("no rating"), tr('ProtonDB has no summary for appid {value_1} yet.').format(value_1=appid), T["muted"])
-        elif not pd or not pd.get("tier"):
-            self.t_pdb.set(tr("not fetched"), tr('appid {value_1}').format(value_1=appid), T["muted"])
-        else:
-            tier = str(pd.get("tier"))
-            rows = [(tr("trending"), str(pd.get("trendingTier") or "—"), _TIER_COLOR.get(str(pd.get("trendingTier")), "")),
-                    (tr("best reported"), str(pd.get("bestReportedTier") or "—"),
-                     _TIER_COLOR.get(str(pd.get("bestReportedTier")), "")),
-                    (tr("reports"), str(pd.get("total") or "—"), ""), (tr("confidence"), str(pd.get("confidence") or "—"), "")]
-            ac = p.get("awacy")
-            if ac:
-                rows.append((tr("anti-cheat"), f"{ac.get('status') or '?'} ({', '.join(ac.get('anticheats') or [])})",
-                             {"Supported": T["accent"], "Running": T["accent"], "Broken": T["danger"],
-                              "Denied": T["danger"]}.get(ac.get("status"), T["warn"])))
-            self.t_pdb.set(tier.capitalize(), _rows_html(rows) +
-                           tr('<br><span style="color:{value_1}">appid {value_2} · fetched {value_3}</span>').format(value_1=T['muted'],
-                              value_2=_esc(appid),
-                              value_3=_ago(p.get('ts', 0))),
-                           _TIER_COLOR.get(tier, T["text"]))
 
     # ── actions ─────────────────────────────────────────────────────────────
     def _assign_from_combo(self, _i):
@@ -1399,117 +961,6 @@ class GameCardWidget(QWidget):
         if prof and hasattr(w, "load_profile_for_game"):
             w.load_profile_for_game(prof)
 
-    def _open_tricks(self, suggest=None):
-        if self.game is None or self.game.prefix is None or winetricks is None:
-            return
-        from .winetricks_dialog import WinetricksDialog
-        from drstool_core.prefix_map import other_games
-        games = getattr(getattr(self._win(), "_games_list", None), "games", None) or []
-        shared = [g["name"] for g in other_games(games, self.game)]
-        WinetricksDialog(self.game.prefix, self.game.name, self, suggest=suggest, game=self.game,
-                         shared_with=shared).exec()
-        self.reload()                      # the log / DLL tiles may have changed
-
-    def _prefix_menu(self):
-        from PySide6.QtGui import QCursor
-        from PySide6.QtWidgets import QMenu
-        if self.game is None or self.game.prefix is None:
-            toast(tr("This game has no Wine prefix"), "info")
-            return
-        m = QMenu(self)
-        for label, act in (("winecfg", "winecfg"), ("Registry editor (regedit)", "regedit"),
-                           ("Stop wineserver (wineserver -k)", "kill")):
-            m.addAction(tr(label)).triggered.connect(lambda _c=False, a=act: self._prefix_run(a))
-        m.addSeparator()
-        m.addAction(tr("Back up prefix (.tar.gz)…")).triggered.connect(self._prefix_backup)
-        m.addAction(tr("Reset prefix…")).triggered.connect(self._prefix_reset)
-        m.exec(QCursor.pos())
-
-    def _prefix_run(self, action: str, then=None):
-        """Start a prefix tool; `then` is called once it has ended (not when the user cancels or
-        the tool cannot be started; the latter is reported)."""
-        from PySide6.QtCore import QProcess, QProcessEnvironment
-        from .winetricks_dialog import choose_prefix_runner
-        accepted, runner = choose_prefix_runner(self.game, self)
-        if not accepted:
-            return
-        try:
-            plan = winetricks.prefix_command(self.game.prefix, action, runner=runner)
-        except (RuntimeError, ValueError) as ex:
-            toast(str(ex), "error")
-            return
-        proc = QProcess(self)
-        env = QProcessEnvironment.systemEnvironment()
-        for k, v in plan.env.items():
-            env.insert(k, v)
-        proc.setProcessEnvironment(env)
-        name = self.game.name
-
-        def failed(err):
-            if err == QProcess.FailedToStart:       # finished() never comes in this case
-                toast(tr("Could not start {value_1}").format(value_1=plan.argv[0]), "error")
-                proc.deleteLater()
-        proc.errorOccurred.connect(failed)
-        proc.finished.connect(proc.deleteLater)
-        if then is not None:
-            proc.finished.connect(lambda *_: then())
-        proc.started.connect(lambda: toast(tr('{value_1}: {value_2} started').format(
-            value_1=name, value_2=' '.join(plan.argv[1:]) or action), "info"))
-        proc.start(plan.argv[0], plan.argv[1:])
-
-    def _prefix_backup(self):
-        from PySide6.QtCore import QProcess
-        pfx = self.game.prefix
-        dest = Path.home() / ".local/share/drstool/prefix-backups"
-        try:
-            dest.mkdir(parents=True, exist_ok=True)
-        except OSError as ex:
-            toast(tr('Prefix backup failed: {value_1}').format(value_1=ex), "error", 8000)
-            return
-        out = dest / f"{re.sub(r'[^A-Za-z0-9._-]+', '_', self.game.name)}-{time.strftime('%Y%m%d-%H%M%S')}.tar.gz"
-        proc = QProcess(self)
-
-        def ended(code, status):
-            if code == 0 and status == QProcess.NormalExit:
-                toast(tr('Prefix backed up to {value_1}').format(value_1=out), "ok", 8000)
-            elif code == 1 and status == QProcess.NormalExit:     # tar: a file changed while read
-                toast(tr('Prefix backed up to {value_1}, but some files changed meanwhile. Close the game and '
-                         'repeat it to be sure.').format(value_1=out), "warn", 9000)
-            else:
-                out.unlink(missing_ok=True)         # a cut-off archive must not pass for a backup
-                toast(tr('Prefix backup failed (tar exit {value_1})').format(value_1=code), "error", 8000)
-
-        def failed(err):
-            if err == QProcess.FailedToStart:
-                toast(tr("Could not start {value_1}").format(value_1="tar"), "error")
-                proc.deleteLater()
-        proc.errorOccurred.connect(failed)
-        proc.finished.connect(ended)
-        proc.finished.connect(proc.deleteLater)
-        proc.start("tar", ["-czf", str(out), "-C", str(pfx.parent), pfx.name])
-        toast(tr('Backing up {value_1} …').format(value_1=pfx), "info")
-
-    def _prefix_reset(self):
-        from PySide6.QtWidgets import QMessageBox
-        pfx = self.game.prefix
-        aside = pfx.with_name(f"{pfx.name}.drstool-reset-{time.strftime('%Y%m%d-%H%M%S')}")
-        if QMessageBox.question(
-                self, tr("Reset prefix"),
-                tr('Move the prefix aside so the launcher creates a fresh one on the next start?\n\n{value_1}\n→ {value_2}\n\nSaves inside the prefix stay in the moved folder; rename it back to undo.').format(value_1=pfx,
-                   value_2=aside.name), QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
-            return
-
-        def move():
-            try:
-                pfx.rename(aside)
-            except OSError as ex:
-                toast(tr('Reset failed: {value_1}').format(value_1=ex), "error")
-                return
-            toast(tr('Prefix moved to {value_1}').format(value_1=aside), "ok", 8000)
-            self.reload()
-        # Only once wineserver is gone: moving a prefix that is still in use splits it in two.
-        self._prefix_run("kill", then=move)
-
     def _open_folder(self):
         if self.game and self.game.folders:
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.game.folders[0])))
@@ -1554,141 +1005,6 @@ class GameCardWidget(QWidget):
             hw = w._extra_tools.hints
             hw._appid.setText(appid)
             hw._fetch(False)
-
-    def _known_appid(self) -> str:
-        """The Steam appid of this game: its own (Steam) or the one remembered for it."""
-        if self.game is None:
-            return ""
-        return game_info.steam_appid(self.game) or str(self.link().get("appid") or "")
-
-    def _link_time(self, field: str) -> float:
-        try:
-            return float(self.link().get(field) or 0)
-        except (TypeError, ValueError):
-            return 0.0
-
-    def _save_appid(self):
-        """Editing finished: remember a typed appid (no lookup; Enter or Fetch does that)."""
-        if self.game is None or game_info.steam_appid(self.game):
-            return
-        v = self._appid.text().strip()
-        if v and not v.isdigit():
-            toast(tr("A Steam appid is a number"), "warn")
-            return
-        if v != (self.link().get("appid") or ""):
-            LINKS.set_field(self.game.key, "appid", v, name=self.game.name)
-
-    def _begin(self, value: str, detail: str) -> int:
-        """Show a running lookup on the tile; returns the request number that must still be current."""
-        self._req += 1
-        self._busy = (self._req, self.game.key)
-        self._over = (self.game.key, value, detail, T["muted"])
-        self._render_pdb(self._info.get("pdb") or {})
-        self._equalize()
-        return self._req
-
-    def _end(self, token: int) -> bool:
-        """True when `token` is still the running request (a newer one or a switch to another game wins)."""
-        if self._busy is None or self._busy[0] != token:
-            return False
-        self._busy = None
-        return True
-
-    def _set_over(self, value: str, detail: str, colour: str):
-        self._over = (self.game.key, value, detail, colour)
-        self._render_pdb(self._info.get("pdb") or {})
-        self._equalize()
-
-    def _auto_pdb(self):
-        """Opening a game: ProtonDB summary from the cache when fresh, otherwise look it up now."""
-        appid = self._known_appid()
-        if appid:
-            pd = self._info.get("pdb") or {}
-            fresh = bool(pd.get("protondb")) and time.time() - float(pd.get("ts") or 0) < _PDB_TTL
-            if not fresh:
-                self._start_pdb(appid, False)
-            return
-        if self._link_time("appid_miss") and time.time() - self._link_time("appid_miss") < _MISS_TTL:
-            self._set_over(tr("not on Steam"), tr("No Steam game matched this title (searched again after 30 days). "
-                           "Type its appid to set it yourself."), T["muted"])
-            return
-        self._find_appid()
-
-    def _find_appid(self):
-        """No appid known: search Steam by the game's name."""
-        g = self.game
-        token = self._begin(tr("looking up …"), tr('searching Steam for “{value_1}”').format(value_1=g.name))
-        w = _AppidFindWorker(g.name, self)
-        self._threads = [t for t in self._threads if t.isRunning()] + [w]
-        w.done.connect(lambda items, err, t=token, k=g.key: self._on_found(t, k, items, err))
-        TASKS.track(w, f"ProtonDB: find appid for {g.name}")
-        w.start()
-
-    def _on_found(self, token: int, key: str, items, err: str):
-        if not self._end(token) or self.game is None or self.game.key != key:
-            return
-        if err:
-            self._set_over("?", tr('Steam search failed: {value_1}').format(value_1=err), T["danger"])
-            return
-        best = pick_appid(list(items or []))
-        if best is not None:                        # a clear winner: take it, the user can still change it
-            if not game_info.steam_appid(self.game):
-                LINKS.set_field(key, "appid", best["id"], name=self.game.name)
-                LINKS.set_field(key, "appid_miss", "")
-            self._appid.setText(best["id"])
-            self._start_pdb(best["id"], False)
-            return
-        if items:
-            self._set_over(tr("choose"), tr('{value_1} Steam games look similar: type the right appid above, or pick it in Game hints.').format(value_1=len(items)), T["warn"])
-            return
-        LINKS.set_field(key, "appid_miss", str(time.time()))
-        self._set_over(tr("not on Steam"), tr("No Steam game matched this title. Type its appid to set it yourself."),
-                       T["muted"])
-
-    def _start_pdb(self, appid: str, force: bool):
-        key = self.game.key
-        token = self._begin(tr("fetching …"), tr('appid {value_1} · ProtonDB').format(value_1=appid))
-        th = _HintWorker(appid, force, self)
-        self._threads = [t for t in self._threads if t.isRunning()] + [th]
-        th.done.connect(lambda res, t=token, k=key, a=appid: self._on_pdb(t, k, a, res))
-        TASKS.track(th, f"ProtonDB: {appid}")
-        th.start()
-
-    def _use_appid(self, text: str, force: bool):
-        """Typed appid (Enter): remember it for this game and fetch its summary."""
-        g = self.game
-        if g is None or not text:
-            return
-        if not text.isdigit():
-            toast(tr("A Steam appid is a number"), "warn")
-            return
-        if not game_info.steam_appid(g) and text != str(self.link().get("appid") or ""):
-            LINKS.set_field(g.key, "appid", text, name=g.name)
-        if self._link_time("appid_miss"):
-            LINKS.set_field(g.key, "appid_miss", "")
-        self._start_pdb(text, force)
-
-    def _fetch_pdb(self):
-        """Fetch button: the typed or remembered appid, forced to refresh; without one, search Steam."""
-        if self.game is None:
-            return
-        typed = "" if game_info.steam_appid(self.game) else self._appid.text().strip()
-        appid = typed or self._known_appid()
-        if appid:
-            self._use_appid(appid, True)
-        else:
-            self._find_appid()
-
-    def _on_pdb(self, token: int, key: str, appid: str, res: dict):
-        if not self._end(token) or self.game is None or self.game.key != key:
-            return
-        self._over = None
-        p = {"appid": appid, "protondb": res.get("protondb"), "ts": res.get("ts", time.time())}
-        if not res.get("protondb"):
-            p["norating"] = True
-        self._info["pdb"] = p
-        self._render_pdb(p)
-        self._equalize()
 
     def shutdown(self):
         for t in self._threads:

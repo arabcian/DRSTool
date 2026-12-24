@@ -33,7 +33,7 @@ bölüneceğidir.
 | 9 | 27 | FLM'i CI'da gerçek Vulkan yükleyicisiyle çalıştırma | 2 | M | 1 | yok | Başlamadı |
 | 10 | 9 | Darboğaz teşhisi | 2 | M | 1 | yok | Başlamadı |
 | 11 | 11 | Oturumda GPU telemetrisi | 2 | M | 1 | 9 | Başlamadı |
-| 12 | 30b | Oyun kartını parçalara ayırma | 2 | M | 1 | yok | Başlamadı |
+| 12 | 30b | Oyun kartını parçalara ayırma | 2 | M | 1 | yok | Tamamlandı |
 | 13 | 12 | Ekranı otomatik tanıma | 2 | M | 2 | 30b | Başlamadı |
 | 14 | 18 | Güncelleme bildirimi | 3 | S | 1 | 24 | Başlamadı |
 | 15 | 30c | Ana pencere kurulumunu bölme | 3 | M | 1 | yok | Başlamadı |
