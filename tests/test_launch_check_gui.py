@@ -1,7 +1,6 @@
 """The check after Play inside the real window."""
 import os
 import sys
-import tempfile
 import time
 import unittest
 from pathlib import Path
@@ -110,24 +109,23 @@ class AfterPlay(unittest.TestCase):
 
     def test_worker_finds_a_real_process(self):
         import subprocess
-        with tempfile.TemporaryDirectory() as td:
-            worker = launch_verify.make_worker(GAME, LINKS.get("steam:42"), self.sm.get_profile("Played"), self.fp)
-            exe = Path(td) / "game"
-            exe.write_bytes(Path("/bin/sleep").read_bytes())
-            exe.chmod(0o755)
-            p = subprocess.Popen([str(exe), "30"], env={"SteamAppId": "42", "DXVK_HUD": "fps"})
-            try:
-                got = []
-                worker.done.connect(got.append, Qt.DirectConnection)
-                with mock.patch.object(launch_check, "INTERVAL", 0.1), \
-                        mock.patch.object(launch_check.watch, "__kwdefaults__",
-                                          {**launch_check.watch.__kwdefaults__, "interval": 0.1, "dll_wait": 0.1}):
-                    worker.start()
-                    self.assertTrue(worker.wait(20000))
-            finally:
-                p.kill()
-                p.wait()
-            self.assertEqual((got[0].status, got[0].pid), ("ok", p.pid))
+        worker = launch_verify.make_worker(GAME, LINKS.get("steam:42"), self.sm.get_profile("Played"), self.fp)
+        # A shell that waits for input, under a game's name. (A copied `sleep` is no use: where coreutils
+        # is one program for all commands, it ends at once under another name.)
+        p = subprocess.Popen(["/games/cool/game", "-c", "read x"], executable="/bin/sh", stdin=subprocess.PIPE,
+                             env={"SteamAppId": "42", "DXVK_HUD": "fps"})
+        try:
+            got = []
+            worker.done.connect(got.append, Qt.DirectConnection)
+            with mock.patch.object(launch_check.watch, "__kwdefaults__",
+                                   {**launch_check.watch.__kwdefaults__, "interval": 0.1, "dll_wait": 0.1, "timeout": 10.0}):
+                worker.start()
+                self.assertTrue(worker.wait(20000))
+            self.assertIsNone(p.poll(), "the stand-in for the game ended early")
+        finally:
+            p.kill()
+            p.communicate()
+        self.assertEqual((got[0].status, got[0].pid), ("ok", p.pid))
 
 
 if __name__ == "__main__":
