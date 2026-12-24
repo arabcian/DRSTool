@@ -25,7 +25,7 @@ bölüneceğidir.
 | 1 | 29 | Rastgele girdiyle ayrıştırıcı testleri | 0 | S | 1 | yok | Bitti |
 | 2 | 20 | Profil dosyasına şema sürümü | 0 | S | 1 | 29 | Bitti |
 | 3 | 24 | Sürüm yayın hattı | 0 | S | 1 | yok | Bitti (ilk etiket onayını bekliyor) |
-| 4 | 30a | Canlı süreç mantığını çekirdeğe taşıma | 1 | S | 1 | yok | Başlamadı |
+| 4 | 30a | Canlı süreç mantığını çekirdeğe taşıma | 1 | S | 1 | yok | Bitti |
 | 5 | 1 | Profili kendisi bulan başlatma | 1 | S | 1 | yok | Başlamadı |
 | 6 | 7 | Başlatma sonrası otomatik doğrulama | 1 | M | 1 | 30a, 1 | Başlamadı |
 | 7 | 2 | Güvenli başlatma | 1 | M | 1 | 1 | Başlamadı |
