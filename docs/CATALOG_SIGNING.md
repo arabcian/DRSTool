@@ -2,8 +2,8 @@
 
 DRSTool can take a newer setting catalog from the latest GitHub release without being updated
 itself. It accepts only a package signed with a key listed in `SIGNERS`
-(`drstool_core/catalog_package.py`). That list is empty until the steps below are done; until then
-releases carry no package and *Catalog update* says that it is not set up.
+(`drstool_core/catalog_package.py`). The first key was added on 2026-12-24. These are the steps
+for a new one; without the secret of step 2 a release carries no package.
 
 1. Make a key without a passphrase, outside the repository:
 

@@ -39,7 +39,9 @@ MIN_VERSION = "2026.12.24"
 
 # Public keys that may sign a package ("ssh-ed25519 AAAA…"). Empty = catalog updates are off.
 # How to make one: docs/CATALOG_SIGNING.md
-SIGNERS: tuple = ()
+SIGNERS: tuple = (
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAHLHH3e+97lZmXsE+PaR1BTHUZjBz8jc/011ja1zCLM",      # added 2026-12-24
+)
 NAMESPACE = "drstool-catalog"
 _IDENTITY = "drstool"
 
