@@ -112,7 +112,11 @@ class RecoveryCenterWidget(QWidget):
             return
         w = self.window()
         target = item['target']
-        if target == 'Profile History' and hasattr(w, 'navigate_to'):
+        if target == 'OptiScaler':
+            from .game_card_optiscaler_files import remove_record
+            if remove_record(self, Path(item['path'])):
+                self.refresh()
+        elif target == 'Profile History' and hasattr(w, 'navigate_to'):
             w.navigate_to({'kind': 'sync', 'key': 'History'})
         elif target in ('DLL Manager', 'Tool Manager') and hasattr(w, 'navigate_to'):
             w.navigate_to({'kind': 'tool', 'key': target})

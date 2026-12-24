@@ -98,7 +98,7 @@ Builds `gamescope` command lines from a flag catalog (upscaling, frame pacing, i
 - **External changes**: if `profiles.json` or the selected Lutris YAML is modified outside DRSTool (another instance, a script, Lutris itself), a banner offers *Reload / Merge* (profiles) or *Refresh preview / Load into DRSTool* (Lutris). Detection is content-based, so DRSTool's own writes and a plain `touch` never raise it
 
 ### Games
-The **Games** tab (Ctrl+4) lists every game DRSTool finds — Steam, Lutris, Heroic, Bottles and the folders added in the DLL Manager — grouped by launcher, with the linked profile on the right (⟳ = the game has an older version of it). The filter box searches names and profile names. Selecting a game opens its **card**, which puts together what is otherwise spread over several pages: **OptiScaler…** on the card turns OptiScaler on or off through Proton (Proton-GE, Proton-CachyOS 11): it says what stands in the way, then sets `PROTON_USE_OPTISCALER` in the linked profile after a preview. Proton downloads OptiScaler itself and no file in the game folder changes. It cannot be turned on there for a game in which anti-cheat was found.
+The **Games** tab (Ctrl+4) lists every game DRSTool finds — Steam, Lutris, Heroic, Bottles and the folders added in the DLL Manager — grouped by launcher, with the linked profile on the right (⟳ = the game has an older version of it). The filter box searches names and profile names. Selecting a game opens its **card**, which puts together what is otherwise spread over several pages: **OptiScaler…** on the card turns OptiScaler on or off through Proton (Proton-GE, Proton-CachyOS 11): it says what stands in the way, then sets `PROTON_USE_OPTISCALER` in the linked profile after a preview. Proton downloads OptiScaler itself and no file in the game folder changes. For builds that cannot do that, *Files in the game folder…* in the same dialog downloads the newest OptiScaler release from GitHub, checks its SHA-256, shows what it would add and copies it next to the game program. Files of the game are never replaced, the needed `WINEDLLOVERRIDES` entry goes into the linked profile after a preview, and *Remove…* leaves the folder as it was, also after an interrupted installation. Neither way is offered for a game in which anti-cheat was found.
 
 | Tile | Shows |
 |---|---|
@@ -222,7 +222,7 @@ These print JSON. Only `--restore-preview --apply`, `--archive-health --remove`,
 Lutris writes to its own config as well; if you edit a game in both places, use the external-change banner (above) and *Load from selected game* to bring DRSTool back in sync.
 
 ### Network access
-Most of DRSTool works offline. These features contact the internet only when you press their button: **Upstream drift** (GitHub raw files; *Catalog update* asks GitHub releases), **DLL Manager** › *Check for updates* / *Update* (NVIDIA NGX servers and GitHub releases), **Tool Manager** (GitHub / GitLab / Codeberg releases and the tool archives), **Game hints** (ProtonDB summary and PCGamingWiki), the **Games** card's *Fetch* (ProtonDB summary), **Community tips** (the ProtonDB report dump from GitHub raw files, ~70 MB, only when you press its download button).
+Most of DRSTool works offline. These features contact the internet only when you press their button: **Upstream drift** (GitHub raw files; *Catalog update* asks GitHub releases), **DLL Manager** › *Check for updates* / *Update* (NVIDIA NGX servers and GitHub releases), **Tool Manager** (GitHub / GitLab / Codeberg releases and the tool archives), **OptiScaler…** › *Files in the game folder…* on a game card (OptiScaler releases on GitHub), **Game hints** (ProtonDB summary and PCGamingWiki), the **Games** card's *Fetch* (ProtonDB summary), **Community tips** (the ProtonDB report dump from GitHub raw files, ~70 MB, only when you press its download button).
 
 One check can run by itself, and only if you switch it on: *Menu › Appearance › Look for new versions* (default: never; or once a week, or only from the menu). It asks GitHub, GitLab, Codeberg and NVIDIA's NGX server for the newest version of the components installed here (DRSTool, Tool Manager builds, DLSS / Streamline files, DXVK, vkd3d-proton and dxvk-nvapi in Wine prefixes). It sends no information about you, downloads nothing, shows one notice per new version, and a version can be skipped.
 
@@ -242,6 +242,8 @@ One check can run by itself, and only if you switch it on: *Menu › Appearance 
 | `~/.cache/drstool/hints/`, `~/.cache/drstool/logs/` | Game hints cache; logs written when "Enable logging vars" is used |
 | `~/.local/share/drstool/dll-backups/` | originals of DLLs replaced by the DLL Manager (last 10 per game) |
 | `~/.local/share/drstool/catalog/` | installed catalog updates (last 3); delete the folder to use the built-in catalog |
+| `~/.local/state/drstool/optiscaler/`, `~/.local/share/drstool/optiscaler/` | which OptiScaler files were added to which game; settings kept for the next installation |
+| `~/.cache/drstool/optiscaler/` | the last downloaded OptiScaler release |
 | `~/.cache/drstool/dll-manager/` | downloaded DLSS / Streamline builds |
 | next to edited files | timestamped `.bak` copies |
 
@@ -252,7 +254,7 @@ One check can run by itself, and only if you switch it on: *Menu › Appearance 
 - Linux with an NVIDIA GPU and the proprietary driver (for DRS settings)
 - Python 3.12+
 - PySide6
-- Optional, for specific features: Lutris, Gamescope, Proton/Wine, a Vulkan SDK + CMake (to build FLM)
+- Optional, for specific features: `bsdtar` (libarchive) or 7-Zip (OptiScaler files), Lutris, Gamescope, Proton/Wine, a Vulkan SDK + CMake (to build FLM)
 
 ## Quick install (any distribution)
 

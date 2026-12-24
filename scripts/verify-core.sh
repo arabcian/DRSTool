@@ -24,6 +24,7 @@ python -m unittest discover -s tests -p test_gpu_telemetry.py -v
 python -m unittest discover -s tests -p test_display_info.py -v
 python -m unittest discover -s tests -p test_recipes.py -v
 python -m unittest discover -s tests -p test_optiscaler.py -v
+python -m unittest discover -s tests -p test_optiscaler_files.py -v
 python -m unittest discover -s tests -p test_catalog_package.py -v   # needs ssh-keygen; skips otherwise
 python -m unittest discover -s tests -p test_properties_core.py -v   # needs hypothesis; skips otherwise
 python -m unittest discover -s tests -p test_lutris_config.py -v

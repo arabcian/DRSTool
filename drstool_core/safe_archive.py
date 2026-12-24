@@ -1,4 +1,4 @@
-"""Bounded, path-checked ZIP/tar extraction, including tar.zst on Python 3.12.
+"""Bounded, path-checked ZIP/tar/7z extraction, including tar.zst on Python 3.12.
 
 All extraction occurs inside a caller-owned staging directory. External tar is
 never allowed to write entries before their paths and types have been checked.
@@ -6,6 +6,7 @@ never allowed to write entries before their paths and types have been checked.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -19,6 +20,7 @@ MAX_FILES = 100_000
 MAX_TOTAL_BYTES = 12 * 1024**3
 MAX_FILE_BYTES = 4 * 1024**3
 MAX_RATIO = 1000
+_7Z_TOOLS = ("7zz", "7z", "7za")
 
 
 def _inside(root: Path, target: Path) -> bool:
@@ -80,13 +82,87 @@ def _tar_reader(archive: Path) -> Iterator[tarfile.TarFile]:
             yield tf
 
 
+@contextmanager
+def _7z_reader(archive: Path) -> Iterator[tarfile.TarFile]:
+    """bsdtar rewrites the 7z as a tar stream; it never writes a file itself."""
+    process = subprocess.Popen(["bsdtar", "-cf", "-", "--format=pax", f"@{archive}"], stdout=subprocess.PIPE,
+                               stderr=subprocess.DEVNULL)
+    try:
+        assert process.stdout is not None
+        with tarfile.open(fileobj=process.stdout, mode="r|") as tf:
+            yield tf
+        while process.stdout.read(1 << 16):        # padding after the last entry
+            pass
+        process.stdout.close()
+        if process.wait(timeout=20) != 0:
+            raise RuntimeError("7z decompression failed")
+    except tarfile.TarError as ex:
+        raise RuntimeError(f"7z decompression failed: {ex}") from ex
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait()
+
+
+def can_extract_7z() -> bool:
+    return any(shutil.which(exe) for exe in ("bsdtar", *_7Z_TOOLS))
+
+
+def extract_7z(archive: Path, dest: Path, *, cancel=None) -> None:
+    """Python has no 7z reader: bsdtar (libarchive) or 7-Zip does the unpacking."""
+    archive = archive.absolute()
+    if shutil.which("bsdtar"):
+        _extract_members(archive, dest, _7z_reader, cancel=cancel)
+        return
+    exe = next(filter(None, map(shutil.which, _7Z_TOOLS)), None)
+    if exe is None:
+        raise RuntimeError("7z archives need bsdtar (libarchive) or 7-Zip (7z)")
+    dest.mkdir(parents=True, exist_ok=True)
+    if any(dest.iterdir()):
+        raise ValueError("the staging directory is not empty")
+    root = dest.resolve()
+    # 7-Zip writes the files itself, so everything in the listing is checked first.
+    listing = subprocess.run([exe, "l", "-slt", "-ba", "-p", "--", str(archive)], capture_output=True, text=True,
+                             errors="replace", timeout=120, stdin=subprocess.DEVNULL)
+    if listing.returncode != 0:
+        raise RuntimeError("7z archive cannot be read")
+    count = total = 0
+    for block in listing.stdout.replace("\r", "").split("\n\n"):
+        entry = dict(line.split(" = ", 1) for line in block.splitlines() if " = " in line)
+        if "Path" not in entry:
+            continue
+        size = int(entry.get("Size") or 0)
+        count, total = count + 1, total + size
+        _limits(count, total, size)
+        _path(root, entry["Path"])
+        if re.search(r"(^|\s)[lbcps][r-][w-][xsS-]", entry.get("Attributes", "")) or entry.get("Symbolic Link"):
+            raise ValueError(f"unsupported archive entry type: {entry['Path']}")
+    if not count or total > 4 * 1024 * 1024 and total > archive.stat().st_size * MAX_RATIO:
+        raise ValueError("7z archive is empty or exceeds the compression ratio budget")
+    if cancel is not None and cancel.is_set():
+        raise RuntimeError("extraction cancelled")
+    if subprocess.run([exe, "x", "-y", "-p", f"-o{root}", "--", str(archive)], stdout=subprocess.DEVNULL,
+                      stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, timeout=600).returncode != 0:
+        raise RuntimeError("7z decompression failed")
+    for path in root.rglob("*"):
+        if path.is_symlink() or not (path.is_file() or path.is_dir()):
+            raise ValueError(f"unsupported archive entry type: {path.name}")
+
+
 def extract_tar(archive: Path, dest: Path, *, cancel=None,
                 progress: Callable[[int, int], None] | None = None,
                 allow_internal_links: bool = False) -> None:
+    _extract_members(archive, dest, _tar_reader, cancel=cancel, progress=progress,
+                     allow_internal_links=allow_internal_links)
+
+
+def _extract_members(archive: Path, dest: Path, reader, *, cancel=None,
+                     progress: Callable[[int, int], None] | None = None,
+                     allow_internal_links: bool = False) -> None:
     dest.mkdir(parents=True, exist_ok=True)
     root = dest.resolve()
     count = total = 0
-    with _tar_reader(archive) as tf:
+    with reader(archive) as tf:
         for member in iter(tf.next, None):
             # Python 3.12 caches members for name lookups. We read regular
             # entries by TarInfo and resolve hardlinks on disk, so no lookup

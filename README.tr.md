@@ -93,7 +93,7 @@ Bayrak kataloğundan (ölçekleme, kare sıralaması, girdi, oturum seçenekleri
 - **Dış değişiklikler**: `profiles.json` veya seçili Lutris YAML'ı DRSTool dışında değiştirilirse (başka bir örnek, bir betik, Lutris'in kendisi) bir şerit çıkar: *Yeniden yükle / Birleştir* (profiller) ya da *Önizlemeyi yenile / DRSTool'a yükle* (Lutris). Tespit içerik tabanlıdır; DRSTool'un kendi yazmaları ve sade bir `touch` şeridi tetiklemez
 
 ### Oyunlar
-**Games** sekmesi (Ctrl+4) DRSTool'un bulduğu tüm oyunları — Steam, Lutris, Heroic, Bottles ve DLL Manager'a eklenen klasörler — başlatıcıya göre gruplanmış olarak listeler; sağda oyuna bağlı profil görünür (⟳ = oyunda profilin eski bir sürümü var). Filtre kutusu oyun ve profil adlarında arar. Bir oyun seçildiğinde, başka sayfalara dağılmış bilgileri bir araya getiren **oyun kartı** açılır: Karttaki **OptiScaler…**, OptiScaler'ı Proton üzerinden açar veya kapatır (Proton-GE, Proton-CachyOS 11): neyin engel olduğunu söyler, ardından önizlemeyle bağlı profilde `PROTON_USE_OPTISCALER` ayarlar. OptiScaler'ı Proton indirir, oyun klasöründe hiçbir dosya değişmez. Hile önleyici bulunan oyunda buradan açılamaz.
+**Games** sekmesi (Ctrl+4) DRSTool'un bulduğu tüm oyunları — Steam, Lutris, Heroic, Bottles ve DLL Manager'a eklenen klasörler — başlatıcıya göre gruplanmış olarak listeler; sağda oyuna bağlı profil görünür (⟳ = oyunda profilin eski bir sürümü var). Filtre kutusu oyun ve profil adlarında arar. Bir oyun seçildiğinde, başka sayfalara dağılmış bilgileri bir araya getiren **oyun kartı** açılır: Karttaki **OptiScaler…**, OptiScaler'ı Proton üzerinden açar veya kapatır (Proton-GE, Proton-CachyOS 11): neyin engel olduğunu söyler, ardından önizlemeyle bağlı profilde `PROTON_USE_OPTISCALER` ayarlar. OptiScaler'ı Proton indirir, oyun klasöründe hiçbir dosya değişmez. Bunu yapamayan sürümler için aynı penceredeki **Oyun klasörüne kurulum…**, en yeni OptiScaler sürümünü GitHub'dan indirir, SHA-256 özetini denetler, ne ekleyeceğini gösterir ve oyun programının yanına kopyalar. Oyunun dosyaları hiçbir zaman değiştirilmez, gereken `WINEDLLOVERRIDES` girdisi önizlemeyle bağlı profile eklenir; **Kaldır…**, yarıda kesilen kurulumda da klasörü ilk haline döndürür. Hile önleyici bulunan oyunda iki yol da kapalıdır.
 
 | Kutucuk | Gösterdiği |
 |---|---|
@@ -217,7 +217,7 @@ Bunlar JSON yazdırır. Yalnızca `--restore-preview --apply`, `--archive-health
 Lutris de kendi yapılandırmasına yazar; bir oyunu iki yerde de düzenlerseniz yukarıdaki dış değişiklik şeridini ve *Seçili oyundan yükle* düğmesini kullanarak DRSTool'u yeniden eşitleyin.
 
 ### Ağ erişimi
-DRSTool'un çoğu çevrimdışı çalışır. Şu özellikler yalnızca düğmelerine bastığınızda internete bağlanır: **Upstream drift** (GitHub raw dosyaları; *Katalog güncelle* GitHub sürümlerine bakar), **DLL Manager** › *Check for updates* / *Update* (NVIDIA NGX sunucuları ve GitHub sürümleri), **Tool Manager** (GitHub / GitLab / Codeberg sürümleri ve araç arşivleri), **Game hints** (ProtonDB özeti ve PCGamingWiki), **Games** kartındaki *Fetch* (ProtonDB özeti), **Community tips** (GitHub raw üzerinden ProtonDB rapor dökümü, ~70 MB, yalnızca indirme düğmesine bastığınızda).
+DRSTool'un çoğu çevrimdışı çalışır. Şu özellikler yalnızca düğmelerine bastığınızda internete bağlanır: **Upstream drift** (GitHub raw dosyaları; *Katalog güncelle* GitHub sürümlerine bakar), **DLL Manager** › *Check for updates* / *Update* (NVIDIA NGX sunucuları ve GitHub sürümleri), **Tool Manager** (GitHub / GitLab / Codeberg sürümleri ve araç arşivleri), oyun kartında **OptiScaler…** › *Oyun klasörüne kurulum…* (GitHub'daki OptiScaler sürümleri), **Game hints** (ProtonDB özeti ve PCGamingWiki), **Games** kartındaki *Fetch* (ProtonDB özeti), **Community tips** (GitHub raw üzerinden ProtonDB rapor dökümü, ~70 MB, yalnızca indirme düğmesine bastığınızda).
 
 Kendiliğinden çalışabilen tek denetim vardır, o da siz açarsanız: *Menü › Görünüm › Yeni sürümleri denetle* (varsayılan: hiçbir zaman; haftada bir ya da yalnızca menüden seçilebilir). Burada kurulu bileşenlerin (DRSTool, Tool Manager sürümleri, DLSS / Streamline dosyaları, Wine prefix'lerindeki DXVK, vkd3d-proton ve dxvk-nvapi) en yeni sürümünü GitHub, GitLab, Codeberg ve NVIDIA NGX sunucusuna sorar. Sizinle ilgili bilgi göndermez, hiçbir şey indirmez, her yeni sürümü bir kez bildirir; istenen sürüm atlanabilir.
 
@@ -237,6 +237,8 @@ Kendiliğinden çalışabilen tek denetim vardır, o da siz açarsanız: *Menü 
 | `~/.cache/drstool/hints/`, `~/.cache/drstool/logs/` | Game hints önbelleği; "Enable logging vars" ile yazılan loglar |
 | `~/.local/share/drstool/dll-backups/` | DLL Manager'ın değiştirdiği DLL'lerin orijinalleri (oyun başına son 10) |
 | `~/.local/share/drstool/catalog/` | kurulu katalog güncellemeleri (son 3); yerleşik kataloğa dönmek için klasörü silin |
+| `~/.local/state/drstool/optiscaler/`, `~/.local/share/drstool/optiscaler/` | hangi oyuna hangi OptiScaler dosyalarının eklendiği; sonraki kurulum için saklanan ayarlar |
+| `~/.cache/drstool/optiscaler/` | son indirilen OptiScaler sürümü |
 | `~/.cache/drstool/dll-manager/` | indirilen DLSS / Streamline sürümleri |
 | düzenlenen dosyaların yanı | zaman damgalı `.bak` kopyaları |
 
@@ -247,7 +249,7 @@ Kendiliğinden çalışabilen tek denetim vardır, o da siz açarsanız: *Menü 
 - NVIDIA GPU ve tescilli sürücü (DRS ayarları için)
 - Python 3.12+
 - PySide6
-- İsteğe bağlı, belirli özellikler için: Lutris, Gamescope, Proton/Wine, FLM'yi derlemek için Vulkan SDK + CMake
+- İsteğe bağlı, belirli özellikler için: `bsdtar` (libarchive) veya 7-Zip (OptiScaler dosyaları), Lutris, Gamescope, Proton/Wine, FLM'yi derlemek için Vulkan SDK + CMake
 
 ## Hızlı kurulum (her dağıtım)
 

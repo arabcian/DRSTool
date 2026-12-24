@@ -1,9 +1,11 @@
 """Game card: turn OptiScaler on or off through Proton (drstool_core/optiscaler.py)."""
 
+import os
+
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QVBoxLayout
 
-from drstool_core import optiscaler
+from drstool_core import optiscaler, optiscaler_files
 
 from .game_card_common import _esc
 from .i18n import tr
@@ -17,7 +19,7 @@ def reason_text(reason: str, status: optiscaler.Status) -> str:
     return {
         optiscaler.ANTI_CHEAT: tr("This game has anti-cheat ({names}). A foreign DLL in the game can get the account "
                                   "banned, so DRSTool does not turn OptiScaler on here."),
-        optiscaler.INSTALLED: tr("OptiScaler is already installed by hand in {folders}. Remove it there first; "
+        optiscaler.INSTALLED: tr("OptiScaler is already in the game folder: {folders}. Remove it there first; "
                                  "two copies get in each other's way."),
         optiscaler.NOT_PROTON: tr("The game does not run with Proton. This way needs Proton-GE or Proton-CachyOS."),
         optiscaler.NOT_MENTIONED: tr("The scripts of {build} do not mention OptiScaler, so the variable probably does "
@@ -33,16 +35,23 @@ def reason_text(reason: str, status: optiscaler.Status) -> str:
 class OptiScalerMixin:
     """OptiScaler dialog of GameCardWidget."""
 
+    def _optiscaler_env(self) -> dict | None:
+        """Variables of the linked profile, None without one."""
+        prof = self.sm.get_profiles().get(self.link().get("profile") or "")
+        return state_from_profile(prof)["env"] if isinstance(prof, dict) else None
+
     def _optiscaler_status(self) -> optiscaler.Status | None:
         """None while the game's folders are still being read."""
         dlls, facts = self._info.get("dlls"), self._info.get("optiscaler")
         if dlls is None or facts is None:
             return None
-        prof = self.sm.get_profiles().get(self.link().get("profile") or "")
-        env = state_from_profile(prof)["env"] if isinstance(prof, dict) else {}
+        env = self._optiscaler_env() or {}
         listed = ((self._info.get("pdb") or {}).get("awacy") or {}).get("anticheats") or []
-        return optiscaler.check(facts, env, anti_cheat=[*(dlls.get("anti_cheat") or []), *listed],
-                                installed=dlls.get("optiscaler") or [],
+        there = list(dlls.get("optiscaler") or [])
+        own = optiscaler_files.installed(self.game.key)      # the card may have been read before the installation
+        if own is not None and str(own.folder) not in [os.path.realpath(folder) for folder, _version in there]:
+            there.append((str(own.folder), own.version))
+        return optiscaler.check(facts, env, anti_cheat=[*(dlls.get("anti_cheat") or []), *listed], installed=there,
                                 scan_complete=not (dlls.get("error") or dlls.get("truncated")))
 
     def _open_optiscaler(self):
@@ -84,12 +93,25 @@ class OptiScalerMixin:
         change.setEnabled(linked and (status.enabled or not status.blocked))
         change.clicked.connect(lambda: self._optiscaler_change(status, dialog))
         row.addWidget(change)
+        files = _tool_btn(tr("Files in the game folder…"))
+        files.setObjectName("files")
+        files.setToolTip(tr("For a Proton or Wine build that cannot add OptiScaler itself"))
+        files.clicked.connect(lambda: self._open_optiscaler_files(dialog))
+        row.addWidget(files)
         row.addStretch(1)
         close = _tool_btn(tr("Close"))
         close.clicked.connect(dialog.reject)
         row.addWidget(close)
         lay.addLayout(row)
         dialog.exec()
+
+    def _open_optiscaler_files(self, dialog: QDialog):
+        from .game_card_optiscaler_files import OptiScalerFilesDialog
+        files = OptiScalerFilesDialog(self, self._optiscaler_status())
+        files.exec()
+        if files.changed:
+            dialog.accept()
+            self.reload()
 
     def _optiscaler_change(self, status: optiscaler.Status, dialog: QDialog):
         on = not status.enabled

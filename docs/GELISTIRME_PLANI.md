@@ -43,7 +43,7 @@ bölüneceğidir.
 | 19 | 22 | Tam yedek ve makine taşıma | 3 | M | 2 | 20 | Tamamlandı |
 | 20 | 16 | Tarifleri düzenleme ve paylaşma | 4 | M | 2 | 20 | Tamamlandı |
 | 21 | 17 | Uygulamadan bağımsız katalog güncellemesi | 4 | M | 2 | 16, 24 | Kod ve anahtar tamam, ilk imzalı paket sürümle çıkacak |
-| 22 | 15 | OptiScaler yöneticisi | 4 | L | 2 | 29 | Yol A tamam, oyunda deneme bekliyor. Yol B (dosya kurulumu) başlamadı, kullanıcı kararı |
+| 22 | 15 | OptiScaler yöneticisi | 4 | L | 2 | 29 | Yol A ve Yol B tamam, oyunda deneme bekliyor |
 | 23 | 19 | Topluluk profil deposu | 4 | L | 3 | 16, 17 | Ertelendi: depo şimdilik açılmayacak (24 Aralık kararı) |
 | 24 | 25 | AppImage | 5 | M | 1 | 24 | Kod tamam, gerçek masaüstünde deneme bekliyor |
 
@@ -589,8 +589,9 @@ Manager oyuna yeni dosya eklemiyor, bu bilinçli bir kural.
 - Yarıda kesilen kurulum Recovery Center'da görünür ve geri alınır.
 - Lisans ve kaynak bağlantısı kurulumdan önce gösterilir.
 
-**Açık nokta:** Sürüm arşivinin biçimi doğrulanamadı. `safe_archive` yalnızca zip ve tar açıyor. Arşiv 7z ise önce
-güvenli bir açıcı seçilmeli. Bu, PR 2'nin ilk adımıdır.
+**Arşiv biçimi:** Sürümler `.7z` olarak yayımlanıyor ve GitHub her dosya için SHA-256 veriyor (0.9.3 - 0.9.5). Açma işini
+`safe_archive.extract_7z` yapıyor: `bsdtar` (libarchive) arşivi tar akışına çevirir ve var olan yol, tür ve boyut
+denetimlerinden geçer; yoksa 7-Zip, önce listesi denetlenerek kullanılır. İkisi de yoksa ekran bunu söyler.
 
 ### 19. Topluluk profil deposu
 
@@ -651,7 +652,7 @@ Aşama 0 ve 1 bu kararları beklemez. Yanıt gelmezse varsayılan uygulanır, ya
 |---|---|---|
 | İlk sürüm etiketi ve `experimental` dalının `main` dalına birleşmesi | 24 | Aşama 0 bitince, senin onayınla |
 | Katalog imza anahtarı nerede dursun | 17 | GitHub Actions gizli değeri. Daha güvenlisi, anahtarın yalnızca sende durması ve paketi elle imzalaman |
-| OptiScaler dosya kurulumu (Yol B) yapılsın mı | 15 | Önce Yol A yayımlanır, Yol B ayrıca başlar |
+| OptiScaler dosya kurulumu (Yol B) yapılsın mı | 15 | Yapıldı (24 Aralık 2026 kararı) |
 | Topluluk deposu açılsın mı, kim denetlesin | 19 | Açılmaz, senin kararını bekler |
 
 ## Gerçek donanımda denenecekler

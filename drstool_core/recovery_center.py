@@ -90,7 +90,8 @@ def inventory(*, home: Path | None = None, env: dict | None = None, game_key: st
     if not game_key:
         state = Path(env.get('XDG_STATE_HOME') or home / '.local/state')
         for folder, kind, target in (('steam-transactions', 'steam-transaction', 'Steam'),
-                                     ('runner-migrations', 'runner-migration', 'Tool Manager')):
+                                     ('runner-migrations', 'runner-migration', 'Tool Manager'),
+                                     ('optiscaler', 'optiscaler-install', 'OptiScaler')):
             for backup in _direct_children(state / 'drstool' / folder, '*'):
                 journal = backup / 'transaction.json'
                 if not _directory(backup) or not _file(journal):

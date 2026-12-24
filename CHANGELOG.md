@@ -3,6 +3,11 @@
 Versions are release dates (`YYYY.M.D`, with `.N` for another release on the same day).
 A release is made by pushing the tag `v<version>`; its text comes from this file.
 
+## Unreleased
+
+### Added
+- Games card, *OptiScaler… › Files in the game folder…*: installs the newest OptiScaler release next to the game program for Proton and Wine builds that cannot add it themselves. Checked download, preview, nothing of the game is replaced, complete removal, and interrupted installations can be undone in the Recovery Center.
+
 ## 2026.12.24
 
 First numbered release. It sums up the work since November 2026.
