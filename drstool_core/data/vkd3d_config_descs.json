@@ -66,9 +66,11 @@
  "debug_wave64_simulation": "Report a wave size of 64 to the game (WaveLaneCountMin forced up) to test wave64-dependent shader paths on wave32 GPUs. Debug only.",
  "fail_unsupported_state_template": "Fail loudly instead of silently ignoring when a command-list state template is unsupported. Debug only.",
  "adreno_7xx_extra_compat": "Qualcomm Adreno 7xx only: use slower, more spec-compliant paths to isolate whether a game hits them. Irrelevant on NVIDIA/AMD.",
- "no_descriptor_heap": "[vkd3d-proton ≥3.2] Do not use VK_EXT_descriptor_heap (it is used by default where supported). Try it on driver branches before 595, or when a game hangs since the update to 3.2.",
+ "no_descriptor_heap": "[vkd3d-proton ≥3.2] Do not use VK_EXT_descriptor_heap (it is used by default where supported). Try it on driver branches before 595, or when a game hangs since the update to 3.2. Proton-GE 11-19 and newer already do this on NVIDIA (see PROTON_VKD3D_DESCRIPTOR_HEAP).",
  "no_default_heap_robustness": "[vkd3d-proton ≥3.2] When the descriptor heap is used, vkd3d-proton applies descriptor-heap robustness to all shaders because much content relies on it; this turns that default off.",
  "descriptor_heap_robustness": "Force the descriptor-heap robustness shader quirk on.",
  "legacy_structurizer": "[removed in vkd3d-proton 3.2] Used the old control-flow structurizer when translating DXIL to SPIR-V. It existed only in development builds between 3.1 and 3.2; the new structurizer replaced it.",
- "clear_table_offsets_on_rebind": "[vkd3d-proton ≥3.2] Reset descriptor table offsets when a different descriptor heap is bound. Applied automatically for affected games (Resonance of Fate remaster)."
+ "clear_table_offsets_on_rebind": "[vkd3d-proton ≥3.2] Reset descriptor table offsets when a different descriptor heap is bound. Applied automatically for affected games (Resonance of Fate remaster).",
+ "no_nv_heap_cbv_bda": "[Proton-Wineland] Turn off this build's workaround for stale data in compute shaders when the descriptor heap is used on NVIDIA. For comparing only.",
+ "pacer_debug": "[vkd3d-low-latency] Log what the low-latency frame pacer does. Debugging only."
 }

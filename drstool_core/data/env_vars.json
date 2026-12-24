@@ -328,7 +328,9 @@
     "no_default_heap_robustness",
     "descriptor_heap_robustness",
     "legacy_structurizer",
-    "clear_table_offsets_on_rebind"
+    "clear_table_offsets_on_rebind",
+    "no_nv_heap_cbv_bda",
+    "pacer_debug"
    ],
    "placeholder": "e.g. dxr,retain_descriptor_heaps"
   },
@@ -636,6 +638,16 @@
    "vtype": "string",
    "default": "",
    "desc": "[vkd3d-proton ≥3.2] Path to an application database file (first line '{vkd3d-proton-app-db v1}') used for game-engine detection, as in vkd3d-proton-app-db-example.txt. Debugging / development."
+  },
+  {
+   "name": "DXIL_SPIRV_CONFIG",
+   "cat": "VKD3D-Proton",
+   "vtype": "enum",
+   "default": "",
+   "desc": "Option for vkd3d-proton's shader compiler. wmma_rdna3_workaround emulates the FP8 format on AMD RDNA 3, which machine-learning frame generation needs there. No use on NVIDIA.",
+   "options": [
+    "wmma_rdna3_workaround"
+   ]
   }
  ],
  "NV_ENV_VARS": [
@@ -1522,7 +1534,7 @@
    "cat": "Proton",
    "vtype": "enum",
    "default": "",
-   "desc": "[Proton-GE | Proton-CachyOS — not read by Valve's Proton 11] Enable Wine's native winewayland.drv instead of XWayland/winex11.drv. Experimental — can improve latency and frame pacing and is required for HDR without Gamescope, but currently breaks the Steam Overlay and Steam Input in several builds. Alias: PROTON_USE_WAYLAND.",
+   "desc": "[Proton-GE | Proton-CachyOS | Proton-Wineland — not read by Valve's Proton 11] Enable Wine's native winewayland.drv instead of XWayland/winex11.drv. Experimental — can improve latency and frame pacing and is required for HDR without Gamescope, but currently breaks the Steam Overlay and Steam Input in several builds. Proton-Wineland uses it by default in a Wayland session; set 0 there for XWayland. Alias: PROTON_USE_WAYLAND.",
    "options": [
     "0",
     "1"
@@ -2139,7 +2151,7 @@
    "cat": "Proton",
    "vtype": "enum",
    "default": "",
-   "desc": "[Proton-GE] Enable the low_latency_layer Vulkan layer (Korthos-Software), which provides Reflex-style latency reduction (VK_NV_low_latency2) on GPUs that lack it natively. Not needed on the proprietary NVIDIA driver.",
+   "desc": "[Proton-GE | Proton-CachyOS] Enable the low_latency_layer Vulkan layer (Korthos-Software), which provides Reflex-style latency reduction (VK_NV_low_latency2) on GPUs that lack it natively. Not needed on the proprietary NVIDIA driver.",
    "options": [
     "0",
     "1"
@@ -2739,6 +2751,269 @@
     "0",
     "1"
    ]
+  },
+  {
+   "name": "PROTON_VKD3D_DESCRIPTOR_HEAP",
+   "cat": "Proton",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-GE ≥11-19] Keep vkd3d-proton's descriptor heap on the proprietary NVIDIA driver. This build turns it off there because some Direct3D 12 games render a black scene with only the HUD visible; 1 turns it back on, e.g. to test a new driver.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "PROTON_PRELOAD_DLLS",
+   "cat": "Proton",
+   "vtype": "string",
+   "default": "",
+   "desc": "[Proton-GE] Load extra DLLs into the game before it starts, like a DLL injector (ReShade, upscaler mods). Separate entries with ';'. An \"app.exe=\" prefix limits that entry and the ones after it to that program; without a prefix the DLL is loaded into every process. Do not use it with anti-cheat games.",
+   "placeholder": "e.g. game.exe=C:\\mods\\ReShade64.dll"
+  },
+  {
+   "name": "PROTON_DUALSENSE_SPEAKER",
+   "cat": "Proton",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-GE after 11-19] Set to 0 to mute the speaker of a DualSense / DualSense Edge in games that have no setting for it. Haptics keep working, and so do headphones plugged into the controller (over USB that needs Linux 6.18 or newer).",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "PROTON_DOSBOX_WINDOWED",
+   "cat": "Proton",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-GE after 11-19] DOSBox games started directly now open fullscreen. Set to 1 to keep the window; Alt+Enter still switches in the game.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "CNC_DDRAW_CONFIG_FILE",
+   "cat": "Proton",
+   "vtype": "string",
+   "default": "",
+   "desc": "[Proton-GE after 11-19] Settings file for cnc-ddraw (PROTON_USE_CNC_DDRAW) to use instead of C:\\windows\\syswow64\\ddraw.ini in the prefix.",
+   "placeholder": "/path/to/ddraw.ini"
+  },
+  {
+   "name": "PROTON_KEEP_SONY_AUDIO_ENDPOINT_VISIBLE",
+   "cat": "Proton",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-GE] Keep the Sony controller's speaker in the game's audio device list after it is opened. For games (some Ubisoft titles) that keep polling for it and never start controller audio and haptics.",
+   "options": [
+    "1"
+   ]
+  },
+  {
+   "name": "PROTON_SONY_WINDOWS_DEVICE_NAMES",
+   "cat": "Proton",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-GE] Report Sony controllers with the product name and four-channel audio layout Windows shows. For games that only enable adaptive triggers and audio haptics when they match; set automatically for some titles.",
+   "options": [
+    "1"
+   ]
+  },
+  {
+   "name": "PROTON_MMDEV_FAKE_EXCLUSIVE",
+   "cat": "Proton",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-GE | Proton-Wineland] Let a game open a shared audio stream when it asks for exclusive access to the device. Try it when a game has no sound or stops at audio initialisation.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "PROTON_CLOAK_OCCLUDERS",
+   "cat": "Proton",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-GE] Under winewayland.drv, hide windows that sit over the game's own window. off is the default; cover, fs (fullscreen) and always are increasingly broad. Troubleshooting option for launchers and overlays drawn in the wrong order.",
+   "options": [
+    "off",
+    "cover",
+    "fs",
+    "always"
+   ]
+  },
+  {
+   "name": "PROTON_SPOOF_STEAMINPUT_VIDPID",
+   "cat": "Proton",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Valve Proton 11 and forks] Report Steam Input virtual controllers with the USB identity of an Xbox 360 controller. For games that ignore the Steam virtual controller; Proton sets it for some titles itself.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "PROTON_ENABLE_HIDRAW",
+   "cat": "Proton",
+   "vtype": "string",
+   "default": "",
+   "desc": "[Proton-GE | Proton-Wineland] Give games direct hidraw access to controllers: 1 for all eligible ones, or a comma-separated list of VID/PID pairs. Opposite of PROTON_DISABLE_HIDRAW.",
+   "placeholder": "1 or e.g. 0x054C/0x0CE6"
+  },
+  {
+   "name": "PROTON_WAIT_ATTACH",
+   "cat": "Proton",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Valve Proton and forks] Wait for a debugger to attach to steam.exe before the game starts. The launch stops until one does, so use it only for debugging.",
+   "options": [
+    "1"
+   ]
+  },
+  {
+   "name": "PYROVEIL_CONFIG",
+   "cat": "Proton",
+   "vtype": "string",
+   "default": "",
+   "desc": "[Proton-GE | Proton-Wineland] Configuration used by the Pyroveil layer (PYROVEIL=1). Relative names refer to the bundled hacks directory.",
+   "placeholder": "/path/to/pyroveil.json"
+  },
+  {
+   "name": "PROTON_UPSCALER_UPGRADE",
+   "cat": "Proton",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-Wineland] Download and share newer FSR, FidelityFX, DLSS and XeSS libraries, as far as the GPU supports them. One switch in place of the per-upscaler PROTON_*_UPGRADE variables; nothing is copied into the game folder. Off by default.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "PROTON_UPSCALER_INFO",
+   "cat": "Proton",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-Wineland] Show the FSR and DLSS on-screen indicators, to see which version the game really runs. Works without PROTON_UPSCALER_UPGRADE.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "PROTON_HUD",
+   "cat": "Proton",
+   "vtype": "string",
+   "default": "",
+   "desc": "[Proton-Wineland] Performance overlay for DXVK and vkd3d-proton. 1: FPS and lows; 2: adds GPU/CPU load, power and temperature; 3: adds clocks, VRAM and present mode; 4: adds latency; 5: everything. Append ',hide' to start hidden, or DXVK_HUD items such as ',scale=1.25'. Ctrl+Shift+O toggles it. DXVK_HUD takes precedence.",
+   "placeholder": "1-5, e.g. 3 or 3,hide"
+  },
+  {
+   "name": "PROTON_FRAME_RATE",
+   "cat": "Proton",
+   "vtype": "string",
+   "default": "",
+   "desc": "[Proton-Wineland] One FPS limit for both DXVK and vkd3d-proton. 0 = default, -1 = no limit. DXVK_FRAME_RATE, then VKD3D_FRAME_RATE, take precedence in this build.",
+   "placeholder": "e.g. 141"
+  },
+  {
+   "name": "PROTON_WAYLAND_STEAM_OVERLAY",
+   "cat": "Proton",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-Wineland] Steam overlay bridge for Wine's native Wayland driver. On for eligible Steam games; set to 0 to run without the Steam overlay.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "PROTON_WAYLAND_OPENGL_OVERLAY",
+   "cat": "Proton",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-Wineland] Experimental Steam overlay bridge for OpenGL games on Wayland. Needs the Steam overlay to be enabled. Off by default.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "PROTON_WAYLAND_CURSOR_SCALE",
+   "cat": "Proton",
+   "vtype": "string",
+   "default": "",
+   "desc": "[Proton-Wineland] Scale of Wine's mouse cursor on Wayland (0.25 to 8.0, default 1.0). A game that draws its own cursor is not affected.",
+   "placeholder": "0.25 - 8.0"
+  },
+  {
+   "name": "PROTON_WAYLAND_SLICING",
+   "cat": "Proton",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-Wineland] Show separate visible regions of a shared window buffer on Wayland. On by default; set to 0 to test the single-surface path when windows are drawn wrongly.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "PROTON_NATIVE_STEAM",
+   "cat": "Proton",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-Wineland] Run the Windows Steam client under Wine. Also turns the Linux Steam overlay bridge off. Off by default.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "PROTON_USE_TABTIP",
+   "cat": "Proton",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-Wineland] Start Wine's touch keyboard helper together with the desktop. Off by default.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "PROTON_RADV",
+   "cat": "Proton",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-Wineland, AMD GPUs] Use the RADV Vulkan driver bundled with Proton instead of the system one. No use on NVIDIA.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "PROTONFIXES_DISABLE",
+   "cat": "Proton",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-Wineland] Skip the per-game protonfixes scripts. Any value counts, 0 included; remove the variable to bring them back.",
+   "options": [
+    "1"
+   ]
+  },
+  {
+   "name": "WINELAND_VK_TRANSLATE_DEBUG",
+   "cat": "Proton",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-Wineland] Log what the Wayland overlay bridge does. Use together with PROTON_LOG=1.",
+   "options": [
+    "0",
+    "1"
+   ]
   }
  ],
  "WINE_ENV_VARS": [
@@ -2818,7 +3093,7 @@
    "cat": "Wine",
    "vtype": "string",
    "default": "",
-   "desc": "[Proton-EM only, 10.0-1b+] Explicitly names which monitor winewayland.drv should treat as primary (e.g. for fullscreen placement), since Wayland has no concept of a global primary monitor the way X11 does. Value is a compositor output name like 'eDP-1'. Shouldn't be needed on Proton-EM 10.0-25+.",
+   "desc": "[Proton-GE | Proton-EM | Proton-Wineland] Name of the monitor that games see as the primary one under winewayland.drv and usually open on, e.g. 'eDP-1'. On Proton-GE, PROTON_WAYLAND_MONITOR takes precedence. When unset, the desktop's primary monitor is used if the desktop has one.",
    "placeholder": "e.g. eDP-1"
   },
   {
@@ -3059,6 +3334,260 @@
    "desc": "[dwproton | Proton-GE] 1 uses the WM_TAKE_FOCUS protocol on X11, a fix for games that stop accepting input after Alt+Tab. 0 keeps Proton-GE from using it.",
    "options": [
     "0",
+    "1"
+   ]
+  },
+  {
+   "name": "WAYLANDDRV_DIRECT_TOPLEVEL",
+   "cat": "Wine",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-Wineland] Try a simpler presentation path for fullscreen Vulkan games on Wayland, so the compositor can use direct scanout. Off by default.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "WAYLANDDRV_FOCUS_LOSS",
+   "cat": "Wine",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-Wineland] Set to 0 to keep a game from being told that it lost focus when the keyboard leaves its window on Wayland. On by default.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "WAYLANDDRV_SSD",
+   "cat": "Wine",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-EM | Proton-Wineland] Set to 0 to stop the compositor from drawing the title bar and borders of Wine windows on Wayland.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "WINE_WAYLAND_EDID",
+   "cat": "Wine",
+   "vtype": "string",
+   "default": "",
+   "desc": "[Proton-Wineland] Binary EDID file for a monitor on Wayland, as output:/path. Separate several with commas. Detected automatically when unset.",
+   "placeholder": "e.g. DP-1:/path/to/edid.bin"
+  },
+  {
+   "name": "WINE_WAYLAND_NO_SYNCOBJ",
+   "cat": "Wine",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-Wineland] Disable explicit synchronisation for Wine's shared Wayland buffers. Any value counts, 0 included; remove the variable to go back to automatic detection.",
+   "options": [
+    "1"
+   ]
+  },
+  {
+   "name": "WINE_WMCLASS",
+   "cat": "Wine",
+   "vtype": "string",
+   "default": "",
+   "desc": "[Proton-Wineland] Window class (X11) or app ID (Wayland) for the game's windows, for window-manager rules. Default: the Steam app ID.",
+   "placeholder": "e.g. steam_app_1091500"
+  },
+  {
+   "name": "WINE_DLSS_PROVIDER",
+   "cat": "Wine",
+   "vtype": "string",
+   "default": "",
+   "desc": "[Proton-Wineland] Folder with your own NVIDIA DLSS libraries (absolute Linux path). Takes precedence over PROTON_UPSCALER_UPGRADE.",
+   "placeholder": "/path/to/folder"
+  },
+  {
+   "name": "WINE_XESS_PROVIDER",
+   "cat": "Wine",
+   "vtype": "string",
+   "default": "",
+   "desc": "[Proton-Wineland] Folder with your own Intel XeSS libraries (absolute Linux path). Takes precedence over PROTON_UPSCALER_UPGRADE.",
+   "placeholder": "/path/to/folder"
+  },
+  {
+   "name": "WINE_FFX_PROVIDER",
+   "cat": "Wine",
+   "vtype": "string",
+   "default": "",
+   "desc": "[Proton-Wineland] Folder with your own FidelityFX SDK libraries (absolute Linux path). Takes precedence over PROTON_UPSCALER_UPGRADE.",
+   "placeholder": "/path/to/folder"
+  },
+  {
+   "name": "WINE_FSR4_PROVIDER",
+   "cat": "Wine",
+   "vtype": "string",
+   "default": "",
+   "desc": "[Proton-Wineland, AMD GPUs] Your own amdxcffx64.dll for FSR 4: the absolute Linux path of the file, not of its folder.",
+   "placeholder": "/path/to/amdxcffx64.dll"
+  },
+  {
+   "name": "WINE_FSR4_LITE",
+   "cat": "Wine",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-Wineland, AMD GPUs] Use the lighter FSR 4 model. Chosen automatically on supported systems with only integrated graphics; 0 turns that off, 1 requests it on a discrete GPU.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "WINE_HIDE_AMD_GPU",
+   "cat": "Wine",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Valve Proton and forks] Report an AMD GPU to the game as an NVIDIA one, for games that take a broken path on AMD. No use on NVIDIA; Proton sets it for some games itself.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "WINE_HIDE_AMD_CPU",
+   "cat": "Wine",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Valve Proton and forks] Report a different CPU vendor to the game on AMD processors. For games that misbehave when they detect an AMD CPU; Proton sets it for some games itself.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "WINE_FULLSCREEN_FSR_MODE",
+   "cat": "Wine",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-GE | Proton-Wineland] Offer the game a lower resolution for the chosen quality level, for use with WINE_FULLSCREEN_FSR=1. Then select that resolution in the game.",
+   "options": [
+    "ultra",
+    "quality",
+    "balanced",
+    "performance"
+   ]
+  },
+  {
+   "name": "WINE_DISABLE_FULLSCREEN_HACK",
+   "cat": "Wine",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-GE] Turn off Wine's fullscreen hack, which scales a lower game resolution to the desktop's instead of changing the display mode. The Vulkan and OpenGL variants of this variable override it.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "WINE_DISABLE_VULKAN_FULLSCREEN_HACK",
+   "cat": "Wine",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-GE] The same as WINE_DISABLE_FULLSCREEN_HACK, only for Vulkan (DXVK and vkd3d-proton included). On Wayland the hack keeps the Steam overlay and MangoHud at the screen's resolution.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "WINE_DISABLE_OPENGL_FULLSCREEN_HACK",
+   "cat": "Wine",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-GE] The same as WINE_DISABLE_FULLSCREEN_HACK, only for OpenGL.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "WINE_DDRAW_MAXGAMETICKS",
+   "cat": "Wine",
+   "vtype": "int",
+   "default": "",
+   "desc": "[Proton-GE] Limit old DirectDraw games to this many ticks per second (1-1000). For games whose speed, cursor or scrolling is tied to a 60 Hz display and runs too fast on 144 Hz and above.",
+   "placeholder": "1 - 1000, e.g. 60"
+  },
+  {
+   "name": "WINE_DISABLE_QPC_TSC",
+   "cat": "Wine",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-GE] Set to 1 to stop Wine from reading the performance counter straight from the CPU's time-stamp counter. The fast path raises FPS a lot in games that read the clock constantly (e.g. DCS World); turn it off if a game stutters or its timing jumps.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "WINE_ENABLE_QPC_TSC",
+   "cat": "Wine",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-GE] Set to 1 to force the fast time-stamp-counter clock even where Wine would not choose it. Risky when the kernel marked the TSC unstable: game time can jump.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "WINE_COARSE_MONOTONIC_CLOCK",
+   "cat": "Wine",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-GE] Use a cheaper, coarser clock. Helps games that read the time constantly on PCs whose kernel fell back to HPET (\"Marking TSC unstable\"). Automatic there for Call of Duty: Black Ops III; 1 forces it for any game, 0 turns it off.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "WINE_CONTINUE_THREAD_NAME_EXCEPTION",
+   "cat": "Wine",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-GE] Continue after the exception programs raise to name a thread. For mods or games that exit with code 136 right at the start; already on for Skyrim Together.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "WINE_VK_MANAGED_LINEAR",
+   "cat": "Wine",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-GE] Diagnostic for launchers that crash the GPU on native Wayland (e.g. Battle.net with NVIDIA, Xid 13 / 32 / 69): share images between processes in linear layout only.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "WINE_WAYLAND_FRONT_SWAP_THROTTLE",
+   "cat": "Wine",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-GE] On by default: games that draw straight to the front buffer (old DirectDraw titles) do not wait for the Wayland compositor on every flush. Set to 0 if the picture updates incompletely.",
+   "options": [
+    "0",
+    "1"
+   ]
+  },
+  {
+   "name": "WINE_ENABLE_HARDWARE_SCHEDULING",
+   "cat": "Wine",
+   "vtype": "enum",
+   "default": "",
+   "desc": "[Proton-GE] Report hardware-accelerated GPU scheduling as supported and enabled. For games that hide frame generation until Windows reports it. Opposite of WINE_DISABLE_HARDWARE_SCHEDULING.",
+   "options": [
     "1"
    ]
   }
@@ -3729,6 +4258,14 @@
    "default": "",
    "desc": "Write the vkBasalt log to this file instead of stderr.",
    "placeholder": "/tmp/vkbasalt.log"
+  },
+  {
+   "name": "MANGOHUD_PRESETSFILE",
+   "cat": "MangoHud / vkBasalt",
+   "vtype": "string",
+   "default": "",
+   "desc": "Path of the MangoHud presets file. Useful when MangoHud runs in a sandbox such as Flatpak.",
+   "placeholder": "/path/to/presets.conf"
   }
  ]
 }

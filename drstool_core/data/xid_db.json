@@ -1,6 +1,6 @@
 {
  "version": 1,
- "updated": "2026-11-23",
+ "updated": "2026-12-24",
  "about": "NVIDIA Xid knowledge base for DRSTool Crash Lab. Codes, mnemonics and NVIDIA's resolution buckets come from the NVIDIA Xid catalog (docs.nvidia.com/deploy/xid-errors). Triggers, workarounds and env links come from Linux reports on forums.developer.nvidia.com and are evidence, not proof: each one names its source. Weights are natural-log prior boosts (0 = no link, 1 ≈ ×2.7, 2 ≈ ×7.4) used by drstool_core.xid_analysis.",
  "sources": {
   "nv-catalog": {"title": "NVIDIA: Analyzing Xid Errors with the Xid Catalog", "url": "https://docs.nvidia.com/deploy/xid-errors/latest/analyzing-xid-catalog.html"},
@@ -12,6 +12,8 @@
   "f-595": {"title": "NVIDIA forum: 595 release feedback & discussion", "url": "https://forums.developer.nvidia.com/t/595-release-feedback-discussion/362561"},
   "f-610": {"title": "NVIDIA forum: 610 release feedback & discussion", "url": "https://forums.developer.nvidia.com/t/610-release-feedback-discussion/371356"},
   "f-615": {"title": "NVIDIA forum: 615 release feedback & discussion", "url": "https://forums.developer.nvidia.com/t/615-release-feedback-discussion/382815"},
+  "f-620": {"title": "NVIDIA forum: 620 release feedback & discussion", "url": "https://forums.developer.nvidia.com/t/620-release-feedback-discussion/388030"},
+  "ge-952": {"title": "GE-Proton #952: Battle.net launcher GPU faults on Wine-Wayland", "url": "https://github.com/GloriousEggroll/proton-ge-custom/issues/952"},
   "f-heap-610": {"title": "NVIDIA forum: VKD3D-Proton descriptor heap path causes VK_ERROR_DEVICE_LOST on 610", "url": "https://forums.developer.nvidia.com/t/vkd3d-proton-descriptor-heap-path-causes-vk-error-device-lost-on-driver-610-in-the-first-descendant/374747"},
   "f-69-pascal": {"title": "NVIDIA forum: VK_EXT_descriptor_buffer in VKD3D triggers Xid 69 on Pascal since 535", "url": "https://forums.developer.nvidia.com/t/vk-ext-descriptor-buffer-in-vkd3d-triggers-xid-69-on-pascal-cards-since-driver-535-series/291172"},
   "f-69-tlou2": {"title": "NVIDIA forum: [575.64] [1080Ti] Xid 69 in The Last of Us Part II", "url": "https://forums.developer.nvidia.com/t/bug-575-64-1080ti-xid-69-the-last-of-us-part-ii-freezes-within-20-seconds-into-gameplay/337507"},
@@ -37,7 +39,7 @@
  },
  "mechanisms": {
   "descriptors": {"title": "Descriptor heap / descriptor buffer / CBV binding paths",
-   "items": ["vkd3d:descriptor_heap", "vkd3d:no_descriptor_heap", "env:PROTON_VKD3D_HEAP", "vkd3d:force_static_cbv", "vkd3d:force_raw_va_cbv", "vkd3d:mutable_single_set", "vkd3d:descriptor_heap_robustness", "vkd3d:no_default_heap_robustness", "vkd3d:preallocate_srv_mip_clamps", "vkd3d:clear_table_offsets_on_rebind"],
+   "items": ["vkd3d:descriptor_heap", "vkd3d:no_descriptor_heap", "env:PROTON_VKD3D_HEAP", "env:PROTON_VKD3D_DESCRIPTOR_HEAP", "vkd3d:force_static_cbv", "vkd3d:force_raw_va_cbv", "vkd3d:mutable_single_set", "vkd3d:descriptor_heap_robustness", "vkd3d:no_default_heap_robustness", "vkd3d:preallocate_srv_mip_clamps", "vkd3d:clear_table_offsets_on_rebind"],
    "patterns": ["DESCRIPTOR"]},
   "raytracing": {"title": "Ray tracing (DXR) paths",
    "items": ["vkd3d:dxr", "vkd3d:dxr12", "vkd3d:allow_sbt_collection", "vkd3d:extra_rtas_sync", "vkd3d:rtas_allow_blas_rebuild_sizes", "vkd3d:zero_fill_blp", "env:VKD3D_FEATURE_LEVEL"],
@@ -79,17 +81,21 @@
     {"note": "Reproduced in several Vulkan games and by gpu-burn on the same machine: when a stress test alone triggers it, look at power, clocks and thermals before settings.", "source": "f-8-vulkan"},
     {"note": "Reliable lockup under DXVK in one area of a game (Witcher 3): content-triggered hangs exist, so bisecting the configuration is still worth it when only one game does it.", "source": "f-8-dxvk"}],
    "remedies": ["If a GPU stress test also triggers it: remove overclocks / undervolts, check PSU cables and temperatures."]},
+  "11": {"mnemonic": "ROBUST_CHANNEL_GR_ERROR_MISSING_HW", "title": "Invalid or corrupted push buffer stream", "scope": "app", "nvidia": "RESTART_APP · CHECK_APP/CUDA", "summary": "The GPU received commands it could not use: corrupted command data from the driver or the application. Restart the game first.", "mechanisms": {}},
   "13": {"mnemonic": "ROBUST_CHANNEL_GR_EXCEPTION", "title": "Graphics engine exception", "scope": "app",
    "nvidia": "RESTART_APP · WORKFLOW_XID_13",
    "summary": "A shader or the graphics engine faulted. The detail after the code says how (illegal instruction, out-of-range address, MMU NACK). NVIDIA: if the same GPC/TPC repeats across runs it can be hardware; otherwise check the application.",
    "mechanisms": {"shaders": 1.0, "raytracing": 0.8, "descriptors": 0.6},
    "subtypes": [
+    {"id": "compute-constant-buffer", "regex": "SKEDCHECK\\d+_CONSTANT_BUFFER", "meaning": "A compute dispatch was rejected because of its constant buffer setup — seen with the descriptor heap of vkd3d-proton.", "mechanisms": {"descriptors": 1.4}},
     {"id": "illegal-instruction-parameter", "regex": "Illegal Instruction Parameter", "meaning": "A shader instruction got an operand the hardware rejects — typically shader translation or a driver compiler path, frequently with ray tracing on.", "mechanisms": {"raytracing": 1.2, "shaders": 1.0}},
     {"id": "illegal-instruction-encoding", "regex": "Illegal Instruction Encoding", "meaning": "The GPU decoded an instruction it does not know — a mis-compiled or corrupted shader binary (also seen with stale or corrupted shader caches).", "mechanisms": {"shaders": 1.4}},
     {"id": "out-of-range-address", "regex": "Out Of Range Address", "meaning": "A shader accessed memory outside its resource — descriptor / buffer bounds or robustness.", "mechanisms": {"descriptors": 1.3, "memory": 0.8}},
     {"id": "mmu-nack", "regex": "MMU NACK", "meaning": "A shader access was refused by the MMU — an unmapped or freed page, close to Xid 31.", "mechanisms": {"memory": 1.3, "descriptors": 0.8}},
     {"id": "class-exception", "regex": "Graphics Exception: ChI[dD]", "meaning": "A command on the graphics channel raised an exception; read together with the other Xid 13 lines of the burst.", "mechanisms": {}}],
    "evidence": [
+    {"note": "Star Wars Galactic Racer on an RTX 3090 (620.70.06): Xid 13 SKEDCHECK23_CONSTANT_BUFFER_SIZE with the descriptor heap; VKD3D_CONFIG=no_descriptor_heap made it work again.", "mitigates": ["vkd3d:no_descriptor_heap"], "source": "f-620"},
+    {"note": "Battle.net launcher on Wine's native Wayland driver: its Chromium GPU process faulted with Xid 13, 32 and 69 on NVIDIA. WINE_VK_MANAGED_LINEAR=1 is Proton-GE's diagnostic for it.", "items": ["env:PROTON_ENABLE_WAYLAND"], "weight": 0.4, "source": "ge-952"},
     {"note": "Metro Exodus Enhanced Edition / Control under vkd3d-proton with ray tracing: Xid 13 Illegal Instruction Parameter, also tied to resolution and settings; VKD3D_CONFIG=dxr,dxr11 was in use.", "items": ["vkd3d:dxr"], "weight": 0.8, "source": "f-13-109"},
     {"note": "Metro Exodus EE on 515.43.04: Illegal Instruction Parameter bursts across many GPC/TPC — a driver/content issue, not a single bad SM.", "source": "f-13-metro"},
     {"note": "Control with VKD3D_CONFIG=dxr,dxr11 freezing at one stage on 525.53.", "items": ["vkd3d:dxr"], "weight": 0.6, "source": "f-13-control"},
@@ -106,6 +112,7 @@
     {"id": "copy-engine", "regex": "ENGINE CE\\d", "meaning": "The copy engine faulted: an upload / copy touched freed or unmapped memory.", "mechanisms": {"memory": 1.0, "queues": 0.6}},
     {"id": "unsupported-kind", "regex": "UNSUPPORTED_KIND", "meaning": "Memory kind mismatch: an image / compression layout the access did not expect.", "mechanisms": {"compression": 1.2, "memory": 0.6}}],
    "evidence": [
+    {"note": "620 drivers: Space Engineers on an RTX 5070 Laptop stops with Xid 109 and then Xid 31 while loading a world; 610 and 615 do not.", "drivers": ["620"], "source": "f-620"},
     {"note": "Monster Hunter Wilds with the descriptor heap path on 610 drivers: Xid 31 FAULT_PDE ACCESS_TYPE_VIRT_WRITE; downgrading to 595 helped.", "items": ["vkd3d:descriptor_heap", "env:PROTON_VKD3D_HEAP"], "weight": 1.0, "drivers": ["610", "611"], "source": "f-610"},
     {"note": "Horizon Zero Dawn: Xid 31 FAULT_PDE at address 0 under Proton; the game ran with a 30 FPS cap and faulted above it.", "items": ["env:DXVK_FRAME_RATE", "env:VKD3D_FRAME_RATE"], "weight": 0.2, "source": "f-13-109"},
     {"note": "Long-standing FAULT_PDE ACCESS_TYPE_READ reports in Proton games; a newer vkd3d-proton (2.9) circumvented it in one report — update the runner before bisecting.", "source": "f-31-pde"},
@@ -126,6 +133,7 @@
    "nvidia": "WORKFLOW_XID_45 · solo: restart, not solo: follow the other Xid",
    "summary": "Channels torn down because of an earlier error or because the process was killed. On its own after a game is closed it is harmless; next to other Xids it is a consequence, not the cause.",
    "mechanisms": {}},
+  "46": {"mnemonic": "ROBUST_CHANNEL_GPU_TIMEOUT_ERROR", "title": "GPU stopped processing (timeout)", "scope": "system", "nvidia": "RESET_GPU · CONTACT_SUPPORT", "summary": "The GPU did not respond in time and has to be reset. On a desktop that means a reboot; read the Xid lines before it for the cause.", "mechanisms": {}},
   "48": {"mnemonic": "ROBUST_CHANNEL_GPU_ECC_DBE", "title": "Double-bit ECC error", "scope": "hardware",
    "nvidia": "WORKFLOW_XID_48", "summary": "Uncorrectable memory error (ECC-capable boards). A hardware event.", "mechanisms": {}},
   "56": {"mnemonic": "DISPLAY_CHANNEL_EXCEPTION", "title": "Display engine exception", "scope": "system",
@@ -176,6 +184,9 @@
    "summary": "The GPU could not switch away from a context in time — a workload that will not yield (long dispatch, hang, deadlock between queues). Frequently a driver regression for specific games; content- and settings-dependent.",
    "mechanisms": {"queues": 1.2, "latency": 0.8, "memory": 0.6, "raytracing": 0.5, "descriptors": 0.5},
    "evidence": [
+    {"note": "620 drivers: Teardown on an RTX 5070 Ti Laptop (620.85.02) stopped with Xid 109 and Xid 31; VKD3D_CONFIG=no_descriptor_heap stopped it in that report.", "mitigates": ["vkd3d:no_descriptor_heap"], "drivers": ["620"], "source": "f-620"},
+    {"note": "620 drivers: DOOM Eternal on an RTX 4070 fails with Xid 109 and Xid 13 only when ray tracing is on; it worked on 615.78.08.", "drivers": ["620"], "source": "f-620"},
+    {"note": "620 drivers: Monster Hunter Wilds and Dawn of War IV still stop with Xid 109 whatever ray tracing, DLSS, descriptor heap or DXVK options are set; Dawn of War IV works on 610.57.04.", "drivers": ["620"], "source": "f-620"},
     {"note": "Starfield / Metro / Warframe / RE8 under vkd3d-proton: Xid 109 CTX SWITCH TIMEOUT; vkd3d-proton 2.10 worked around it for some; NVIDIA posted a Vulkan beta with a fix. Starfield was linked to view-map pressure.", "source": "f-13-109"},
     {"note": "595 drivers: the vkd3d-proton descriptor-heap path prevented the Xid 109 lockups for most games mentioned — turning it ON is a workaround there.", "mitigates": ["vkd3d:descriptor_heap", "env:PROTON_VKD3D_HEAP"], "drivers": ["595"], "source": "f-595"},
     {"note": "615 drivers: Xid 109 in a vkd3d-proton game with Reflex + Boost and heavy VRAM load.", "items": ["env:DXVK_NVAPI_VKREFLEX", "env:PROTON_VKD3D_LOWLATENCY"], "weight": 0.8, "drivers": ["615"], "source": "f-615"},
@@ -206,6 +217,8 @@
   "158": {"mnemonic": "GPU_FATAL_TIMEOUT", "title": "GPU fatal timeout", "scope": "system", "nvidia": "RESET_GPU · CONTACT_SUPPORT", "summary": "Fatal GPU timeout.", "mechanisms": {}},
   "167": {"mnemonic": "PCIE_FATAL_TIMEOUT", "title": "PCIe fatal timeout", "scope": "system", "nvidia": "—", "summary": "PCIe transaction timed out; treat like Xid 79.", "mechanisms": {}},
   "169": {"mnemonic": "SEC2_HALT_ERROR", "title": "Internal micro-controller halt (SEC2)", "scope": "system", "nvidia": "—", "summary": "A GPU micro-controller halted.", "mechanisms": {}},
+  "171": {"mnemonic": "UNCORRECTABLE_DRAM_ERROR", "title": "Uncorrectable video memory error (DRAM)", "scope": "hardware", "summary": "Adds detail to Xid 48: the uncorrectable error is in the video memory chips. A hardware event.", "mechanisms": {}},
+  "172": {"mnemonic": "UNCORRECTABLE_SRAM_ERROR", "title": "Uncorrectable on-chip memory error (SRAM)", "scope": "hardware", "summary": "Adds detail to Xid 48: the uncorrectable error is in the GPU's own on-chip memory. A hardware event.", "mechanisms": {}},
   "175": {"mnemonic": "(not in the fetched catalog)", "title": "GSP RPC timeout (variant)", "scope": "system",
    "nvidia": "—", "summary": "Seen in forum reports right after Xid 119 as a GSP RPC timeout on GSP_RM_ALLOC; treat as part of the GSP cascade.",
    "mechanisms": {}, "evidence": [{"note": "595.71.05 open module: Xid 119/154/175 GSP collapse on a Dell G16 (RTX 3070 Ti Laptop).", "source": "f-175"}]}

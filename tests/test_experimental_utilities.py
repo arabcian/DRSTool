@@ -199,6 +199,19 @@ class GuiUtilitiesTests(unittest.TestCase):
         widget._previous_match.click()
         self.assertIn("later context", widget._context_lines)
 
+    def test_ge_proton_prefers_the_x86_64_archive(self):
+        from drstool_gui import tool_manager as tm
+
+        tool = next(t for t in tm.TM_TOOLS if t.id == "ge-proton")
+        names = ["GE-Proton11-19-x86_64.tar.gz", "GE-Proton11-19.tar.gz", "GE-Proton11-19-aarch64.tar.gz"]
+        for order in (names, names[::-1]):
+            rel = {"tag_name": "GE-Proton11-19",
+                   "assets": [{"name": n, "browser_download_url": f"https://example.invalid/{n}"} for n in order]}
+            self.assertEqual([v.name for v in tm._tm_release_versions(tool, rel)], [names[0]])
+        old = {"tag_name": "GE-Proton10-1", "assets": [
+            {"name": "GE-Proton10-1.tar.gz", "browser_download_url": "https://example.invalid/old"}]}
+        self.assertEqual([v.name for v in tm._tm_release_versions(tool, old)], ["GE-Proton10-1.tar.gz"])
+
     def test_offline_install_rechecks_digest_and_never_uses_network(self):
         from drstool_gui import tool_manager as tm
 
