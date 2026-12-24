@@ -61,6 +61,7 @@ class SyncTabTests(unittest.TestCase):
                 mock.patch.object(lutris, "_games", [mock.Mock(path=Path("/nonexistent.yml"))]), \
                 mock.patch.object(lutris, "_current_yaml_text", "system: {}\n"):
             w.load_profile_by_name("Perf load")
+            w._sync_timer.stop()        # 200 ms later it rescans the games, on a busy machine already now
             APP.processEvents()
             self.assertEqual(collect.call_count, 1)
 
