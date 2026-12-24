@@ -4,6 +4,8 @@ import json
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, TYPE_CHECKING
 
+from drstool_core import profile_store
+
 from .base import share_code
 from .gamescope import GamescopeFlagsWidget
 from .lint import lint_config
@@ -38,7 +40,7 @@ def parse_profile_import(text: str) -> Dict[str, dict]:
             raise ValueError("the file has no valid profile in it")
         return {str(data.get("name") or "Imported"): data["profile"]}
     if isinstance(data, dict):
-        out = {str(k): v for k, v in data.items() if _plausible_profile(v)}
+        out = {str(k): v for k, v in profile_store.from_data(data).profiles.items() if _plausible_profile(v)}
         if out:
             return out
     raise ValueError("not a DRSTool profile export or profiles.json")

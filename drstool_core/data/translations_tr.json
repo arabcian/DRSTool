@@ -3141,6 +3141,7 @@
   "Needs {value_1} — this machine has {value_2}": "{value_1} gerekir; bu makinede {value_2} var",
   "{value_1} is not exposed by this driver": "{value_1} bu sürücüde sunulmuyor",
   "Reloaded {value_1} profile(s) from disk.": "{value_1} profil diskten yeniden yüklendi.",
+  "profiles.json was written by a newer DRSTool (format {value_1}, this one knows {value_2}). Profiles can be used but not changed; update DRSTool to edit them.": "profiles.json daha yeni bir DRSTool ile yazılmış (biçim {value_1}, bu sürüm {value_2} biçimini biliyor). Profiller kullanılabilir ama değiştirilemez; düzenlemek için DRSTool'u güncelleyin.",
   "profiles.json on disk is unreadable ({value_1}) — kept the in-memory profiles.": "Diskteki profiles.json okunamıyor ({value_1}); bellekteki profiller korundu.",
   "Merged: {value_1} profile(s) added from disk, {value_2} differing one(s) kept as in DRSTool.": "Birleştirildi: diskten {value_1} profil eklendi, farklı olan {value_2} profil DRSTool'daki gibi korundu.",
   "(save failed)": "(kaydedilemedi)",

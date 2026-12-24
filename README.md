@@ -211,7 +211,7 @@ Most of DRSTool works offline. These features contact the internet only when you
 ### Where DRSTool keeps its files
 | Path | Content |
 |---|---|
-| `~/.config/drstool/profiles.json`, `history/` | profiles and their snapshots |
+| `~/.config/drstool/profiles.json`, `history/` | profiles and their snapshots; `profiles.json` carries a format number (`"$drstool": {"schema": 2}`). A file from a newer DRSTool opens read-only, and `profiles.v1.json` is the copy made before the first upgrade |
 | `~/.config/drstool/game_links.json` | which profile was written to which game (Games tab) |
 | `~/.config/drstool/dxvk/` | `dxvk.conf` files created in "config dir" mode |
 | `~/.local/share/drstool/launchers/` | scripts created by the Shortcut tab (the `.desktop` files go to `~/.local/share/applications/drstool-*.desktop`) |

@@ -3,7 +3,6 @@
 import logging
 import difflib
 import glob
-import json
 import os
 import re
 import shutil
@@ -19,6 +18,8 @@ from PySide6.QtWidgets import (
     QMessageBox, QSplitter, QTableWidget, QTableWidgetItem, QTabWidget, QTextEdit, QVBoxLayout,
     QWidget,
 )
+
+from drstool_core import profile_store
 
 from .i18n import tr
 from .base import _fmt_bytes
@@ -228,8 +229,7 @@ class HistoryWidget(QWidget):
             st = p.stat()
             key = (str(p), st.st_mtime_ns, st.st_size)
             if key not in self._snap_counts:
-                data = json.loads(p.read_text(encoding="utf-8"))
-                self._snap_counts[key] = len(data) if isinstance(data, dict) else -1
+                self._snap_counts[key] = len(profile_store.parse(p.read_bytes()).profiles)
             return self._snap_counts[key]
         except (OSError, ValueError, RecursionError):
             _log.debug("ignored error", exc_info=True)
@@ -255,9 +255,8 @@ class HistoryWidget(QWidget):
         p = it.data(Qt.UserRole) if it else None
         if p is not None:
             try:
-                data = json.loads(Path(p).read_text(encoding="utf-8"))
-                if isinstance(data, dict):
-                    self._snap_data = {k: v for k, v in data.items() if isinstance(v, dict)}
+                data = profile_store.parse(Path(p).read_bytes()).profiles
+                self._snap_data = {k: v for k, v in data.items() if isinstance(v, dict)}
             except Exception:
                 _log.debug("ignored error", exc_info=True)
         live = self.sm.get_profiles()

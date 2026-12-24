@@ -89,7 +89,7 @@ class HistoryTests(unittest.TestCase):
         self.assertTrue(any("2 pro" in r for r in rows), rows)
         self.assertEqual(w._profile_count(bad), -1)
         self.assertEqual(w._cmp_a.count(), len(sm.get_profiles()) + 1)
-        with mock.patch.object(history.json, "loads", side_effect=AssertionError("parsed again")):
+        with mock.patch.object(history.profile_store, "parse", side_effect=AssertionError("parsed again")):
             self.assertEqual(w._profile_count(good), 2)
 
 

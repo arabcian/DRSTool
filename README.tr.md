@@ -206,7 +206,7 @@ DRSTool'un çoğu çevrimdışı çalışır. Şu özellikler yalnızca düğmel
 ### DRSTool dosyalarını nerede tutar
 | Yol | İçerik |
 |---|---|
-| `~/.config/drstool/profiles.json`, `history/` | profiller ve anlık görüntüleri |
+| `~/.config/drstool/profiles.json`, `history/` | profiller ve anlık görüntüleri; `profiles.json` bir biçim numarası taşır (`"$drstool": {"schema": 2}`). Daha yeni bir DRSTool'un yazdığı dosya salt okunur açılır, `profiles.v1.json` ilk yükseltmeden önce alınan kopyadır |
 | `~/.config/drstool/game_links.json` | hangi profilin hangi oyuna yazıldığı (Games sekmesi) |
 | `~/.config/drstool/dxvk/` | "config dir" modunda oluşturulan `dxvk.conf` dosyaları |
 | `~/.local/share/drstool/launchers/` | Shortcut sekmesinin betikleri (`.desktop` dosyaları `~/.local/share/applications/drstool-*.desktop` altına gider) |

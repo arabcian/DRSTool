@@ -1,0 +1,15 @@
+{
+  "Base": {
+    "settings": {"0x10E41DF3": "0x00FFFFFF"},
+    "arch": "AD100",
+    "env_vars": {"DXVK_HUD": "fps"},
+    "gamescope_enabled": false,
+    "gamescope_flags": {}
+  },
+  "Layer": {
+    "base": "Base",
+    "settings": {},
+    "env_vars": {"PROTON_LOG": "1"},
+    "notes": "why"
+  }
+}

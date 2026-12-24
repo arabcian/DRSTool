@@ -13,6 +13,7 @@ from typing import Dict, List, Optional
 
 from PySide6.QtCore import QObject, Signal
 
+from drstool_core import profile_store
 from drstool_core.fsutil import atomic_write
 from drstool_core.models import GPUArch
 
@@ -54,6 +55,7 @@ class SettingsManager(QObject):
         self._arch: Optional[GPUArch] = None
         self._profiles: Dict[str, Dict] = {}
         self._last_disk_sha = None
+        self._file = profile_store.ProfileFile({})     # format of the file on disk
         self._current_profile: Optional[str] = None
         self._loaded_env_vars: Dict[str, str] = {}
         self._loaded_gamescope_enabled = False
@@ -347,23 +349,19 @@ class SettingsManager(QObject):
             if not data_file.exists() and self._OLD_PROFILES_PATH.exists():
                 # One-time migration from the old ~/.drs_configurator_profiles.json
                 with open(self._OLD_PROFILES_PATH, "r", encoding="utf-8") as f:
-                    legacy = json.load(f)
-                # A top-level non-dict (e.g. a list from a truncated/edited
-                # file) would crash every `for name in profiles` later —
-                # validate before adopting it.
-                if not isinstance(legacy, dict):
-                    raise ValueError("legacy profiles file is not a JSON object")
-                self._profiles = legacy
+                    legacy = profile_store.parse(f.read())
+                self._profiles = legacy.profiles
                 if not read_only:
                     self._save_profiles()
                 return
             if data_file.exists():
                 raw = data_file.read_bytes()
-                loaded = json.loads(raw.decode("utf-8"))
-                if not isinstance(loaded, dict):
-                    raise ValueError("profiles file is not a JSON object")
-                self._profiles = loaded
+                self._file = profile_store.parse(raw)
+                self._profiles = self._file.profiles
                 self._last_disk_sha = hashlib.sha256(raw).hexdigest()
+                if self._file.newer:
+                    self.startup_notice = self._newer_text()
+                    self.profile_save_error.emit(self.startup_notice)
         except Exception:
             _log.debug("ignored error", exc_info=True)
             # Corrupt or unreadable file. Starting with an empty in-memory set
@@ -384,6 +382,11 @@ class SettingsManager(QObject):
                 value_1=data_file) + moved
             self.startup_notice = msg
             self.profile_save_error.emit(msg)
+
+    def _newer_text(self) -> str:
+        return tr("profiles.json was written by a newer DRSTool (format {value_1}, this one knows {value_2}). "
+                  "Profiles can be used but not changed; update DRSTool to edit them.").format(
+            value_1=self._file.schema, value_2=profile_store.SCHEMA)
 
     # ── Profile history (snapshots of the state each save replaces) ──────────
     _HISTORY_KEEP = 60
@@ -437,17 +440,17 @@ class SettingsManager(QObject):
         data_file = self._profiles_path()
         try:
             raw = data_file.read_bytes()
-            disk = json.loads(raw.decode("utf-8"))
+            disk_file = profile_store.parse(raw)
+            disk = disk_file.profiles
             disk_sha = hashlib.sha256(raw).hexdigest()
-            if not isinstance(disk, dict):
-                raise ValueError("not a JSON object")
         except Exception as ex:
             self.disk_written.emit()
             return tr("profiles.json on disk is unreadable ({value_1}) — kept the in-memory profiles.").format(
                 value_1=ex)
-        if merge:
+        if merge and not disk_file.newer:
             snapshot = self._checkpoint_profiles()
-            previous_sha = self._last_disk_sha
+            previous_sha, previous_file = self._last_disk_sha, self._file
+            self._file = disk_file
             added = [n for n in disk if n not in self._profiles]
             clash = [n for n in disk if n in self._profiles and disk[n] != self._profiles[n]]
             for n in added:
@@ -455,30 +458,38 @@ class SettingsManager(QObject):
             self._last_disk_sha = disk_sha  # explicit user-approved merge
             ok = self._commit_profiles(snapshot)
             if not ok:
-                self._last_disk_sha = previous_sha
+                self._last_disk_sha, self._file = previous_sha, previous_file
             return (tr("Merged: {value_1} profile(s) added from disk, {value_2} differing one(s) kept as in DRSTool.").format(
                         value_1=len(added), value_2=len(clash)) + ("" if ok else " " + tr("(save failed)")))
         self._profiles = disk
+        self._file = disk_file
         self._last_disk_sha = disk_sha
         if self._current_profile not in self._profiles:
             self._current_profile = None
         self.disk_written.emit()
         self.profiles_changed.emit()
+        if disk_file.newer:
+            return self._newer_text()
         return tr("Reloaded {value_1} profile(s) from disk.").format(value_1=len(disk))
 
     def _save_profiles(self) -> bool:
         """Write atomically, but reject stale saves from another DRSTool window."""
         data_file = self._profiles_path()
+        if self._file.newer:
+            self.profile_save_error.emit(self._newer_text())
+            return False
         try:
             data_file.parent.mkdir(parents=True, exist_ok=True)
-            text = json.dumps(self._profiles, indent=2)
+            text = profile_store.dump(profile_store.ProfileFile(self._profiles, meta=self._file.meta))
             with file_lock(data_file):
                 current = self._file_sha(data_file)
                 if current != self._last_disk_sha:
                     raise RuntimeError('profiles.json was modified by another process; '
                                        'reload or merge it before saving')
+                profile_store.keep_old_copy(data_file, self._file.schema)
                 self._snapshot_old(data_file, text)
                 atomic_write(data_file, text)
+                self._file.schema = profile_store.SCHEMA
                 self._last_disk_sha = hashlib.sha256(text.encode('utf-8')).hexdigest()
             self.disk_written.emit()
             return True
