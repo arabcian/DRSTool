@@ -18,6 +18,7 @@ also work from the CLI as JSON:
 ```bash
 drstool --preflight "Gaming" -- /path/to/game-launcher
 drstool --pacing-report "Gaming" --base-fps 65 --refresh 240 --vrr-min 72 --vrr-max 240
+drstool --pacing-report "Gaming" --base-fps 65 --detect-display        # refresh rate and VRR range from the connected display
 drstool --compat-check "Gaming" --dxvk-version 3.0 --dxvk-build upstream
 ```
 
@@ -59,7 +60,7 @@ The Environment tab covers 405 variables in these groups:
 Variables that take a fixed set of values are shown as checkboxes or dropdowns; free-form values are text fields.
 
 ### Gamescope
-Builds `gamescope` command lines from a flag catalog (upscaling, frame pacing, input, session options).
+Builds `gamescope` command lines from a flag catalog (upscaling, frame pacing, input, session options). *Fill from display* enters the resolution and refresh rate of a connected display.
 
 ### Navigation and everyday helpers
 - **Ctrl+K** searches every DRS setting, environment variable, GPU architecture, game, profile and tool page; **Ctrl+F** filters the current list; **Ctrl+1…7** switches the top tabs; **Ctrl+D** toggles a favorite or pins a game to the top of its list

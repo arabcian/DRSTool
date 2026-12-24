@@ -156,6 +156,20 @@ class DetectTests(unittest.TestCase):
         self.assertEqual(di.suggested_cap(vrr), 223)
         self.assertIsNone(di.suggested_cap(fixed))
 
+    def test_cap_needs_a_real_range(self):
+        nan = float("nan")
+        for hz, low, high in ((0, 48, 120), (144, 120, 48), (144, nan, 144), (nan, 48, 144), (50, 50, 120)):
+            self.assertIsNone(di.cap_below_refresh(hz, low, high), (hz, low, high))
+        self.assertEqual(di.cap_below_refresh(240, 48, 120), 116)
+
+    def test_cap_changes_the_limits_a_profile_has(self):
+        from drstool_core.pacing_advisor import cap_changes
+        self.assertEqual(cap_changes({"FLM_TARGET_FPS": "60", "DXVK_FRAME_RATE": "0"}, 116), {"FLM_TARGET_FPS": "116"})
+        self.assertEqual(cap_changes({"DXVK_CONFIG": "dxvk.maxFrameRate = 60; dxgi.syncInterval = 0"}, 116),
+                         {"DXVK_CONFIG": "dxgi.syncInterval = 0; dxvk.maxFrameRate = 116"})
+        self.assertEqual(cap_changes({"DXVK_CONFIG": "dxgi.syncInterval = 0"}, 116),
+                         {"DXVK_CONFIG": "dxgi.syncInterval = 0; dxvk.maxFrameRate = 116", "VKD3D_FRAME_RATE": "116"})
+
 
 if __name__ == "__main__":
     unittest.main()

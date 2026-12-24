@@ -100,3 +100,19 @@ def advise(payload: Mapping, *, base_fps=None, refresh_hz=None, vrr_min=None, vr
             'inputs': {'base_fps': _number(base_fps), 'refresh_hz': _number(refresh_hz),
                        'vrr_min': _number(vrr_min), 'vrr_max': _number(vrr_max),
                        'present_mode': present_mode}}
+
+
+def cap_changes(env: Mapping, fps: int) -> dict:
+    """{variable: value} that limits a profile to `fps`. A limit the profile already sets is
+    changed; without one, DXVK (D3D8-11) and vkd3d-proton (D3D12) each get theirs."""
+    value = str(int(fps))
+    changes = {key: value for key in ('DXVK_FRAME_RATE', 'VKD3D_FRAME_RATE', 'FLM_TARGET_FPS')
+               if (_number(env.get(key)) or 0) > 0}
+    pairs = [p.strip() for p in str(env.get('DXVK_CONFIG') or '').split(';') if p.strip()]
+    names = [p.partition('=')[0].strip().lower() for p in pairs]
+    if 'dxvk.maxframerate' in names or not changes:
+        pairs = [p for p, name in zip(pairs, names) if name != 'dxvk.maxframerate']
+        changes['DXVK_CONFIG'] = '; '.join([*pairs, f'dxvk.maxFrameRate = {value}'])
+        if len(changes) == 1 and 'dxvk.maxframerate' not in names:
+            changes['VKD3D_FRAME_RATE'] = value
+    return changes

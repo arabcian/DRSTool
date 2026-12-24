@@ -5,12 +5,17 @@ from PySide6.QtWidgets import (
     QMessageBox, QPlainTextEdit, QPushButton, QVBoxLayout,
 )
 
+from drstool_core import display_info
 from drstool_core.compatibility import assess as evaluate_compatibility
+from drstool_core.display_info import cap_below_refresh
 from drstool_core.launch_preflight import evaluate as evaluate_preflight
-from drstool_core.pacing_advisor import advise as evaluate_pacing
+from drstool_core.pacing_advisor import advise as evaluate_pacing, cap_changes
 
+from .diag_panels import display_source
 from .i18n import caps, tr
 from .state import state_from_profile, state_payload
+from .sysinfo import SYSHUB
+from .toasts import toast
 
 
 class AdvisorMixin:
@@ -82,6 +87,9 @@ class AdvisorMixin:
                        'IMMEDIATE_KHR', 'FIFO_RELAXED_KHR'])
         form.addRow(tr('Observed swapchain present mode'), mode)
         layout.addLayout(form)
+        fill = self._pacing_displays(edits)
+        if fill is not None:
+            layout.addLayout(fill)
         view = QPlainTextEdit(dialog)
         view.setReadOnly(True)
         layout.addWidget(view, 1)
@@ -112,13 +120,85 @@ class AdvisorMixin:
         run = QPushButton(tr('Analyze'), dialog)
         run.clicked.connect(calculate)
         actions.addWidget(run)
+        limit = QPushButton(dialog)
+        limit.clicked.connect(lambda: self._pacing_apply_cap(limit.property('fps')))
+        actions.addWidget(limit)
         actions.addStretch(1)
+
+        def offer_limit():
+            """Offered only when refresh rate and VRR range are filled in: a start value, not a verdict."""
+            try:
+                hz, low, high = (float(edits[k].text()) for k in ('refresh_hz', 'vrr_min', 'vrr_max'))
+            except ValueError:
+                hz = low = high = float('nan')
+            fps = cap_below_refresh(hz, low, high)
+            limit.setVisible(fps is not None)
+            if fps is not None:
+                limit.setProperty('fps', fps)
+                limit.setText(tr('Limit to {fps} FPS…').format(fps=fps))
+                limit.setToolTip(tr('A common start value for VRR, just below the refresh rate. '
+                                    'You see the change to the linked profile before it is saved.'))
+        for key in ('refresh_hz', 'vrr_min', 'vrr_max'):
+            edits[key].textChanged.connect(offer_limit)
+        offer_limit()
         close = QPushButton(tr('Close'), dialog)
         close.clicked.connect(dialog.reject)
         actions.addWidget(close)
         layout.addLayout(actions)
         calculate()
         dialog.exec()
+
+    def _pacing_displays(self, edits: dict):
+        """Row that fills the refresh and VRR fields from a detected display and names the source."""
+        displays = SYSHUB.info.displays
+        if not displays:
+            return None
+        row = QHBoxLayout()
+        row.addWidget(QLabel(tr('Fill from display:')))
+        combo = QComboBox()
+        if len(displays) > 1:                    # never pick one silently
+            combo.addItem(tr('— choose a display —'), None)
+        for d in displays:
+            combo.addItem(display_info.title(d), d)
+        row.addWidget(combo)
+        note = QLabel()
+        note.setWordWrap(True)
+        row.addWidget(note, 1)
+
+        def fill():
+            d = combo.currentData()
+            if d is None:
+                note.clear()
+                return
+            hz, hz_source = display_info.refresh(d)
+            found = {'refresh_hz': (hz, hz_source), 'vrr_min': (d['vrr_min'], d['source']['vrr_min']),
+                     'vrr_max': (d['vrr_max'], d['source']['vrr_max'])}
+            for key, (value, _source) in found.items():
+                edits[key].setText('' if value is None else f'{value:g}')
+            note.setText(tr('Refresh: {refresh}. VRR range: {vrr}. You can change the values.').format(
+                refresh=display_source(hz_source), vrr=display_source(d['source']['vrr_min'])))
+        combo.currentIndexChanged.connect(lambda _i: fill())
+        fill()
+        return row
+
+    def _pacing_apply_cap(self, fps: int):
+        """Put an FPS limit into the game's linked profile, after the usual plan preview."""
+        from .dialogs import PlanDialog
+        name = self.link().get('profile')
+        prof = self.sm.get_profiles().get(name) if name else None
+        if not isinstance(prof, dict):
+            return
+        state = state_from_profile(prof)
+        ops = [{'kind': 'env', 'key': key, 'value': value} for key, value in cap_changes(state['env'], fps).items()]
+        dialog = PlanDialog(state, mode='recipe', title=tr('Limit to {fps} FPS').format(fps=fps),
+                            subtitle=tr('Changes the profile “{name}”. Write it to the game afterwards.').format(name=name),
+                            ops=ops, gs_replace=False, parent=self)
+        if dialog.exec() != QDialog.Accepted or dialog.result_state is None:
+            return
+        if self.sm.get_profiles().get(name) != prof:
+            QMessageBox.warning(self, tr('Launch advisor'), tr('The profile changed meanwhile; nothing was saved.'))
+        elif self.sm.set_env(name, dialog.result_state['env']):
+            toast(tr('Saved the FPS limit in “{name}”').format(name=name), 'ok')
 
     def _advice_versions(self):
         payload = self._advice_payload()

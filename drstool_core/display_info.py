@@ -256,12 +256,19 @@ def refresh(display: Mapping) -> tuple:
     return display['refresh_max_hz'], display['source']['refresh_max_hz']
 
 
-def suggested_cap(display: Mapping) -> Optional[int]:
+def cap_below_refresh(hz: float, vrr_min: float, vrr_max: float) -> Optional[int]:
     """A starting FPS limit just below the refresh rate that keeps the frame rate inside the VRR
-    range (refresh - refresh²/3600, the usual rule); None when there is no VRR range."""
-    hz = refresh(display)[0]
-    if not hz or display['vrr_max'] is None:
+    range (refresh - refresh²/3600, the usual rule); None for a range that cannot hold one."""
+    if not (0 < vrr_min < vrr_max and hz > 0):            # also False for NaN
         return None
-    top = min(hz, display['vrr_max'])
+    top = min(hz, vrr_max)
     cap = int(top - top * top / 3600)
-    return cap if cap > (display['vrr_min'] or 0) else None
+    return cap if cap > vrr_min else None
+
+
+def suggested_cap(display: Mapping) -> Optional[int]:
+    """cap_below_refresh() of a detected display; None when its VRR range is not known."""
+    hz = refresh(display)[0]
+    if not hz or display['vrr_min'] is None or display['vrr_max'] is None:
+        return None
+    return cap_below_refresh(hz, display['vrr_min'], display['vrr_max'])

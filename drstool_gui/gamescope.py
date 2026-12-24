@@ -6,15 +6,17 @@ from typing import Dict, List, Tuple
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
-    QPushButton, QSizePolicy, QVBoxLayout, QWidget,
+    QMenu, QPushButton, QSizePolicy, QVBoxLayout, QWidget,
 )
 
-from drstool_core import lutris_config
+from drstool_core import display_info, lutris_config
 from drstool_core.models import GamescopeFlagDef
 
 from .i18n import tr
 from .base import _as_dict
 from .catalog_data import GAMESCOPE_FLAGS
+from .sysinfo import SYSHUB
+from .toasts import toast
 from .widgets import _LINEEDIT_QSS, _NO_SCROLL_FILTER
 from .theme import HINT_SS, LABEL_SS, TITLE_SS
 
@@ -117,6 +119,15 @@ class GamescopeFlagsWidget(QWidget):
         # reparent re-styles the whole subtree being moved.
         outer.addWidget(self._form_container)
 
+        fill = QPushButton(tr("Fill from display"))
+        fill.setToolTip(tr("Output width, height and refresh rate of a connected display"))
+        fill.clicked.connect(self._fill_from_display)
+        fill_row = QHBoxLayout()
+        fill_row.addWidget(fill)
+        fill_row.addStretch(1)
+        form_outer.addLayout(fill_row)
+        self._fill_btn = fill
+
         by_cat: Dict[str, List[GamescopeFlagDef]] = {}
         for gf in GAMESCOPE_FLAGS:
             by_cat.setdefault(gf.cat, []).append(gf)
@@ -186,6 +197,25 @@ class GamescopeFlagsWidget(QWidget):
         # choice survives an off/on cycle.
         self._mangohud_chk.setEnabled(checked)
         self._emit_changed()
+
+    def _fill_from_display(self):
+        displays = [d for d in SYSHUB.info.displays if d["width"]]
+        if not displays:
+            toast(tr("No connected display could be read"), "warn")
+        elif len(displays) == 1:
+            self.fill_from(displays[0])
+        else:                                     # several: the user picks
+            menu = QMenu(self)
+            for d in displays:
+                menu.addAction(display_info.title(d)).triggered.connect(lambda _c=False, d=d: self.fill_from(d))
+            menu.exec(self._fill_btn.mapToGlobal(self._fill_btn.rect().bottomLeft()))
+
+    def fill_from(self, display: dict):
+        hz = display_info.refresh(display)[0]
+        self._controls["--output-width"].setText(str(display["width"]))
+        self._controls["--output-height"].setText(str(display["height"]))
+        if hz:
+            self._controls["--nested-refresh"].setText(str(round(hz)))
 
     def _emit_changed(self):
         self.changed.emit()

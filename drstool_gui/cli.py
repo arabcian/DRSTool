@@ -353,6 +353,9 @@ def _advisor_cli(argv) -> int:
     parser.add_argument('--refresh', type=float, default=None, help=tr('display refresh Hz (manual)'))
     parser.add_argument('--vrr-min', type=float, default=None, help=tr('VRR lower bound (manual)'))
     parser.add_argument('--vrr-max', type=float, default=None, help=tr('VRR upper bound (manual)'))
+    parser.add_argument('--detect-display', nargs='?', const='', default=None, metavar='NAME',
+                        help=tr('pacing: take refresh rate and VRR range from the connected display; '
+                                'with several, give the connector or name'))
     parser.add_argument('--present-mode', default='', help=tr('actual present mode (manual observation)'))
     parser.add_argument('--dxvk-version', default='', help=tr('DXVK version, if known'))
     parser.add_argument('--dxvk-build', choices=('upstream', 'fork', 'unknown'), default='unknown')
@@ -381,9 +384,23 @@ def _advisor_cli(argv) -> int:
         report = preflight(payload, command=command, prefix=opts.prefix)
         failure = report['counts']['error'] > 0 or (opts.strict and report['counts']['warn'] > 0)
     elif mode == '--pacing-report':
+        display = None
+        if opts.detect_display is not None:
+            from drstool_core import display_info
+            try:
+                display = display_info.choose(display_info.detect(), opts.detect_display)
+            except ValueError as ex:
+                print(f'drstool: {ex}', file=sys.stderr)
+                return 2
+            # Values given by hand win over detected ones.
+            opts.refresh = display_info.refresh(display)[0] if opts.refresh is None else opts.refresh
+            opts.vrr_min = display['vrr_min'] if opts.vrr_min is None else opts.vrr_min
+            opts.vrr_max = display['vrr_max'] if opts.vrr_max is None else opts.vrr_max
         report = pacing(payload, base_fps=opts.base_fps, refresh_hz=opts.refresh,
                         vrr_min=opts.vrr_min, vrr_max=opts.vrr_max,
                         present_mode=opts.present_mode)
+        if display is not None:
+            report['display'] = {**display, 'suggested_fps_limit': display_info.suggested_cap(display)}
         failure = False
     else:
         report = compatibility(payload,

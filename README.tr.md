@@ -17,6 +17,7 @@ Oyun kartındaki **Başlatma danışmanı** üç salt okunur araç sunar. Başla
 ```bash
 drstool --preflight "Gaming" -- /path/to/game-launcher
 drstool --pacing-report "Gaming" --base-fps 65 --refresh 240 --vrr-min 72 --vrr-max 240
+drstool --pacing-report "Gaming" --base-fps 65 --detect-display        # yenileme hızı ve VRR aralığı bağlı ekrandan
 drstool --compat-check "Gaming" --dxvk-version 3.0 --dxvk-build upstream
 ```
 
@@ -54,7 +55,7 @@ Ortam sekmesi aşağıdaki gruplarda 405 değişkeni kapsar:
 Sabit değer kümesi olan değişkenler onay kutusu veya açılır liste olarak, serbest biçimli değerler ise metin alanı olarak gösterilir.
 
 ### Gamescope
-Bayrak kataloğundan (ölçekleme, kare sıralaması, girdi, oturum seçenekleri) `gamescope` komut satırları üretir.
+Bayrak kataloğundan (ölçekleme, kare sıralaması, girdi, oturum seçenekleri) `gamescope` komut satırları üretir. *Ekrandan doldur*, bağlı bir ekranın çözünürlüğünü ve yenileme hızını girer.
 
 ### Gezinme ve günlük yardımcılar
 - **Ctrl+K** tüm DRS ayarlarında, ortam değişkenlerinde, GPU mimarilerinde, oyunlarda, profillerde ve araç sayfalarında arar; **Ctrl+F** geçerli listeyi filtreler; **Ctrl+1…7** üst sekmeleri değiştirir; **Ctrl+D** favori ekler/çıkarır, oyunu listenin üstüne sabitler

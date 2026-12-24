@@ -1,4 +1,7 @@
 """Offscreen checks of the measurement features: bottleneck verdict, telemetry and display detection."""
+import contextlib
+import io
+import json
 import os
 import tempfile
 import unittest
@@ -7,7 +10,7 @@ from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import _home  # noqa: E402,F401
-from PySide6.QtWidgets import QApplication  # noqa: E402
+from PySide6.QtWidgets import QApplication, QDialog, QLineEdit, QPushButton, QWidget  # noqa: E402
 
 from drstool_gui import frametime, sysinfo  # noqa: E402
 
@@ -93,6 +96,90 @@ class DisplayTests(unittest.TestCase):
         text = "\n".join(display_lines(self.displays()))
         for part in ("DP-1 · Odyssey G8", "3840×2160  (desktop)", "239.99 Hz  (desktop)", "48–120 Hz  (EDID)", "1015 nit"):
             self.assertIn(part, text)
+
+    def card(self, displays, env):
+        """The advisor part of a game card, linked to profile P."""
+        from drstool_gui import game_card_advisor as advisor
+        card = type("Card", (advisor.AdvisorMixin, QWidget), {})()
+        self.addCleanup(card.deleteLater)
+        card.sm = mock.Mock()
+        card.sm.get_profiles.return_value = {"P": {"settings": {}, "env_vars": env}}
+        card.link = lambda: {"profile": "P"}
+        self.enterContext(mock.patch.object(advisor.SYSHUB, "info", mock.Mock(displays=displays)))
+        return advisor, card
+
+    def edits(self):
+        return {k: QLineEdit() for k in ("refresh_hz", "vrr_min", "vrr_max")}
+
+    def test_one_display_fills_the_pacing_fields(self):
+        _advisor, card = self.card(self.displays(), {})
+        edits = self.edits()
+        row = card._pacing_displays(edits)
+        self.assertEqual([e.text() for e in edits.values()], ["239.99", "48", "120"])
+        self.assertIn("EDID", row.itemAt(2).widget().text())
+
+    def test_the_dialog_offers_a_limit_for_known_values(self):
+        advisor, card = self.card(self.displays(), {"DXVK_FRAME_RATE": "60"})
+        card._advice_payload = lambda: {"env_vars": {}}
+        seen = []
+
+        def use(dialog):
+            [button] = [b for b in dialog.findChildren(QPushButton) if b.property("fps")]
+            seen.append((button.text(), button.isHidden()))
+            for edit in dialog.findChildren(QLineEdit):
+                edit.clear()
+            seen.append(button.isHidden())
+        with mock.patch.object(advisor.QDialog, "exec", use):
+            card._advice_pacing()
+        self.assertEqual(seen, [("Limit to 116 FPS…", False), True])
+
+    def test_with_two_displays_the_user_chooses(self):
+        _advisor, card = self.card(self.displays(2), {})
+        edits = self.edits()
+        row = card._pacing_displays(edits)
+        self.assertEqual([e.text() for e in edits.values()], ["", "", ""])
+        row.itemAt(1).widget().setCurrentIndex(1)
+        self.assertEqual(edits["vrr_max"].text(), "120")
+
+    def test_the_limit_is_saved_only_after_the_preview(self):
+        advisor, card = self.card([], {"A": "1", "VKD3D_FRAME_RATE": "60"})
+        with mock.patch("drstool_gui.dialogs.PlanDialog") as dialog, mock.patch.object(advisor, "toast"):
+            dialog.return_value.exec.return_value = QDialog.Rejected
+            card._pacing_apply_cap(116)
+            card.sm.set_env.assert_not_called()
+            self.assertEqual(dialog.call_args.kwargs["ops"], [{"kind": "env", "key": "VKD3D_FRAME_RATE", "value": "116"}])
+            dialog.return_value.exec.return_value = QDialog.Accepted
+            dialog.return_value.result_state = {"env": {"A": "1", "VKD3D_FRAME_RATE": "116"}}
+            card._pacing_apply_cap(116)
+            card.sm.set_env.assert_called_once_with("P", {"A": "1", "VKD3D_FRAME_RATE": "116"})
+
+    def test_gamescope_fields_from_a_display(self):
+        from drstool_gui import gamescope
+        widget = gamescope.GamescopeFlagsWidget()
+        self.addCleanup(widget.deleteLater)
+        widget._enable_chk.setChecked(True)
+        with mock.patch.object(gamescope.SYSHUB, "info", mock.Mock(displays=self.displays())):
+            widget._fill_btn.click()
+        got = [widget._controls[f].text() for f in ("--output-width", "--output-height", "--nested-refresh")]
+        self.assertEqual(got, ["3840", "2160", "240"])
+
+    def test_pacing_report_from_the_command_line(self):
+        from drstool_gui import cli
+        def run(displays, *extra):
+            out, err = io.StringIO(), io.StringIO()
+            with mock.patch.object(cli, "SettingsManager") as manager, \
+                    mock.patch("drstool_core.display_info.detect", return_value=displays), \
+                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                manager.return_value.get_profiles.return_value = {"P": {}}
+                rc = cli._advisor_cli(["--pacing-report", "P", "--base-fps", "60", *extra])
+            return rc, out.getvalue(), err.getvalue()
+        rc, out, _err = run(self.displays(), "--detect-display")
+        self.assertEqual(rc, 0)
+        self.assertEqual(json.loads(out)["display"]["suggested_fps_limit"], 116)
+        rc, out, err = run(self.displays(2), "--detect-display")
+        self.assertEqual((rc, out), (2, ""))
+        self.assertIn("DP-2", err)
+        self.assertEqual(run(self.displays(2), "--detect-display", "dp-2")[0], 0)
 
 
 if __name__ == "__main__":
