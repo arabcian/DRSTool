@@ -77,7 +77,9 @@ def analyse(paths, clean_paths=(), use_journal=True, collect=None):
 
 
 def _mono(w):
-    w.setFont(QFontDatabase.systemFont(QFontDatabase.FixedFont))
+    font = QFontDatabase.systemFont(QFontDatabase.FixedFont)
+    w.setFont(font)
+    w.setStyleSheet(w.styleSheet() + f"QWidget{{ font-family:'{font.family()}'; }}")     # a theme's own font would win
     return w
 
 

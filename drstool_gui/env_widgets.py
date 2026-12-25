@@ -877,7 +877,10 @@ class EnvVarEditorWidget(QWidget):
         the header badge immediately, but defers the expensive propagation
         into the shared EnvVarsWidget (which re-colors ~65 sidebar items and
         triggers a statusbar/output-bar refresh) until typing pauses."""
-        self._update_value_badge(value.strip())
+        if self._value_check is None or self._value_check():      # an invalid entry is not in the launch string
+            self._update_value_badge(value.strip())
+        elif self._list_widget:
+            self._update_value_badge(self._list_widget.get_value(self._current_name))
         self._pending_value = value
         self._debounce_timer.start(200)
 

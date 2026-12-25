@@ -436,7 +436,7 @@ if _NEEDS_RESTYLE:
 
 APP_QSS = f"""
 * {{ outline:0; }}
-QWidget {{ color:{T['text2']}; selection-background-color:rgba(118,185,0,0.30); selection-color:{T['text']}; }}
+QWidget {{ {f"font-family:'{T['font']}';" if LOOK else ''} color:{T['text2']}; selection-background-color:rgba(118,185,0,0.30); selection-color:{T['text']}; }}
 QToolTip {{
     background:{T['overlay']}; color:{T['text']};
     border:1px solid {T['border_hi']}; padding:7px 9px; border-radius:6px;

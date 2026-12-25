@@ -108,7 +108,7 @@ class ProfileManagerWidget(QWidget):
             win._env_editor.commit_pending_edit()
         if name and name in self.settings_manager.get_profiles():
             reply = QMessageBox.question(
-                self, tr("Overwrite profile"),
+                self.window(), tr("Overwrite profile"),
                 tr('A profile named "{value_1}" already exists.\n\nReplace it with the current settings?').format(value_1=name),
                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
             if reply != QMessageBox.Yes:
@@ -146,7 +146,7 @@ class ProfileManagerWidget(QWidget):
     def _delete_selected(self):
         item = self._profile_list.currentItem()
         if item and item.data(Qt.UserRole):
-            reply = QMessageBox.question(self, tr("Delete"), tr('Delete "{value_1}"?').format(value_1=item.text()),
+            reply = QMessageBox.question(self.window(), tr("Delete"), tr('Delete "{value_1}"?').format(value_1=item.text()),
                                         QMessageBox.Yes | QMessageBox.No)
             if reply == QMessageBox.Yes:
                 self.settings_manager.delete_profile(item.text())
@@ -202,7 +202,7 @@ class ProfileManagerWidget(QWidget):
         try:
             code = profile_share_code(name, prof)
         except share_code.ShareCodeError as ex:
-            QMessageBox.information(self, tr("Share profile"), tr('Cannot share "{value_1}": {value_2}.').format(value_1=name,
+            QMessageBox.information(self.window(), tr("Share profile"), tr('Cannot share "{value_1}": {value_2}.').format(value_1=name,
                                                                   value_2=ex))
             return
         QApplication.clipboard().setText(code)
@@ -213,7 +213,7 @@ class ProfileManagerWidget(QWidget):
         if not text:
             clip = QApplication.clipboard().text()
             text = clip if (share_code and share_code.looks_like_code(clip)) else ""
-        dlg = ShareImportDialog(self.settings_manager, text, self)
+        dlg = ShareImportDialog(self.settings_manager, text, self.window())
         if dlg.exec() == QDialog.Accepted and dlg.saved_name:
             self._select_name(dlg.saved_name)
             if dlg.load_after:
@@ -230,7 +230,7 @@ class ProfileManagerWidget(QWidget):
         opts = [none] + [n for n in sm.get_profiles() if n != name and n not in sm.children_of(name)]
         cur = sm.get_base(name)
         pick, ok = QInputDialog.getItem(
-            self, tr("Base profile"),
+            self.window(), tr("Base profile"),
             tr('“{value_1}” keeps only its differences from the base; a change saved to the base\nreaches every profile built on it. The settings of this profile stay the same.').format(value_1=name),
             opts, opts.index(cur) if cur in opts else 0, False)
         if ok and sm.set_base(name, None if pick == none else pick):
@@ -243,11 +243,11 @@ class ProfileManagerWidget(QWidget):
         if not isinstance(prof, dict):
             return
         from PySide6.QtWidgets import QInputDialog
-        notes, ok = QInputDialog.getMultiLineText(self, "Profile notes", f"Why “{name}” is set up this way:",
+        notes, ok = QInputDialog.getMultiLineText(self.window(), "Profile notes", f"Why “{name}” is set up this way:",
                                                   prof.get("notes", ""))
         if not ok:
             return
-        tags, ok = QInputDialog.getText(self, tr("Profile tags"), tr("Tags (comma separated):"),
+        tags, ok = QInputDialog.getText(self.window(), tr("Profile tags"), tr("Tags (comma separated):"),
                                         text=", ".join(prof.get("tags") or []))
         if ok and self.settings_manager.set_meta(name, notes, tags.split(",")):
             self._refresh()
@@ -257,12 +257,12 @@ class ProfileManagerWidget(QWidget):
         if not old:
             return
         from PySide6.QtWidgets import QInputDialog
-        new, ok = QInputDialog.getText(self, tr("Rename profile"), tr("New name:"), text=old)
+        new, ok = QInputDialog.getText(self.window(), tr("Rename profile"), tr("New name:"), text=old)
         new = (new or "").strip()
         if not ok or not new or new == old:
             return
         if new in self.settings_manager.get_profiles():
-            QMessageBox.warning(self, tr("Rename profile"), tr('A profile named "{value_1}" already exists.').format(value_1=new))
+            QMessageBox.warning(self.window(), tr("Rename profile"), tr('A profile named "{value_1}" already exists.').format(value_1=new))
             return
         self.settings_manager.rename_profile(old, new)
         w = self.window()
@@ -282,7 +282,7 @@ class ProfileManagerWidget(QWidget):
         if name and hasattr(w, "capture_state"):
             prof = self.settings_manager.get_profile(name)
             dlg = ChangesDialog(prof, state_as_profile(w.capture_state()), f"“{name}”", "Editor",
-                                f"Profile “{name}” vs. the editor", "Load this profile", self)
+                                f"Profile “{name}” vs. the editor", "Load this profile", self.window())
             if dlg.exec() == QDialog.Accepted and dlg.revert:
                 self._load(name)
 
@@ -292,7 +292,7 @@ class ProfileManagerWidget(QWidget):
         if not isinstance(prof, dict):
             return
         default = start_file("profiles", f"{_slugify(name) or 'profile'}.drstool.json")
-        path, _f = QFileDialog.getSaveFileName(self, tr("Export profile"), default,
+        path, _f = QFileDialog.getSaveFileName(self.window(), tr("Export profile"), default,
                                                "DRSTool profile (*.json);;All files (*)")
         if not path:
             return
@@ -300,11 +300,11 @@ class ProfileManagerWidget(QWidget):
         try:
             _atomic_write(Path(path), profile_export_text(name, prof))
         except OSError as ex:
-            QMessageBox.warning(self, tr("Export profile"), tr('Could not write {value_1}:\n{value_2}').format(value_1=path,
+            QMessageBox.warning(self.window(), tr("Export profile"), tr('Could not write {value_1}:\n{value_2}').format(value_1=path,
                                                                value_2=ex))
 
     def _import_file(self):
-        path, _f = QFileDialog.getOpenFileName(self, tr("Import profile(s)"), start_dir("profiles"),
+        path, _f = QFileDialog.getOpenFileName(self.window(), tr("Import profile(s)"), start_dir("profiles"),
                                                "DRSTool profile / profiles.json (*.json);;All files (*)")
         if not path:
             return
@@ -312,14 +312,14 @@ class ProfileManagerWidget(QWidget):
         try:
             profs = parse_profile_import(Path(path).read_text(encoding="utf-8"))
         except (OSError, ValueError) as ex:
-            QMessageBox.warning(self, tr("Import profile"), tr('Could not import {value_1}:\n{value_2}').format(value_1=Path(path).name,
+            QMessageBox.warning(self.window(), tr("Import profile"), tr('Could not import {value_1}:\n{value_2}').format(value_1=Path(path).name,
                                                                value_2=ex))
             return
         flags = import_flags(profs)
         if flags:
             lines = [f"{n}: {k} — {why}" for n, f in flags.items() for k, why in f.items()]
             ans = QMessageBox.question(
-                self, tr("Import profile"),
+                self.window(), tr("Import profile"),
                 tr("Some variables change which libraries / layers / programs a game loads:\n\n")
                 + "\n".join(lines[:12]) + ("\n…" if len(lines) > 12 else "")
                 + tr("\n\nKeep them? (No = import without them)"),
