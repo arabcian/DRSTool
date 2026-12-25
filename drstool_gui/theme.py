@@ -143,6 +143,14 @@ ACCENT_PRESETS = {
     "green": "#76b900", "blue": "#3d8bff", "cyan": "#1fb5c9", "violet": "#9b72f0",
     "orange": "#f08a24", "red": "#e5484d", "pink": "#e05297",
 }
+_CUSTOM_ACCENT_RE = re.compile(r"#[0-9a-f]{6}")          # any other colour, as picked in Appearance
+
+
+def accent_hex(name: str) -> str:
+    """The colour behind a stored accent: a preset's name or "#rrggbb"; "" if it is neither."""
+    return ACCENT_PRESETS.get(name) or (name if _CUSTOM_ACCENT_RE.fullmatch(name) else "")
+
+
 # density -> (list item height, list header height, Extra Tools navigation item height)
 DENSITY_ROWS = {"compact": (25, 30, 42), "default": (30, 34, 50), "spacious": (36, 40, 58)}
 
@@ -176,9 +184,9 @@ def _load_appearance() -> dict:
         _log.debug("ignored error", exc_info=True)
     if ap["theme"] not in THEMES:
         ap["theme"] = "dark"
-    if ap["accent"] not in ACCENT_PRESETS:
+    if not accent_hex(ap["accent"]):
         ap["accent"] = "green"
-    if ap["look_accent"] not in ACCENT_PRESETS:
+    if not accent_hex(ap["look_accent"]):
         ap["look_accent"] = ""                       # the look's own colour
     if ap["density"] not in DENSITY_ROWS:
         ap["density"] = "default"
@@ -197,8 +205,9 @@ def animations_on() -> bool:
 _LIGHT = APPEARANCE["theme"] == "light"
 LOOK = APPEARANCE["theme"] if APPEARANCE["theme"] in LOOKS else ""
 _BASE = dict(T)                                  # the dark tokens: literals in stylesheets are these colours
-_LOOK_ACCENT = ACCENT_PRESETS.get(APPEARANCE["look_accent"], "") if LOOK else ""
-_ACC = LOOKS[LOOK]["accent"] if LOOK else ACCENT_PRESETS[APPEARANCE["accent"]]
+_LOOK_ACCENT = accent_hex(APPEARANCE["look_accent"]) if LOOK else ""
+_ACC = LOOKS[LOOK]["accent"] if LOOK else accent_hex(APPEARANCE["accent"])
+_CUSTOM = (_LOOK_ACCENT if LOOK else _ACC) not in ("", *ACCENT_PRESETS.values())
 _NEEDS_RESTYLE = bool(LOOK) or _LIGHT or APPEARANCE["accent"] != "green"
 ACCENT_RGB = (118, 185, 0)
 
@@ -226,6 +235,18 @@ def _with_luminance(hue: float, sat: float, want: float):
     return colorsys.hls_to_rgb(hue, hi, sat)
 
 
+def _readable_accent(color: str, low: float, high: float) -> str:
+    """A picked colour, made lighter or darker only as far as text in it and on it needs."""
+    hue, _light, sat = colorsys.rgb_to_hls(*_hex_rgb(color))
+    lum = _luminance(_hex_rgb(color))
+    return color if low <= lum <= high else _rgb_hex(*_with_luminance(hue, sat, max(low, min(high, lum))))
+
+
+def _paleness(color: str) -> float:
+    """How much colour a picked accent leaves in what takes its hue: 0 for a grey, 1 for a clear colour."""
+    return min(1.0, colorsys.rgb_to_hsv(*_hex_rgb(color))[1] / 0.5) if _CUSTOM else 1.0
+
+
 def look_tint(color: str) -> str:
     """A colour of the active look, "#rrggbb", in the accent colour chosen for it.
 
@@ -235,12 +256,15 @@ def look_tint(color: str) -> str:
     if not _LOOK_ACCENT:
         return color
     hue, light, sat = colorsys.rgb_to_hls(*_hex_rgb(color))
-    new_hue = colorsys.rgb_to_hls(*_hex_rgb(_LOOK_ACCENT))[0]
+    new_hue, _l, own_sat = colorsys.rgb_to_hls(*_hex_rgb(_LOOK_ACCENT))
     if LOOK == "horizon":
-        return _rgb_hex(*_with_luminance(new_hue, sat, _luminance(_hex_rgb(color)))) if sat else color
+        return _rgb_hex(*_with_luminance(new_hue, sat * _paleness(_LOOK_ACCENT), _luminance(_hex_rgb(color)))) if sat else color
     if sat < 0.5:
         return color
-    neon = _with_luminance(new_hue, 1.0, max(0.32, _luminance(_hex_rgb(_LOOK_ACCENT)) * 1.2))
+    if _CUSTOM:
+        neon = _hex_rgb(_readable_accent(_LOOK_ACCENT, 0.32, 1.0))
+    else:
+        neon = _with_luminance(new_hue, 1.0, max(0.32, _luminance(_hex_rgb(_LOOK_ACCENT)) * 1.2))
     value, pale = max(_hex_rgb(color)), max(0.0, 0.72 - (max(_hex_rgb(color)) - min(_hex_rgb(color))))
     return _rgb_hex(*(c * value + (1 - c) * pale * 1.5 * (value > 0.9) for c in neon))
 
@@ -290,14 +314,17 @@ if _LIGHT:
 if LOOK:
     T.update(_tint_look(LOOKS[LOOK]) if _LOOK_ACCENT else LOOKS[LOOK])
     _ACC = T["accent"]
+elif _CUSTOM:
+    _ACC = _readable_accent(_ACC, 0.2, 0.28 if _LIGHT else 1.0)
 _ACC_H = colorsys.rgb_to_hls(*_hex_rgb(_ACC))[0]
+_ACC_S = _paleness(_ACC)
 if LOOK:
     ACCENT_RGB = tuple(round(c * 255) for c in _hex_rgb(_ACC))
     T["accent_bg"] = "rgba(%d,%d,%d,0.10)" % ACCENT_RGB
 elif _NEEDS_RESTYLE:
     _h, _s, _v = colorsys.rgb_to_hsv(*_hex_rgb(_ACC))
     if _LIGHT:
-        _acc_rgb = colorsys.hsv_to_rgb(_h, _s, _v * 0.84)
+        _acc_rgb = _hex_rgb(_ACC) if _CUSTOM else colorsys.hsv_to_rgb(_h, _s, _v * 0.84)
         T["accent"] = _rgb_hex(*_acc_rgb)
         T["accent_hi"] = _rgb_hex(*colorsys.hsv_to_rgb(_h, _s, _v * 0.68))
         T["accent_dim"] = _rgb_hex(*colorsys.hsv_to_rgb(_h, _s * 0.45, min(1.0, _v * 1.1)))
@@ -331,7 +358,7 @@ def _look_hex(key: str) -> str:
         return T[_BASE_NAMES[key]]
     hue, light, sat = colorsys.rgb_to_hls(*_hex_rgb(key))
     if 0.16 <= hue <= 0.31 and sat >= 0.3:                # green family: the accent's hue
-        return T["on_accent"] if light < 0.05 else _rgb_hex(*colorsys.hls_to_rgb(_ACC_H, light, sat))
+        return T["on_accent"] if light < 0.05 else _rgb_hex(*colorsys.hls_to_rgb(_ACC_H, light, sat * _ACC_S))
     if sat < 0.35:                                        # a grey: the token that is about as bright
         return T[min(_GREYS, key=lambda n: abs(colorsys.rgb_to_hls(*_hex_rgb(_BASE[n]))[1] - light))]
     return key
@@ -352,7 +379,7 @@ def _map_hex(h: str) -> str:
     else:
         hh, ll, ss = colorsys.rgb_to_hls(*_hex_rgb(key))
         if 0.16 <= hh <= 0.31 and ss >= 0.3 and APPEARANCE["accent"] != "green":
-            hh = _ACC_H                                   # green family -> chosen accent hue
+            hh, ss = _ACC_H, ss * _ACC_S                  # green family -> chosen accent hue
         if _LIGHT:
             if ss >= 0.5 and 0.45 <= ll <= 0.8:
                 ll *= 0.78                                # saturated bright text/accents: darker on white

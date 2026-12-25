@@ -7,8 +7,8 @@ import sys
 from PySide6.QtCore import QObject, QProcess, QSettings, Qt
 from PySide6.QtGui import QColor, QIcon, QPixmap, QShowEvent
 from PySide6.QtWidgets import (
-    QAbstractButton, QAbstractItemView, QAbstractSlider, QAbstractSpinBox, QCheckBox, QComboBox,
-    QDialog, QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
+    QAbstractButton, QAbstractItemView, QAbstractSlider, QAbstractSpinBox, QCheckBox, QColorDialog,
+    QComboBox, QDialog, QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
     QPlainTextEdit, QPushButton, QSpinBox, QTabBar, QTextEdit, QVBoxLayout, QWidget,
 )
 
@@ -17,7 +17,7 @@ from .i18n import caps, tr, current_language
 from drstool_core import appimage
 from drstool_core.i18n import translate
 from drstool_core.update_check import MANUAL, OFF, WEEKLY
-from .theme import _load_appearance, ACCENT_PRESETS, APPEARANCE, btn_ss, LOOKS, T
+from .theme import _load_appearance, accent_hex, ACCENT_PRESETS, APPEARANCE, btn_ss, LOOKS, T
 from .widgets import NavTab
 
 _log = logging.getLogger(__name__)
@@ -130,10 +130,8 @@ class AppearanceDialog(QDialog):
         self._look_accent = QComboBox()          # Horizon and Titanium start with their own colour
         self._look_accent.addItem(tr("The theme's own"), "")
         for key, col in ACCENT_PRESETS.items():
-            pm = QPixmap(14, 14)
-            pm.fill(QColor(col))
             for combo in (self._accent, self._look_accent):
-                combo.addItem(QIcon(pm), tr(key.capitalize()), key)
+                combo.addItem(self._swatch(col), tr(key.capitalize()), key)
         self._density = QComboBox()
         for k, lbl in (("compact", "Compact"), ("default", "Default"), ("spacious", "Spacious")):
             self._density.addItem(tr(lbl), k)
@@ -141,6 +139,9 @@ class AppearanceDialog(QDialog):
         self._scale.setRange(70, 200)
         self._scale.setSingleStep(5)
         self._scale.setSuffix(" %")
+        for combo, key in ((self._accent, "accent"), (self._look_accent, "look_accent")):
+            if ap[key].startswith("#"):
+                self._show_custom_accent(combo, ap[key])
         for combo, key in ((self._theme, "theme"), (self._accent, "accent"),
                            (self._look_accent, "look_accent"), (self._density, "density")):
             combo.setCurrentIndex(max(0, combo.findData(ap[key])))
@@ -152,13 +153,14 @@ class AppearanceDialog(QDialog):
             str(QSettings(APP_ID, APP_ID).value('appearance/language', 'auto')))))
         form.addRow(tr("Language"), self._language)
         form.addRow(tr("Theme"), self._theme)
-        form.addRow(tr("Accent colour"), self._accent)
-        form.addRow(tr("Accent colour"), self._look_accent)
+        accent_row, look_accent_row = self._accent_row(self._accent), self._accent_row(self._look_accent)
+        form.addRow(tr("Accent colour"), accent_row)
+        form.addRow(tr("Accent colour"), look_accent_row)
 
         def show_accent(_index=0):
             look = self._theme.currentData() in LOOKS
-            form.setRowVisible(self._accent, not look)
-            form.setRowVisible(self._look_accent, look)
+            form.setRowVisible(accent_row, not look)
+            form.setRowVisible(look_accent_row, look)
 
         self._theme.currentIndexChanged.connect(show_accent)
         show_accent()
@@ -217,6 +219,40 @@ class AppearanceDialog(QDialog):
         for b in (cancel, save, both):
             row.addWidget(b)
         lay.addLayout(row)
+
+    @staticmethod
+    def _swatch(color: str) -> QIcon:
+        pm = QPixmap(14, 14)
+        pm.fill(QColor(color))
+        return QIcon(pm)
+
+    def _accent_row(self, combo: QComboBox) -> QHBoxLayout:
+        """The list of ready colours and the button that opens the colour picker."""
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        row.addWidget(combo, 1)
+        pick = QPushButton(tr("Pick a colour…"))
+        pick.setStyleSheet(btn_ss("default", "md"))
+        pick.setToolTip(tr("Any colour. One that is too dark or too bright to read is adjusted to the theme."))
+        pick.clicked.connect(lambda: self._pick_accent(combo))
+        row.addWidget(pick)
+        return row
+
+    def _pick_accent(self, combo: QComboBox):
+        now = accent_hex(combo.currentData()) or LOOKS.get(self._theme.currentData(), {}).get("accent", "")
+        color = QColorDialog.getColor(QColor(now), self, tr("Accent colour"))
+        if color.isValid():
+            self._show_custom_accent(combo, color.name())
+
+    def _show_custom_accent(self, combo: QComboBox, color: str):
+        """Select a colour of one's own; the list holds one of them, at its end."""
+        at = combo.findData(color)
+        if at < 0:
+            if str(combo.itemData(combo.count() - 1)).startswith("#"):
+                combo.removeItem(combo.count() - 1)
+            combo.addItem(self._swatch(color), tr("Own colour {value_1}").format(value_1=color.upper()), color)
+            at = combo.count() - 1
+        combo.setCurrentIndex(at)
 
     def _reset(self):
         self._theme.setCurrentIndex(self._theme.findData("dark"))
