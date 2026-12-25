@@ -34,7 +34,6 @@ class HistoryMixin:
             tab = self._sidebar_stack.currentIndex()
             self._populate_settings(self._search.text() if tab == self.TAB_DRS else "", quiet=True)
             self._env_widget.populate(self._search.text() if tab == self.TAB_ENV else "")
-            self._seen_env_keys = frozenset(self._env_widget.get_env_dict())
             self._populate_arch_list()
             name = getattr(self._env_editor, "_current_name", "")
             ev = env_def(name)

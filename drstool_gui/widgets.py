@@ -50,6 +50,33 @@ def draw_selection(p: QPainter, rect: QRect, radius: float) -> None:
     p.drawRoundedRect(rect, radius, radius)
 
 
+class SelectableSidebarList(QListWidget):
+    """Selection changes open a page; a click on the current row reopens it.
+
+    A mouse gesture that changes selection emits both Qt signals. Suppress
+    only its second notification, never a later click or a keyboard action.
+    """
+    def mousePressEvent(self, event):
+        self._mouse_selecting = True
+        self._mouse_selection_changed = False
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        try:
+            super().mouseReleaseEvent(event)
+        finally:
+            self._mouse_selecting = False
+            self._mouse_selection_changed = False
+
+    def note_selection_change(self):
+        if getattr(self, "_mouse_selecting", False):
+            self._mouse_selection_changed = True
+
+    def should_reopen_clicked(self):
+        return not (getattr(self, "_mouse_selecting", False)
+                    and getattr(self, "_mouse_selection_changed", False))
+
+
 class SidebarDelegate(QStyledItemDelegate):
     HEADER_H = 34
     ITEM_H = 30

@@ -51,7 +51,7 @@ from .launchers import (
 from .links import LINKS
 from .lint import lint_config, LintIssue
 from .lookup import (
-    _ENV_BY_NAME, canonical_drs_key, canonical_drs_value, custom_drs_setting, drs_lookup,
+    canonical_drs_key, canonical_drs_value, custom_drs_setting, drs_lookup,
     env_def,
 )
 from .lutris_sync import LutrisSyncWidget
@@ -688,7 +688,6 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
     def _start(self):
         """First population, the restored session and the timers that begin with the window."""
         self._seen_set_ids = frozenset()
-        self._seen_env_keys = frozenset()
         # Initial population
         self._populate_settings()
         self._populate_arch_list()
@@ -917,21 +916,26 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         if ev:
             self._env_editor.set_var(ev)
 
-    def _on_favs_changed(self):
+    def _refresh_visible_filter_list(self):
         tab = self._sidebar_stack.currentIndex()
-        self._populate_settings(self._search.text() if tab == self.TAB_DRS else "", quiet=True)
-        self._env_widget.populate(self._search.text() if tab == self.TAB_ENV else "")
-        self._populate_arch_list()
+        if tab == self.TAB_DRS:
+            self._populate_settings(self._search.text(), quiet=True)
+        elif tab == self.TAB_ENV:
+            self._env_widget.populate(self._search.text())
+        elif tab == self.TAB_ARCH:
+            self._populate_arch_list()
+        if tab in (self.TAB_DRS, self.TAB_ENV, self.TAB_ARCH):
+            self._filter_timer.stop()
+
+    def _on_favs_changed(self):
+        self._refresh_visible_filter_list()
 
     def _on_chips(self):
         so, sf = self._chip_set.isChecked(), self._chip_fav.isChecked()
         for lw in (self._settings_list, self._env_widget):
             lw.only_set, lw.only_fav = so, sf
         self._env_widget.only_new = self._chip_new.isChecked()
-        tab = self._sidebar_stack.currentIndex()
-        self._populate_settings(self._search.text() if tab == self.TAB_DRS else "", quiet=True)
-        self._env_widget.populate(self._search.text() if tab == self.TAB_ENV else "")
-        self._populate_arch_list()
+        self._refresh_visible_filter_list()
 
     def _toggle_current_fav(self):
         tab = self._sidebar_stack.currentIndex()
@@ -1437,6 +1441,7 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
 
     def _clear_search(self):
         self._search.clear()
+        self._filter_timer.stop()
         self._filter("")
 
     def _shortcut_save(self):
@@ -1668,10 +1673,13 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
 
         # Re-apply whatever is typed in the search box to the list we just
         # switched to, so filtering never looks stale across tabs.
+        self._filter_timer.stop()
         if idx == self.TAB_DRS:
-            self._populate_settings(self._search.text())
+            if prev != idx or not self._settings_list.filter_is_current(self._search.text()):
+                self._populate_settings(self._search.text())
         elif idx == self.TAB_ENV:
-            self._env_widget.populate(self._search.text())
+            if prev != idx or not self._env_widget.filter_is_current(self._search.text()):
+                self._env_widget.populate(self._search.text())
         elif idx == self.TAB_ARCH:
             self._populate_arch_list()
         elif idx == self.TAB_GAMES:
@@ -1712,26 +1720,12 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
 
     # ===== Settings =====
     def _populate_settings(self, filter_text: str = "", quiet: bool = False):
-        current_item = self._settings_list.currentItem()
-        current_id = current_item.data(Qt.UserRole) if current_item else None
-
         state = self.settings_manager.get_settings_list()
         custom = sorted(k for k in state if drs_lookup(k) is None)
         self._shown_custom_drs = frozenset(custom)
         self._settings_list.populate(self.all_settings + [custom_drs_setting(k) for k in custom],
                                      state, filter_text)
         self._seen_set_ids = frozenset(state)
-
-        if current_id:
-            for i in range(self._settings_list.count()):
-                item = self._settings_list.item(i)
-                if item.data(Qt.UserRole) == current_id:
-                    if quiet:
-                        self._settings_list.blockSignals(True)
-                    self._settings_list.setCurrentItem(item)
-                    if quiet:
-                        self._settings_list.blockSignals(False)
-                    break
 
     def _filter(self, text):
         # Route the search box to whichever list is actually visible. Before
@@ -1840,9 +1834,9 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
                                         value_2='s' if count != 1 else '',
                                         value_3=arch_str,
                                         value_4=env_str))
-        self._settings_list.refresh_colors(state)
+        membership_changed = self._settings_list.refresh_colors(state)
         custom_now = frozenset(k for k in state if drs_lookup(k) is None)
-        if custom_now != self._shown_custom_drs:
+        if membership_changed or custom_now != self._shown_custom_drs:
             self._populate_settings(self._search.text() if self._sidebar_stack.currentIndex() == self.TAB_DRS
                                     else "", quiet=True)
         elif self._settings_list.only_set and \
@@ -1917,12 +1911,6 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         # Keep output bar Copy All up to date
         self._output_bar._update()
         self._refresh_badges()
-        keys_now = frozenset(self._env_widget.get_env_dict())
-        custom_changed = ({k for k in keys_now if k not in _ENV_BY_NAME}
-                          != {k for k in self._seen_env_keys if k not in _ENV_BY_NAME})
-        if (self._env_widget.only_set or custom_changed) and keys_now != self._seen_env_keys:
-            self._env_widget.populate(self._search.text() if self._sidebar_stack.currentIndex() == self.TAB_ENV else "")
-        self._seen_env_keys = frozenset(self._env_widget.get_env_dict())
 
     def _on_profile_loaded(self, name):
         self._env_editor.discard_pending_edit()
@@ -1949,7 +1937,9 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         # 4. Repopulate lists (the search box only filters the DRS list while
         #    the DRS tab is showing — an env filter must not hide DRS rows)
         self._populate_settings(self._search.text()
-                                if self._sidebar_stack.currentIndex() == self.TAB_DRS else "")
+                                if self._sidebar_stack.currentIndex() == self.TAB_DRS else "", quiet=True)
+        self._env_widget.populate(self._search.text()
+                                  if self._sidebar_stack.currentIndex() == self.TAB_ENV else "")
         self._populate_arch_list()
         # 5. The open setting or variable stays open and shows the profile's value
         self._show_tab_page(self._sidebar_stack.currentIndex())

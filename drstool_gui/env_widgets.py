@@ -35,6 +35,7 @@ from drstool_core.validate import check_int
 from .sysinfo import dxvk_cfg_unavailable, env_unavailable, unavail_banner, vkd3d_flag_unavailable
 from .theme import btn_ss, caption, HINT_SS, LOOK, T
 from .widgets import (
+    SelectableSidebarList,
     _LINEEDIT_QSS, _NO_SCROLL_FILTER, _set_layout_enabled, BadgeElidedLabel, FitTitle, make_header_item, make_list_item,
     setup_sidebar_list, update_list_item,
 )
@@ -102,7 +103,7 @@ class _LazyCombo(QComboBox):
         super().keyPressEvent(e)
 
 
-class EnvVarsWidget(QListWidget):
+class EnvVarsWidget(SelectableSidebarList):
     """
     Left-sidebar list of every env var category (DXVK, VKD3D-Proton, forks,
     NVIDIA, Proton, Wine, FLM, Gamescope, ...). Drawn by SidebarDelegate:
@@ -124,6 +125,10 @@ class EnvVarsWidget(QListWidget):
         self.only_set = False
         self.only_fav = False
         self.only_new = False
+        self._membership_timer = QTimer(self)
+        self._membership_timer.setSingleShot(True)
+        self._membership_timer.timeout.connect(
+            lambda: self.populate(self.property("filterText") or ""))
 
         self.setSelectionMode(QListWidget.SingleSelection)
         self.itemClicked.connect(self._on_item_clicked)
@@ -157,6 +162,20 @@ class EnvVarsWidget(QListWidget):
             cats.append((CUSTOM_ENV_CAT, [ev for n in custom if (ev := env_def(n))]))
         return cats
 
+    def _filter_signature(self, text: str):
+        return (text, self.only_set, self.only_fav, self.only_new, current_language())
+
+    def filter_is_current(self, text: str) -> bool:
+        return (getattr(self, "_populated_filter", None) == self._filter_signature(text)
+                and not self._membership_timer.isActive())
+
+    def _matches_var(self, ev, query, language):
+        return ((not query or matches(query, ev.name, ev.cat, translate(ev.cat, language),
+                                      ev.desc, translate(ev.desc, language), self._values.get(ev.name, "")))
+                and (not self.only_set or ev.name in self._values)
+                and (not self.only_fav or FAVS.is_fav("env", ev.name))
+                and (not self.only_new or ev.name in NEW_ENV_VARS))
+
     def populate(self, filter_text: str = ""):
         """
         (Re)build the list. With filter_text, only vars whose name, category,
@@ -164,6 +183,10 @@ class EnvVarsWidget(QListWidget):
         skipped entirely.
         """
         perf = GuiPerfTimer("EnvVars.populate")
+        self._membership_timer.stop()
+        same_filter = self.property("filterText") == filter_text
+        scroll = self.verticalScrollBar().value()
+        self._populated_filter = self._filter_signature(filter_text)
         current_item = self.currentItem()
         current_name = current_item.data(Qt.UserRole) if current_item else None
 
@@ -179,22 +202,12 @@ class EnvVarsWidget(QListWidget):
         language = current_language()
 
         for cat_label, env_list in self._all_categories():
-            if query:
-                matching = [ev for ev in env_list
-                            if matches(query, ev.name, ev.cat, translate(ev.cat, language), ev.desc,
-                                       translate(ev.desc, language), self._values.get(ev.name, ""))]
-                show_gs = cat_label == "Gamescope" and matches(query, "gamescope", tr("Gamescope launch flags"))
-            else:
-                matching = env_list
-                show_gs = cat_label == "Gamescope"
-            if self.only_set or self.only_fav:
-                matching = [ev for ev in matching
-                            if (not self.only_set or ev.name in self._values)
-                            and (not self.only_fav or FAVS.is_fav("env", ev.name))]
-                show_gs = show_gs and not self.only_fav and (not self.only_set or self._gamescope_on)
-            if self.only_new:
-                matching = [ev for ev in matching if ev.name in NEW_ENV_VARS]
-                show_gs = False
+            matching = (env_list if not (query or self.only_set or self.only_fav or self.only_new)
+                        else [ev for ev in env_list if self._matches_var(ev, query, language)])
+            show_gs = (cat_label == "Gamescope"
+                       and (not query or matches(query, "gamescope", tr("Gamescope launch flags")))
+                       and not self.only_fav and not self.only_new
+                       and (not self.only_set or self._gamescope_on))
             if not matching and not show_gs:
                 continue
 
@@ -223,18 +236,28 @@ class EnvVarsWidget(QListWidget):
         if current_name in self._visible:
             self.setCurrentItem(self._visible[current_name][0])
         self.blockSignals(False)
+        if same_filter:
+            self.verticalScrollBar().setValue(scroll)
         perf.report(count=self.count())
 
     def set_gamescope_enabled(self, on: bool):
         if on != self._gamescope_on:
             self._gamescope_on = on
             row = self._visible.get(self.GAMESCOPE_KEY)
-            if row is not None:
+            query = words(self.property("filterText") or "")
+            should_show = (not self.only_fav and not self.only_new
+                           and (not self.only_set or on)
+                           and (not query or matches(query, "gamescope", tr("Gamescope launch flags"))))
+            if should_show != (row is not None):
+                self._membership_timer.start(0)
+            elif row is not None:
                 update_list_item(*row, on, tr("on") if on else "")
 
     def refresh_colors(self):
         """Update only visible rows whose configured value changed."""
         previous = self._displayed_values
+        query = words(self.property("filterText") or "")
+        language = current_language()
         for name in self._values.keys() | previous.keys():
             if name == self.GAMESCOPE_KEY:
                 continue
@@ -242,11 +265,22 @@ class EnvVarsWidget(QListWidget):
             if value == previous.get(name):
                 continue
             row = self._visible.get(name)
-            if row:
+            ev = env_def(name)
+            if ev and (name in _ENV_BY_NAME or value is not None):
+                should_show = self._matches_var(ev, query, language)
+            else:
+                should_show = False
+            if should_show != (row is not None):
+                # Defer destruction of list items until after any currentItemChanged
+                # handler that committed the previous editor's text has returned.
+                self._membership_timer.start(0)
+            elif row:
                 update_list_item(*row, value is not None, value or "")
         self._displayed_values = self._values.copy()
 
     def _on_item_clicked(self, item):
+        if not self.should_reopen_clicked():
+            return
         name = item.data(Qt.UserRole)
         if name:
             self.env_var_selected.emit(name)
@@ -256,6 +290,7 @@ class EnvVarsWidget(QListWidget):
             return
         name = current.data(Qt.UserRole)
         if name:
+            self.note_selection_change()
             self.env_var_selected.emit(name)
 
     # ── Value store (read/written by EnvVarEditorWidget via MainWindow) ───────

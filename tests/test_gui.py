@@ -616,6 +616,69 @@ class GuiTests(unittest.TestCase):
         finally:
             w.load_profile_by_name("SolSwitchA", confirm_unsaved=False)
 
+    def test_sol_handoff_filters_and_events(self):
+        from PySide6.QtTest import QTest
+        from PySide6.QtCore import Qt
+        w = self.win
+        e, d, s = w._env_widget, w._settings_list, w._search
+        sm = w.settings_manager
+        key = "DXVK_LOG_PATH"
+        try:
+            w.navigate_to(dict(kind="env", key=key))
+            e.set_value(key, "zzqq888")
+            s.setText("zzqq888")
+            QTest.qWait(220)
+            self.assertIn(key, e._visible)
+            e.set_value(key, "other")
+            QTest.qWait(350)
+            self.assertNotIn(key, e._visible)
+            e.set_value(key, "zzqq888")
+            QTest.qWait(350)
+            self.assertIn(key, e._visible)
+            w._clear_search()
+            w._gamescope._enable_chk.setChecked(True)
+            w._chip_set.setChecked(True)
+            self.assertIn(e.GAMESCOPE_KEY, e._visible)
+            w._gamescope._enable_chk.setChecked(False)
+            QTest.qWait(350)
+            self.assertNotIn(e.GAMESCOPE_KEY, e._visible)
+            w._chip_set.setChecked(False)
+            for tab, lw, editor, method in ((w.TAB_ENV, e, w._env_editor, "set_var"),
+                                            (w.TAB_DRS, d, w._setting_editor, "set_setting")):
+                w._switch_tab(tab)
+                self.pump()
+                lw.setCurrentRow(1)
+                with mock.patch.object(editor, method, wraps=getattr(editor, method)) as opened:
+                    for row in (2, 3, 2, 2):
+                        QTest.mouseClick(lw.viewport(), Qt.LeftButton,
+                                         pos=lw.visualItemRect(lw.item(row)).center())
+                        self.pump()
+                    self.assertEqual(opened.call_count, 4)
+                s.setText("dxvk")
+                QTest.qWait(220)
+                with mock.patch.object(lw, "populate", wraps=lw.populate) as populated:
+                    w._clear_search()
+                    QTest.qWait(250)
+                    self.assertEqual(populated.call_count, 1)
+                    populated.reset_mock()
+                    for _ in range(20):
+                        w._switch_tab(tab)
+                    self.assertEqual(populated.call_count, 0)
+            sid = "0x2089BF6C"
+            sm.set_setting(sid, "0xBA9876")
+            s.setText("BA9876")
+            QTest.qWait(220)
+            self.assertIn(sid, d._visible)
+            sm.remove_setting(sid)
+            QTest.qWait(350)
+            self.assertNotIn(sid, d._visible)
+        finally:
+            w._chip_set.setChecked(False)
+            w._clear_search()
+            e.clear_value(key)
+            sm.remove_setting("0x2089BF6C")
+            w._set_dirty(False)
+
     def test_turkish_help_and_widget_chrome(self):
         from drstool_gui.cli import _cli_parse
         from drstool_gui.logs import LogViewerWidget

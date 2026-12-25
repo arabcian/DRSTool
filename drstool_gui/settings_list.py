@@ -14,7 +14,7 @@ from .i18n import current_language
 from .perf_trace import GuiPerfTimer
 from .sysinfo import drs_unavailable
 from .widgets import (
-    _fmt_drs_value, make_header_item, make_list_item, setup_sidebar_list, update_list_item,
+    SelectableSidebarList, _fmt_drs_value, make_header_item, make_list_item, setup_sidebar_list, update_list_item,
 )
 
 
@@ -22,7 +22,7 @@ from .widgets import (
 # Settings List - RED Categories, GREEN Active Settings
 # ============================================================================
 
-class SettingsListWidget(QListWidget):
+class SettingsListWidget(SelectableSidebarList):
     setting_selected = Signal(str)
 
     def __init__(self):
@@ -40,8 +40,27 @@ class SettingsListWidget(QListWidget):
         self.only_set = False
         self.only_fav = False
 
+    def _filter_signature(self, text):
+        return text, self.only_set, self.only_fav, current_language()
+
+    def filter_is_current(self, text):
+        return getattr(self, "_populated_filter", None) == self._filter_signature(text)
+
+    def _matches_setting(self, s, state, query, language):
+        return ((not query or matches(
+                    query, s.name, translate(s.name, language), s.id, s.cat, translate(s.cat, language), s.desc,
+                    translate(s.detailed_desc or s.desc, language),
+                    _fmt_drs_value(s, state[s.id]) if s.id in state else ""))
+                and (not self.only_set or s.id in state)
+                and (not self.only_fav or FAVS.is_fav("drs", s.id)))
+
     def populate(self, settings: List[Setting], current_state: Dict[str, str], filter_text: str = ""):
         perf = GuiPerfTimer("SettingsList.populate")
+        same_filter = self.property("filterText") == filter_text
+        scroll = self.verticalScrollBar().value()
+        current = self.currentItem()
+        current_id = current.data(Qt.UserRole) if current else None
+        self._populated_filter = self._filter_signature(filter_text)
         # Block selection signals for the rebuild (see EnvVarsWidget.populate).
         self.blockSignals(True)
         self._visible.clear()
@@ -54,14 +73,7 @@ class SettingsListWidget(QListWidget):
 
         categories: Dict[str, List[Setting]] = {}
         for s in settings:
-            if query and not matches(
-                    query, s.name, translate(s.name, language), s.id, s.cat, translate(s.cat, language), s.desc,
-                    translate(s.detailed_desc or s.desc, language),
-                    _fmt_drs_value(s, current_state[s.id]) if s.id in current_state else ""):
-                continue
-            if self.only_set and s.id not in current_state:
-                continue
-            if self.only_fav and not FAVS.is_fav("drs", s.id):
+            if not self._matches_setting(s, current_state, query, language):
                 continue
             categories.setdefault(s.cat, []).append(s)
 
@@ -77,24 +89,37 @@ class SettingsListWidget(QListWidget):
                     fav=FAVS.is_fav("drs", s.id), unavail=drs_unavailable(s))
                 self.addItem(item)
                 self._visible[s.id] = item, header
+        if current_id in self._visible:
+            self.setCurrentItem(self._visible[current_id][0])
         self.blockSignals(False)
+        if same_filter:
+            self.verticalScrollBar().setValue(scroll)
         perf.report(count=self.count())
 
-    def refresh_colors(self, current_state: Dict[str, str]):
+    def refresh_colors(self, current_state: Dict[str, str]) -> bool:
         """Update only visible rows whose configured value changed."""
         previous = self._displayed_state
+        query = words(self.property("filterText") or "")
+        language = current_language()
+        membership_changed = False
         for sid in current_state.keys() | previous.keys():
             cur = current_state.get(sid)
             if cur == previous.get(sid):
                 continue
             row = self._visible.get(sid)
-            if row:
+            setting = self._by_id.get(sid)
+            if setting and self._matches_setting(setting, current_state, query, language) != (row is not None):
+                membership_changed = True
+            elif row:
                 item, header = row
                 value = _fmt_drs_value(self._by_id[sid], cur) if cur is not None else ""
                 update_list_item(item, header, cur is not None, value)
         self._displayed_state = current_state.copy()
+        return membership_changed
 
     def _on_item_clicked(self, item: QListWidgetItem):
+        if not self.should_reopen_clicked():
+            return
         setting_id = item.data(Qt.UserRole)
         if setting_id:
             self.setting_selected.emit(setting_id)
@@ -104,4 +129,5 @@ class SettingsListWidget(QListWidget):
             return
         setting_id = current.data(Qt.UserRole)
         if setting_id:
+            self.note_selection_change()
             self.setting_selected.emit(setting_id)
