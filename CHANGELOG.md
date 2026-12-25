@@ -3,6 +3,11 @@
 Versions are release dates (`YYYY.M.D`, with `.N` for another release on the same day).
 A release is made by pushing the tag `v<version>`; its text comes from this file.
 
+## Unreleased
+
+### Added
+- Two new themes next to dark and light: *Horizon* (lit blue horizon, glass panels) and *Titanium* (light metal frame, black dot-matrix display). Switch in *Menu › Theme* or *Appearance*; they apply after a restart and bring their own fonts and accent colour. Dark stays the default.
+
 ## 2026.12.24
 
 First numbered release. It sums up the work since November 2026.

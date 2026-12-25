@@ -18,8 +18,9 @@ from .lookup import _parse_int_any
 from .settings_manager import SettingsManager
 from .effect_badge import EffectBadge
 from .sysinfo import drs_unavailable, unavail_banner
-from .theme import btn_ss, caption, HINT_SS, PATH_SS, T
-from .widgets import _LINEEDIT_QSS, _set_layout_enabled, FlowLayout
+from .backdrop import attach_readout
+from .theme import btn_ss, caption, HINT_SS, LOOK, PATH_SS, T, title_ss
+from .widgets import _LINEEDIT_QSS, _set_layout_enabled, FitTitle, FlowLayout
 
 
 # ============================================================================
@@ -40,9 +41,15 @@ QPushButton:checked{{
 }}
 QPushButton:disabled{{ color:{T['faint']}; border-color:{T['border']}; }}
 """
+if LOOK:                                   # large tiles; the chosen one is filled
+    OPTION_BTN_SS += f"""
+QPushButton{{ background:{T['surface']}; border:1px solid {T['border_hi']}; border-radius:10px;
+    padding:13px 16px; font-size:13px; color:{T['text']}; }}
+QPushButton:checked{{ background:{T['btn_primary']}; border-color:{T['accent_hi']}; color:{T['on_accent']}; }}
+"""
 FLAG_BTN_SS = OPTION_BTN_SS + "QPushButton{ text-align:left; padding:6px 12px; }"
 
-EDITOR_TITLE_SS = f"QLabel{{ color:{T['text']}; font-size:21px; font-weight:700; background:transparent; }}"
+EDITOR_TITLE_SS = f"QLabel{{ color:{T['text']}; {title_ss(21)} background:transparent; }}"
 EDITOR_CRUMB_SS = (f"QLabel{{ color:{T['muted']}; font-size:10px; font-weight:700; letter-spacing:1.4px;"
                    " background:transparent; }")
 EDITOR_ID_SS = (f"QLabel{{ background:{T['sunken']}; border:1px solid {T['border_hi']}; border-radius:6px;"
@@ -53,6 +60,8 @@ EDITOR_VALUE_SS = (f"QLabel{{ background:rgba(118,185,0,0.12); border:1px solid 
 EDITOR_DESC_SS = (f"QLabel{{ color:{T['text2']}; font-size:13px; background:{T['surface']};"
                   f" border:1px solid {T['border']}; border-left:3px solid {T['accent_dim']};"
                   " border-radius:8px; padding:12px 14px; }")
+if LOOK:
+    EDITOR_DESC_SS += f"QLabel{{ border:1px solid {T['border']}; border-radius:10px; padding:14px 18px; }}"
 OPTION_MAX_W = 240
 
 
@@ -127,8 +136,7 @@ class SettingEditorWidget(QWidget):
 
         header = QHBoxLayout()
         header.setSpacing(8)
-        self._name_label = QLabel()
-        self._name_label.setStyleSheet(EDITOR_TITLE_SS)
+        self._name_label = FitTitle(EDITOR_TITLE_SS, T.get("title_px", 21))
         self._name_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
         header.addWidget(self._name_label, 1)
 
@@ -180,6 +188,7 @@ class SettingEditorWidget(QWidget):
 
         self._control_widget, self._control_layout, control_scroll = _make_scrollable_control_area()
         layout.addWidget(control_scroll, 1)  # stretch=1: absorb all extra space
+        self._readout = attach_readout(control_scroll)
 
         self.settings_manager.settings_changed.connect(self._update_display)
 
@@ -253,6 +262,8 @@ class SettingEditorWidget(QWidget):
         if _why and cur is None:
             _set_layout_enabled(self._control_layout, False, 1)
 
+        if self._readout is not None:
+            self._readout.set_value(cur or "")
         if cur is not None:
             self._remove_btn.show()
         self.refresh_effect()

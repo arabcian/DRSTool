@@ -54,6 +54,7 @@ version = { attr = "drstool_core.version.VERSION" }
 
 [tool.setuptools.package-data]
 drstool_core = ["data/*.json"]
+drstool_gui = ["fonts/*"]
 
 [tool.setuptools.data-files]
 "share/applications" = ["data/drstool.desktop"]

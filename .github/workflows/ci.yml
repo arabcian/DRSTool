@@ -100,7 +100,9 @@ jobs:
                                'drstool_core/kernel_events.py',
                                'drstool_core/recovery_center.py',
                                'drstool_core/game_report.py',
-                               'drstool_gui/recovery_center_ui.py'):
+                               'drstool_gui/recovery_center_ui.py',
+                               'drstool_gui/fonts/DRSToolDot.ttf',
+                               'drstool_gui/fonts/OFL.txt'):
                   assert required in members, f'missing from wheel: {required}'
           PY
       - name: Libraries for offscreen Qt

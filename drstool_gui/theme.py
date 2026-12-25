@@ -5,6 +5,7 @@ button/pill styles.
 import logging
 import colorsys
 import re
+from pathlib import Path
 from typing import Dict
 
 from PySide6.QtCore import QSettings
@@ -77,6 +78,7 @@ T = {
     "info":      "#5aa7ff",
     "mono":      "'JetBrains Mono','Fira Code','DejaVu Sans Mono',monospace",
     "radius":    "7px",
+    "on_accent": "#0a0f02",       # text and ticks on an accent-coloured area
 }
 
 
@@ -89,6 +91,53 @@ T = {
 # onto the chosen theme / accent by _restyle_qss(). With the defaults (dark +
 # green) nothing is patched and the look is unchanged.
 # ============================================================================
+
+# Looks: themes with their own surfaces, accent, fonts and backdrop (backdrop.py paints that).
+# "zone" is a second set of colours for the frame around the page: the window's bars and side
+# list are marked with set_frame_zone(), and everything inside them is mapped onto it.
+# A colour in "zone" may be a gradient when the token is only used as a background.
+LOOKS = {
+    "horizon": {
+        "sunken": "#050a17", "bg": "#04070f", "surface": "#0b1632", "raised": "#172342", "overlay": "#101d3d",
+        "hover": "#16264b", "border": "#1c2947", "border_hi": "#2e3d60", "text": "#ffffff", "text2": "#c3cfe4",
+        "muted": "#93a3c0", "faint": "#66779a", "accent": "#4a98ff", "accent_hi": "#9accff",
+        "accent_dim": "#2f63b8", "warn": "#ffd37a", "danger": "#ff9a94", "info": "#6fb2ff",
+        "on_accent": "#03102a",
+        "btn_bg": "#182544", "btn_primary": "qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 #78b7ff, stop:1 #3785ff)",
+        "frame_bg": "rgba(8,16,36,0.94)", "frame_line": "#22304f", "status_bg": "#04070f",
+        "tab_bg": "transparent", "tab_line": "transparent", "pill_bg": "#fefefe", "pill_line": "#fefefe",
+        "tab_on": "#08152f", "badge_bg": "#1d2b4d", "badge_on_bg": "#2f7dff", "badge_on": "#fdfdfd",
+        "sel_bg": "#1b438c", "sel_line": "#4f86d6", "sel_text": "#ffffff",
+        "tile_hot": "qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #1d55b4, stop:1 #0f2658)", "tile_hot_line": "#6ea8f2",
+        "brand": ("#8cc4ff", "#2f7dff", "#04122e"), "font": "DRSTool Horizon", "title_font": "DRSTool Display",
+        "title": "#ffffff", "title_px": 32, "radii": {4: 6, 5: 7, 6: 9, 7: 11, 8: 12, 9: 14, 10: 16},
+    },
+    "titanium": {
+        "sunken": "#0c0e0a", "bg": "#090b07", "surface": "#10130d", "raised": "#1f231b", "overlay": "#191d15",
+        "hover": "#23281d", "border": "#262b21", "border_hi": "#3a4033", "text": "#f1f4ea", "text2": "#b9bfb0",
+        "muted": "#8d9485", "faint": "#6b7262", "accent": "#d4ff3a", "accent_hi": "#dcff60",
+        "accent_dim": "#7c9524", "warn": "#ffcf6b", "danger": "#ff8d7a", "info": "#c3d7df",
+        "on_accent": "#0a0c08",
+        "btn_bg": "#1f231a", "btn_primary": "#d4ff39",
+        "frame_bg": "transparent", "frame_line": "transparent", "status_bg": "#aeb3b6",
+        "tab_bg": "qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 #f4f6f6, stop:1 #cfd3d5)", "tab_line": "#868c91",
+        "pill_bg": "#0a0c09", "pill_line": "#0a0c09", "tab_on": "#d4ff3b",
+        "badge_bg": "transparent", "badge_on_bg": "transparent", "badge_on": "#d4ff3b",
+        "sel_bg": "#0a0c09", "sel_line": "#0a0c09", "sel_text": "#d4ff3b",
+        "tile_hot": "#10130d", "tile_hot_line": "#d4ff3a",
+        "brand": ("#0a0c09", "#0a0c09", "#d4ff3b"), "font": "DRSTool Titanium", "title_font": "DRSTool Dot",
+        "title": "#d4ff3a", "title_px": 38, "radii": {},
+        "zone": {
+            "sunken": "#eceeef", "bg": "#c4c8ca", "surface": "#d9dcde", "raised": "#e4e7e8", "overlay": "#f3f5f5",
+            "hover": "#b3b8bb", "border": "#a4aaad", "border_hi": "#868c90", "text": "#15181a", "text2": "#33383b",
+            "muted": "#454b4f", "faint": "#6a7074", "accent": "#0a0c0a", "accent_hi": "#2c3326",
+            "accent_dim": "#4c5256", "warn": "#7a4700", "danger": "#a02211", "info": "#1f4a66",
+            "on_accent": "#d4ff3b", "btn_primary": "#0a0c0b",
+            "btn_bg": "qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 #f4f6f6, stop:1 #cfd3d5)",
+        },
+    },
+}
+THEMES = ("dark", "light", *LOOKS)
 
 ACCENT_PRESETS = {
     "green": "#76b900", "blue": "#3d8bff", "cyan": "#1fb5c9", "violet": "#9b72f0",
@@ -125,7 +174,7 @@ def _load_appearance() -> dict:
                 ap[k] = str(v).lower() not in ("false", "0", "no")
     except Exception:
         _log.debug("ignored error", exc_info=True)
-    if ap["theme"] not in ("dark", "light"):
+    if ap["theme"] not in THEMES:
         ap["theme"] = "dark"
     if ap["accent"] not in ACCENT_PRESETS:
         ap["accent"] = "green"
@@ -144,8 +193,10 @@ def animations_on() -> bool:
 
 
 _LIGHT = APPEARANCE["theme"] == "light"
-_ACC = ACCENT_PRESETS[APPEARANCE["accent"]]
-_NEEDS_RESTYLE = _LIGHT or APPEARANCE["accent"] != "green"
+LOOK = APPEARANCE["theme"] if APPEARANCE["theme"] in LOOKS else ""
+_BASE = dict(T)                                  # the dark tokens: literals in stylesheets are these colours
+_ACC = LOOKS[LOOK]["accent"] if LOOK else ACCENT_PRESETS[APPEARANCE["accent"]]
+_NEEDS_RESTYLE = bool(LOOK) or _LIGHT or APPEARANCE["accent"] != "green"
 ACCENT_RGB = (118, 185, 0)
 
 
@@ -165,8 +216,13 @@ if _LIGHT:
         "text": "#141a23", "text2": "#394252", "muted": "#667085", "faint": "#98a2b3",
         "warn": "#b4690e", "danger": "#c93a31", "info": "#2563c9",
     })
+if LOOK:
+    T.update(LOOKS[LOOK])
 _ACC_H = colorsys.rgb_to_hls(*_hex_rgb(_ACC))[0]
-if _NEEDS_RESTYLE:
+if LOOK:
+    ACCENT_RGB = tuple(round(c * 255) for c in _hex_rgb(_ACC))
+    T["accent_bg"] = "rgba(%d,%d,%d,0.10)" % ACCENT_RGB
+elif _NEEDS_RESTYLE:
     _h, _s, _v = colorsys.rgb_to_hsv(*_hex_rgb(_ACC))
     if _LIGHT:
         _acc_rgb = colorsys.hsv_to_rgb(_h, _s, _v * 0.84)
@@ -180,12 +236,33 @@ if _NEEDS_RESTYLE:
         T["accent_dim"] = _rgb_hex(*colorsys.hsv_to_rgb(_h, _s, _v * 0.55))
     ACCENT_RGB = tuple(round(c * 255) for c in _acc_rgb)
     T["accent_bg"] = "rgba(%d,%d,%d,%s)" % (*ACCENT_RGB, "0.12" if _LIGHT else "0.10")
+T.setdefault("btn_bg", T["raised"])
+T.setdefault("btn_primary", T["accent"])
 
 # Colours that are already themed (T values) must not be mapped a second time.
-_THEMED_HEX = {v.lower() for v in T.values() if isinstance(v, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", v)}
 _HEX6_RE = re.compile(r"#[0-9a-fA-F]{6}\b")
+_THEMED_HEX = {v.lower() for v in T.values() if isinstance(v, str) and _HEX6_RE.fullmatch(v)}
+if LOOK:
+    _THEMED_HEX = {h.lower() for v in T.values() if isinstance(v, str) for h in _HEX6_RE.findall(v)}
 _ACC_RGBA_RE = re.compile(r"rgba\(\s*118\s*,\s*185\s*,\s*0\s*,")
+_RADIUS_RE = re.compile(r"border-radius:(\d+)px")
 _hex_cache: Dict[str, str] = {}
+
+
+_BASE_NAMES = {v: k for k, v in _BASE.items() if v.startswith("#")}
+_GREYS = ("sunken", "bg", "surface", "raised", "overlay", "border_hi", "faint", "muted", "text2", "text")
+
+
+def _look_hex(key: str) -> str:
+    """A dark-theme literal in the colours of the active look."""
+    if key in _BASE_NAMES:
+        return T[_BASE_NAMES[key]]
+    hue, light, sat = colorsys.rgb_to_hls(*_hex_rgb(key))
+    if 0.16 <= hue <= 0.31 and sat >= 0.3:                # green family: the accent's hue
+        return T["on_accent"] if light < 0.05 else _rgb_hex(*colorsys.hls_to_rgb(_ACC_H, light, sat))
+    if sat < 0.35:                                        # a grey: the token that is about as bright
+        return T[min(_GREYS, key=lambda n: abs(colorsys.rgb_to_hls(*_hex_rgb(_BASE[n]))[1] - light))]
+    return key
 
 
 def _map_hex(h: str) -> str:
@@ -198,6 +275,8 @@ def _map_hex(h: str) -> str:
         return got
     if key == "#76b900":
         out = T["accent"]
+    elif LOOK:
+        out = _look_hex(key)
     else:
         hh, ll, ss = colorsys.rgb_to_hls(*_hex_rgb(key))
         if 0.16 <= hh <= 0.31 and ss >= 0.3 and APPEARANCE["accent"] != "green":
@@ -216,6 +295,9 @@ def _restyle_qss(qss):
     if not qss or not _NEEDS_RESTYLE or not isinstance(qss, str):
         return qss
     qss = _HEX6_RE.sub(lambda m: _map_hex(m.group(0)), qss)
+    if LOOK:
+        # with a blank, so that a sheet that is read back and set again is not rounded twice
+        qss = _RADIUS_RE.sub(lambda m: f"border-radius: {T['radii'].get(int(m.group(1)), m.group(1))}px", qss)
     return _ACC_RGBA_RE.sub("rgba(%d,%d,%d," % ACCENT_RGB, qss)
 
 
@@ -224,9 +306,59 @@ def _tc(h: str) -> str:
     return _map_hex(h)
 
 
+# ── the frame zone of a look ────────────────────────────────────────────────
+_ZONE = {**T, **T["zone"]} if T.get("zone") else None
+_ZONE_HEX = {T[k].lower(): v for k, v in T["zone"].items()} if _ZONE else {}
+_ZONE_RGBA = ("rgba(%d,%d,%d," % ACCENT_RGB,
+              "rgba(%d,%d,%d," % tuple(round(c * 255) for c in _hex_rgb(_ZONE["accent"]))) if _ZONE else ("", "")
+
+
+def _zone_qss(qss: str) -> str:
+    qss = _HEX6_RE.sub(lambda m: _ZONE_HEX.get(m.group(0).lower(), m.group(0)), qss)
+    return qss.replace(*_ZONE_RGBA)
+
+
+def _in_frame(w) -> bool:
+    while w is not None:
+        zone = getattr(w, "_zone", None)
+        if zone is not None:
+            return zone == "frame"
+        w = w.parentWidget()
+    return False
+
+
+def tokens(w) -> dict:
+    """The colours for paint code of `w`: T, or the frame's own set."""
+    return _ZONE if _ZONE and _in_frame(w) else T
+
+
+def set_page_zone(w) -> None:
+    """An island in the frame that keeps the page's colours. Before set_frame_zone() of its parent."""
+    w._zone = "page"
+
+
+def set_frame_zone(w) -> None:
+    """`w` and everything in it belong to the frame around the page. Call it when `w` is built."""
+    if not _ZONE:
+        return
+    w._zone = "frame"
+    from .indicators import indicator_qss
+    own = w.styleSheet()
+    for child in w.findChildren(QWidget):
+        qss = child.styleSheet()
+        if qss and _in_frame(child):
+            _qw_set_ss(child, _zone_qss(qss))
+    _qw_set_ss(w, _zone_qss(_restyle_qss(APP_QSS) + own) + indicator_qss(_ZONE))
+
+
 if _NEEDS_RESTYLE:
     _qw_set_ss, _qa_set_ss = QWidget.setStyleSheet, QApplication.setStyleSheet
-    QWidget.setStyleSheet = lambda self, s: _qw_set_ss(self, _restyle_qss(s))
+
+    def _set_widget_ss(self, qss):
+        qss = _restyle_qss(qss)
+        _qw_set_ss(self, _zone_qss(qss) if _ZONE and qss and _in_frame(self) else qss)
+
+    QWidget.setStyleSheet = _set_widget_ss
     QApplication.setStyleSheet = lambda self, s: _qa_set_ss(self, _restyle_qss(s))
 
 
@@ -258,7 +390,7 @@ QScrollArea > QWidget > QWidget {{ background:transparent; }}
 QMessageBox, QDialog {{ background:{T['surface']}; }}
 QMessageBox QLabel {{ color:{T['text']}; }}
 QPushButton {{
-    background:{T['raised']}; border:1px solid {T['border_hi']}; border-radius:6px;
+    background:{T['btn_bg']}; border:1px solid {T['border_hi']}; border-radius:6px;
     color:{T['text']}; padding:5px 14px; min-height:20px;
 }}
 QPushButton:hover {{ background:{T['overlay']}; border-color:{T['accent_dim']}; }}
@@ -324,7 +456,15 @@ QStatusBar QLabel {{ color:{T['muted']}; }}
 
 
 # Shared text roles, so pages do not each invent a size and a grey.
-TITLE_SS = f"color:{T['text']}; font-size:17px; font-weight:700; background:transparent;"
+def title_ss(px: int, weight: int = 700, role: str = "") -> str:
+    """Font of a page title. A look has its own title face and size; `role` "sub" is a step smaller."""
+    if not LOOK:
+        return f"font-size:{px}px; font-weight:{weight};"
+    size = T["title_px"] * (0.72 if role == "sub" else 1)
+    return f"font-family:'{T['title_font']}'; font-size:{size:.0f}px; font-weight:400; color:{T['title']};"
+
+
+TITLE_SS = f"color:{T['text']}; {title_ss(17, role='sub')} background:transparent;"
 LABEL_SS = f"color:{T['text2']}; font-size:12px; background:transparent;"
 HINT_SS = f"color:{T['muted']}; font-size:12px; background:transparent;"
 PATH_SS = f"color:{T['text2']}; font-size:12px; font-family:{T['mono']}; background:transparent;"
@@ -341,7 +481,7 @@ def btn_ss(kind: str = "default", size: str = "md") -> str:
     pad = {"sm": "3px 10px", "md": "5px 14px", "lg": "7px 20px"}[size]
     base = (f"border-radius:6px; padding:{pad}; font-weight:600; font-size:12px;")
     if kind == "primary":
-        return (f"QPushButton,QToolButton{{background:{T['accent']};border:1px solid {T['accent']};"
+        return (f"QPushButton,QToolButton{{background:{T['btn_primary']};border:1px solid {T['accent']};"
                 f"color:#0a0f02;{base}}}"
                 f"QPushButton:hover,QToolButton:hover{{background:{T['accent_hi']};border-color:{T['accent_hi']};}}"
                 f"QPushButton:pressed,QToolButton:pressed{{background:#68a300;}}"
@@ -359,8 +499,8 @@ def btn_ss(kind: str = "default", size: str = "md") -> str:
                 f"QPushButton:hover,QToolButton:hover{{background:{T['hover']};color:{T['text']};}}"
                 f"QPushButton:checked,QToolButton:checked{{background:{T['accent_bg']};color:{T['accent_hi']};}}"
                 f"QPushButton:disabled,QToolButton:disabled{{color:{T['faint']};}}"
-                "QToolButton::menu-button{width:14px;}")
-    return (f"QPushButton,QToolButton{{background:{T['raised']};border:1px solid {T['border_hi']};"
+                f"QToolButton::menu-button{{width:14px;{'border:none;' if LOOK else ''}}}")
+    return (f"QPushButton,QToolButton{{background:{T['btn_bg']};border:1px solid {T['border_hi']};"
             f"color:{T['text']};{base}}}"
             f"QPushButton:hover,QToolButton:hover{{background:{T['overlay']};border-color:{T['accent_dim']};}}"
             f"QPushButton:checked,QToolButton:checked{{background:{T['accent_bg']};border-color:{T['accent']};"
@@ -390,8 +530,11 @@ def pill_ss(col: str) -> str:
 def apply_theme(app: "QApplication") -> None:
     """Palette + app-wide QSS + UI font. Called once from main()."""
     from PySide6.QtGui import QFontDatabase
+    if LOOK:
+        for path in sorted((Path(__file__).resolve().parent / "fonts").glob("*.ttf")):
+            QFontDatabase.addApplicationFont(str(path))
     fams = set(QFontDatabase.families())
-    for fam in ("Inter", "Inter Variable", "IBM Plex Sans", "Noto Sans", "Cantarell"):
+    for fam in (T.get("font", "Inter"), "Inter", "Inter Variable", "IBM Plex Sans", "Noto Sans", "Cantarell"):
         if fam in fams:
             f = QFont(fam)
             f.setPointSizeF(10)
@@ -414,4 +557,4 @@ def apply_theme(app: "QApplication") -> None:
     pal.setColor(QPalette.Link, QColor(T["accent"]))
     app.setPalette(pal)
     from .indicators import indicator_qss      # it takes the tokens from here
-    app.setStyleSheet(APP_QSS + indicator_qss())
+    app.setStyleSheet(APP_QSS + indicator_qss(T))

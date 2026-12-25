@@ -19,7 +19,7 @@ from .settings_manager import SettingsManager
 from .state import state_as_profile
 from .toasts import toast
 from .widgets import make_list_item, SidebarDelegate, _slugify
-from .theme import btn_ss
+from .theme import btn_ss, LOOK
 
 
 # ============================================================================
@@ -53,6 +53,8 @@ class ProfileManagerWidget(QWidget):
 
         self._profile_list = QListWidget()
         self._profile_list.setItemDelegate(SidebarDelegate(self._profile_list))
+        if LOOK:
+            self._profile_list.setStyleSheet("QListWidget { background:transparent; border:none; }")
         self._profile_list.setMouseTracking(True)
         self._profile_list.viewport().setAttribute(Qt.WA_Hover, True)
         self._profile_list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)

@@ -6,10 +6,10 @@ from PySide6.QtCore import QRect, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
 from PySide6.QtWidgets import QListWidget, QListWidgetItem, QPushButton, QStyle
 
-from .theme import ACCENT_RGB, APPEARANCE, btn_ss, DENSITY_ROWS, T
+from .theme import APPEARANCE, btn_ss, DENSITY_ROWS, LOOK, T
 from .i18n import tr
 from .widgets import (
-    make_header_item, make_list_item, ROLE_KIND, setup_sidebar_list, SidebarDelegate,
+    draw_selection, make_header_item, make_list_item, ROLE_KIND, setup_sidebar_list, SidebarDelegate,
 )
 
 if TYPE_CHECKING:
@@ -88,47 +88,51 @@ class ToolNavDelegate(SidebarDelegate):
     def paint(self, p: QPainter, option, index):
         if (index.data(ROLE_KIND) or "item") == "header":
             return super().paint(p, option, index)
+        t, rgb = self._colors(option.widget)
         p.save()
         p.setRenderHint(QPainter.Antialiasing)
         r = option.rect.adjusted(6, 2, -6, -2)
         selected = bool(option.state & QStyle.State_Selected)
         hovered = bool(option.state & QStyle.State_MouseOver)
-        if selected:
+        if selected and LOOK:
+            draw_selection(p, r, 10)
+        elif selected:
             p.setPen(Qt.NoPen)
-            p.setBrush(QColor(*ACCENT_RGB, 30))
+            p.setBrush(QColor(*rgb, 30))
             p.drawRoundedRect(r, 8, 8)
-            p.setBrush(QColor(T["accent"]))
+            p.setBrush(QColor(t["accent"]))
             p.drawRoundedRect(QRect(r.left(), r.top() + 10, 3, r.height() - 20), 1.5, 1.5)
         elif hovered:
             p.setPen(Qt.NoPen)
-            p.setBrush(QColor(T["hover"]))
+            p.setBrush(QColor(t["hover"]))
             p.drawRoundedRect(r, 8, 8)
+        on = QColor(t["sel_text"]) if selected and LOOK else None        # text on a filled row
         icon = QRect(r.left() + 10, r.center().y() - 15, 30, 30)
-        p.setPen(QPen(QColor(T["accent_dim"] if selected else T["border_hi"]), 1))
-        p.setBrush(QColor(*ACCENT_RGB, 36) if selected else QColor(T["raised"]))
+        p.setPen(QPen(QColor(t["accent_dim"] if selected else t["border_hi"]), 1))
+        p.setBrush(QColor(*rgb, 36) if selected and on is None else QColor(255, 255, 255, 22) if selected else QColor(t["raised"]))
         p.drawRoundedRect(icon, 8, 8)
         gf = QFont(option.font)
         gf.setPointSizeF(option.font.pointSizeF() + 2)
         p.setFont(gf)
-        p.setPen(QColor(T["accent_hi"] if selected else T["text2"]))
+        p.setPen(on or QColor(t["accent_hi"] if selected else t["text2"]))
         p.drawText(icon, Qt.AlignCenter, index.data(ROLE_GLYPH) or "")
         tx = icon.right() + 12
         tw = r.right() - tx - 22
         tf = QFont(option.font)
         tf.setWeight(QFont.DemiBold)
         p.setFont(tf)
-        p.setPen(QColor(T["text"] if selected or hovered else T["text2"]))
+        p.setPen(on or QColor(t["text"] if selected or hovered else t["text2"]))
         p.drawText(QRect(tx, r.top() + 6, tw, 18), Qt.AlignLeft | Qt.AlignVCenter,
                    QFontMetrics(tf).elidedText(index.data(Qt.DisplayRole) or "", Qt.ElideRight, tw))
         sf = QFont(option.font)
         sf.setPointSizeF(max(7.0, option.font.pointSizeF() - 1.5))
         p.setFont(sf)
-        p.setPen(QColor(T["muted"]))
+        p.setPen(on or QColor(t["muted"]))
         p.drawText(QRect(tx, r.top() + 24, tw, 16), Qt.AlignLeft | Qt.AlignVCenter,
                    QFontMetrics(sf).elidedText(index.data(ROLE_SUB) or "", Qt.ElideRight, tw))
         if index.data(ROLE_ALERT):
             p.setPen(Qt.NoPen)
-            p.setBrush(QColor(T["warn"]))
+            p.setBrush(QColor(t["warn"]))
             p.drawEllipse(QRect(r.right() - 16, r.center().y() - 4, 8, 8))
         p.restore()
 
