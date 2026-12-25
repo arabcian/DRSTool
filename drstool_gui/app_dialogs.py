@@ -127,12 +127,13 @@ class AppearanceDialog(QDialog):
         for key, label in THEME_NAMES.items():
             self._theme.addItem(tr(label), key)
         self._accent = QComboBox()
+        self._look_accent = QComboBox()          # Horizon and Titanium start with their own colour
+        self._look_accent.addItem(tr("The theme's own"), "")
         for key, col in ACCENT_PRESETS.items():
             pm = QPixmap(14, 14)
             pm.fill(QColor(col))
-            self._accent.addItem(QIcon(pm), key.capitalize(), key)
-        self._theme.currentIndexChanged.connect(lambda _i: self._accent.setEnabled(self._theme.currentData() not in LOOKS))
-        self._accent.setToolTip(tr("Horizon and Titanium bring their own accent colour"))
+            for combo in (self._accent, self._look_accent):
+                combo.addItem(QIcon(pm), tr(key.capitalize()), key)
         self._density = QComboBox()
         for k, lbl in (("compact", "Compact"), ("default", "Default"), ("spacious", "Spacious")):
             self._density.addItem(tr(lbl), k)
@@ -140,7 +141,8 @@ class AppearanceDialog(QDialog):
         self._scale.setRange(70, 200)
         self._scale.setSingleStep(5)
         self._scale.setSuffix(" %")
-        for combo, key in ((self._theme, "theme"), (self._accent, "accent"), (self._density, "density")):
+        for combo, key in ((self._theme, "theme"), (self._accent, "accent"),
+                           (self._look_accent, "look_accent"), (self._density, "density")):
             combo.setCurrentIndex(max(0, combo.findData(ap[key])))
         self._scale.setValue(ap["scale"])
         self._language = QComboBox()
@@ -151,6 +153,15 @@ class AppearanceDialog(QDialog):
         form.addRow(tr("Language"), self._language)
         form.addRow(tr("Theme"), self._theme)
         form.addRow(tr("Accent colour"), self._accent)
+        form.addRow(tr("Accent colour"), self._look_accent)
+
+        def show_accent(_index=0):
+            look = self._theme.currentData() in LOOKS
+            form.setRowVisible(self._accent, not look)
+            form.setRowVisible(self._look_accent, look)
+
+        self._theme.currentIndexChanged.connect(show_accent)
+        show_accent()
         form.addRow(tr("List density"), self._density)
         form.addRow(tr("UI scale"), self._scale)
         lay.addLayout(form)
@@ -210,6 +221,7 @@ class AppearanceDialog(QDialog):
     def _reset(self):
         self._theme.setCurrentIndex(self._theme.findData("dark"))
         self._accent.setCurrentIndex(self._accent.findData("green"))
+        self._look_accent.setCurrentIndex(0)
         self._density.setCurrentIndex(self._density.findData("default"))
         self._scale.setValue(100)
         self._language.setCurrentIndex(self._language.findData("auto"))
@@ -223,6 +235,7 @@ class AppearanceDialog(QDialog):
     def _save(self, restart: bool):
         ap = APPEARANCE
         new = {"theme": self._theme.currentData(), "accent": self._accent.currentData(),
+               "look_accent": self._look_accent.currentData(),
                "density": self._density.currentData(), "scale": self._scale.value()}
         qs = QSettings(APP_ID, APP_ID)
         new_language = self._language.currentData()

@@ -148,11 +148,11 @@ DENSITY_ROWS = {"compact": (25, 30, 42), "default": (30, 34, 50), "spacious": (3
 
 
 def _load_appearance() -> dict:
-    ap = {"theme": "dark", "accent": "green", "density": "default", "scale": 100, "restore": True,
+    ap = {"theme": "dark", "accent": "green", "look_accent": "", "density": "default", "scale": 100, "restore": True,
           "animations": True, "review_save": False, "launch_check": True, "launch_check_ac": False}
     try:
         qs = QSettings(APP_ID, APP_ID)
-        for k in ("theme", "accent", "density"):
+        for k in ("theme", "accent", "look_accent", "density"):
             v = qs.value(f"appearance/{k}")
             if v:
                 ap[k] = str(v)
@@ -178,6 +178,8 @@ def _load_appearance() -> dict:
         ap["theme"] = "dark"
     if ap["accent"] not in ACCENT_PRESETS:
         ap["accent"] = "green"
+    if ap["look_accent"] not in ACCENT_PRESETS:
+        ap["look_accent"] = ""                       # the look's own colour
     if ap["density"] not in DENSITY_ROWS:
         ap["density"] = "default"
     ap["scale"] = max(70, min(200, ap["scale"]))
@@ -195,6 +197,7 @@ def animations_on() -> bool:
 _LIGHT = APPEARANCE["theme"] == "light"
 LOOK = APPEARANCE["theme"] if APPEARANCE["theme"] in LOOKS else ""
 _BASE = dict(T)                                  # the dark tokens: literals in stylesheets are these colours
+_LOOK_ACCENT = ACCENT_PRESETS.get(APPEARANCE["look_accent"], "") if LOOK else ""
 _ACC = LOOKS[LOOK]["accent"] if LOOK else ACCENT_PRESETS[APPEARANCE["accent"]]
 _NEEDS_RESTYLE = bool(LOOK) or _LIGHT or APPEARANCE["accent"] != "green"
 ACCENT_RGB = (118, 185, 0)
@@ -209,6 +212,74 @@ def _rgb_hex(r: float, g: float, b: float) -> str:
     return "#%02x%02x%02x" % tuple(max(0, min(255, round(c * 255))) for c in (r, g, b))
 
 
+def _luminance(rgb) -> float:
+    """Relative luminance (WCAG): two colours with the same one contrast equally with a third."""
+    r, g, b = (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def _with_luminance(hue: float, sat: float, want: float):
+    lo, hi = 0.0, 1.0
+    for _ in range(24):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if _luminance(colorsys.hls_to_rgb(hue, mid, sat)) < want else (lo, mid)
+    return colorsys.hls_to_rgb(hue, hi, sat)
+
+
+def look_tint(color: str) -> str:
+    """A colour of the active look, "#rrggbb", in the accent colour chosen for it.
+
+    Horizon is one hue from the background to the light: everything turns to the new hue and keeps its
+    luminance, so text stays as readable as in the original. On Titanium only the neon changes; the
+    metal and the display stay neutral."""
+    if not _LOOK_ACCENT:
+        return color
+    hue, light, sat = colorsys.rgb_to_hls(*_hex_rgb(color))
+    new_hue = colorsys.rgb_to_hls(*_hex_rgb(_LOOK_ACCENT))[0]
+    if LOOK == "horizon":
+        return _rgb_hex(*_with_luminance(new_hue, sat, _luminance(_hex_rgb(color)))) if sat else color
+    if sat < 0.5:
+        return color
+    neon = _with_luminance(new_hue, 1.0, max(0.32, _luminance(_hex_rgb(_LOOK_ACCENT)) * 1.2))
+    value, pale = max(_hex_rgb(color)), max(0.0, 0.72 - (max(_hex_rgb(color)) - min(_hex_rgb(color))))
+    return _rgb_hex(*(c * value + (1 - c) * pale * 1.5 * (value > 0.9) for c in neon))
+
+
+def _tint_look(look: dict) -> dict:
+    """The look's tokens in the chosen accent colour. Tokens that differ in the original still differ
+    (by one step of blue if need be), because the frame zone tells them apart by their value."""
+    done: Dict[str, str] = {}
+
+    def one(m):
+        old = m.group(0).lower()
+        if old not in done:
+            new = look_tint(old)
+            step = 1 if int(new[5:], 16) < 128 else -1
+            while new in done.values():
+                new = f"{new[:5]}{int(new[5:], 16) + step:02x}"
+            done[old] = new
+        return done[old]
+
+    def rgba(m):
+        rgb = look_tint("#%02x%02x%02x" % tuple(int(c) for c in m.groups()))
+        return "rgba(%d,%d,%d," % tuple(int(rgb[i:i + 2], 16) for i in (1, 3, 5))
+
+    def walk(value, key=""):
+        if key in ("warn", "danger", "info"):             # these have a meaning
+            return value
+        if isinstance(value, dict):
+            return {k: walk(v, k) for k, v in value.items()}
+        if isinstance(value, tuple):
+            return tuple(walk(v) for v in value)
+        if isinstance(value, str):
+            return re.sub(r"rgba\((\d+),(\d+),(\d+),", rgba, re.sub(r"#[0-9a-fA-F]{6}\b", one, value))
+        return value
+
+    for key in ("warn", "danger", "info"):
+        done[look[key]] = look[key]
+    return walk(look)
+
+
 if _LIGHT:
     T.update({
         "sunken": "#e8ebf0", "bg": "#f3f5f8", "surface": "#ffffff", "raised": "#eef1f5",
@@ -217,7 +288,8 @@ if _LIGHT:
         "warn": "#b4690e", "danger": "#c93a31", "info": "#2563c9",
     })
 if LOOK:
-    T.update(LOOKS[LOOK])
+    T.update(_tint_look(LOOKS[LOOK]) if _LOOK_ACCENT else LOOKS[LOOK])
+    _ACC = T["accent"]
 _ACC_H = colorsys.rgb_to_hls(*_hex_rgb(_ACC))[0]
 if LOOK:
     ACCENT_RGB = tuple(round(c * 255) for c in _hex_rgb(_ACC))

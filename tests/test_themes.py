@@ -5,6 +5,7 @@ import subprocess
 import sys
 import textwrap
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 
 import _home
 
@@ -17,7 +18,8 @@ PROBE = textwrap.dedent("""
     from PySide6.QtWidgets import QApplication
     from drstool_gui.base import APP_ID
     q = QSettings(APP_ID, APP_ID)
-    q.setValue("appearance/theme", sys.argv[1]); q.setValue("appearance/language", "en"); q.sync()
+    q.setValue("appearance/theme", sys.argv[1]); q.setValue("appearance/language", "en")
+    q.setValue("appearance/look_accent", sys.argv[3]); q.sync()
     app = QApplication([])
     from drstool_gui import theme
     theme.apply_theme(app)
@@ -39,7 +41,24 @@ PROBE = textwrap.dedent("""
         names = {theme.T["font"].split(",")[0].strip("'\\" "), theme.T["title_font"]}
         out["fonts"] = {n: QFontInfo(QFont(n)).family() for n in names}
     d = AppearanceDialog(w)
-    out["accent_enabled"] = d._accent.isEnabled()
+    out["accent_rows"] = [c.isVisibleTo(d) for c in (d._accent, d._look_accent)]
+    d._look_accent.setCurrentIndex(d._look_accent.findData("pink")); d._save(False)
+    out["saved_accent"] = [QSettings(APP_ID, APP_ID).value(f"appearance/{k}") for k in ("accent", "look_accent")]
+    t = theme.T
+    out["accent"], out["own"] = t["accent"], theme.LOOKS.get(theme.LOOK, {}).get("accent")
+    zone = theme._ZONE or t
+    out["contrast"] = {}
+    for name, a, b in (("button", t["on_accent"], t["accent"]), ("frame button", theme._ZONE and zone["on_accent"], "#0a0c0b"),
+                       ("text", t["text"], t["surface"]), ("muted", t["muted"], t["surface"]),
+                       ("selection", t.get("sel_text"), t.get("sel_bg")), ("title", t.get("title"), t["bg"])):
+        if a and b and theme.LOOK:
+            x, y = sorted(theme._luminance(theme._hex_rgb(c)) + 0.05 for c in (a, b))
+            out["contrast"][name] = y / x
+    if theme._ZONE:                     # the frame finds each colour by its value
+        keys = theme.T["zone"]
+        out["same_neon"] = max(abs(a - b) * 255 for a, b in zip(
+            theme._hex_rgb(t["accent"]), theme._hex_rgb(zone["on_accent"])))
+        out["distinct"] = len({t[k] for k in keys}) == len(keys)
     w._restart_now = lambda: None
     w.set_theme("titanium" if sys.argv[1] != "titanium" else "dark")
     q.sync()
@@ -49,10 +68,10 @@ PROBE = textwrap.dedent("""
 """)
 
 
-def probe(theme: str) -> dict:
-    env = dict(os.environ, QT_QPA_PLATFORM="offscreen", HOME=str(_home.HOME / f"theme-{theme}"))
+def probe(theme: str, accent: str = "") -> dict:
+    env = dict(os.environ, QT_QPA_PLATFORM="offscreen", HOME=str(_home.HOME / f"theme-{theme}-{accent}"))
     os.makedirs(env["HOME"], exist_ok=True)
-    run = subprocess.run([sys.executable, "-c", PROBE, theme, ROOT], env=env, capture_output=True, text=True, timeout=120)
+    run = subprocess.run([sys.executable, "-c", PROBE, theme, ROOT, accent], env=env, capture_output=True, text=True, timeout=120)
     lines = [ln for ln in run.stdout.splitlines() if ln.startswith("RESULT")]
     if not lines:
         raise AssertionError(run.stderr[-3000:])
@@ -68,10 +87,25 @@ class Themes(unittest.TestCase):
                 for asked, used in got["fonts"].items():
                     self.assertEqual(asked, used)               # the bundled fonts are found
                 self.assertTrue(got["title_fits"])
-                self.assertFalse(got["accent_enabled"])         # a look has its own accent
+                self.assertEqual(got["accent"], got["own"])     # nothing chosen: the look's own colour
+                self.assertEqual(got["accent_rows"], [False, True])
+                self.assertEqual(got["saved_accent"], ["green", "pink"])
                 self.assertEqual(got["width"], 1024)            # no page widens a small window
                 self.assertEqual(got["nav"] != got["page"], theme == "titanium")   # light frame, dark page
                 self.assertEqual(got["saved"], "dark" if theme == "titanium" else "titanium")
+
+    def test_looks_in_every_accent_colour(self):
+        runs = [(look, a) for look in ("horizon", "titanium")
+                for a in ("green", "blue", "cyan", "violet", "orange", "red", "pink")]
+        with ThreadPoolExecutor(4) as pool:
+            results = list(pool.map(lambda run: probe(*run), runs))
+        for run, got in zip(runs, results):
+            with self.subTest(run):
+                self.assertNotEqual(got["accent"], got["own"])
+                self.assertTrue(got.get("distinct", True))
+                self.assertLess(got.get("same_neon", 0), 8)     # frame and page show one colour
+                for name, ratio in got["contrast"].items():
+                    self.assertGreaterEqual(ratio, 4.5, name)
 
     def test_plain_themes_stay_plain(self):
         for theme in ("dark", "light"):
@@ -80,7 +114,7 @@ class Themes(unittest.TestCase):
                 self.assertEqual(got["theme"], theme)
                 self.assertFalse(got["look"])
                 self.assertEqual(got["nav"], got["page"])
-                self.assertTrue(got["accent_enabled"])
+                self.assertEqual(got["accent_rows"], [True, False])
 
     def test_unknown_theme_falls_back_to_dark(self):
         self.assertEqual(probe("no-such-theme")["theme"], "dark")

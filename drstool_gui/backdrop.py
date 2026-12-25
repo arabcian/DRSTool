@@ -10,7 +10,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QScrollArea, QSizePolicy, QWidget
 
-from .theme import LOOK, T
+from .theme import LOOK, look_tint, T
 
 HORIZON_R = 1400                       # radius of the lit edge, in logical pixels at 1600 px window width
 # Height of the arc's top for a page, as a share of the window: in the empty part of that page.
@@ -65,13 +65,14 @@ class Backdrop(QWidget):
         g = QRadialGradient(middle, outer, middle, inner)
         for at, color in ((inner, "#02040a"), (edge - 70, "#04102b"), (edge - 22, "#0d3a8c"), (edge, "#3f8cff"),
                           (edge + 18, "#1a55c0"), (edge + 70, "#0c2e74"), (edge + 150, "#07183f"), (outer, T["bg"])):
-            g.setColorAt((at - inner) / (outer - inner), QColor(color))
+            g.setColorAt((at - inner) / (outer - inner), QColor(look_tint(color)))
         if level == HORIZON_LOW:       # pages with a lot of text: only a glow above the output bar
             p.setOpacity(0.55)
         p.fillRect(self.rect(), g)
         p.setBrush(Qt.NoBrush)
-        for width, color in ((13, QColor(88, 160, 255, 70)), (8, QColor(120, 183, 255, 110)),
-                             (4.5, QColor(190, 220, 255, 170)), (2, QColor(246, 250, 255))):
+        for width, color, alpha in ((13, "#58a0ff", 70), (8, "#78b7ff", 110), (4.5, "#bedcff", 170), (2, "#f6faff", 255)):
+            color = QColor(look_tint(color))
+            color.setAlpha(alpha)
             p.setPen(QPen(color, width))
             p.drawEllipse(middle, edge, edge)
 

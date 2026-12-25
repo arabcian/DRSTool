@@ -38,7 +38,7 @@ LEFT_OUT = ("Caches and downloads", "Backups of game DLLs and Wine prefixes", "R
             "The unsaved draft of the editor", "/etc/lutris-game-tune.conf", "Configuration files of the launchers")
 FAVORITES = tuple(f"favorites/{k}" for k in ("drs", "env", "arch", "game"))
 APPEARANCE = tuple(f"appearance/{k}" for k in (
-    "theme", "accent", "density", "scale", "language", "restore_session", "animations", "review_save",
+    "theme", "accent", "look_accent", "density", "scale", "language", "restore_session", "animations", "review_save",
     "launch_check", "launch_check_ac"))
 
 _MEMBERS = {"profiles": "profiles.json", "links": "game_links.json", "catalog": "user_catalog.json",
