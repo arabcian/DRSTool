@@ -275,7 +275,7 @@
   "Captures of configuration {value_1} (3 or more)": "{value_1} konfigürasyonunun yakalamaları (3 veya daha fazla)",
   "Catalog vs. upstream sources": "Katalog ve yukarı akış kaynakları",
   "Channels torn down because of an earlier error or because the process was killed. On its own after a game is closed it is harmless; next to other Xids it is a consequence, not the cause.": "Daha önceki bir hata nedeniyle veya süreç sonlandırıldığı için kanallar kapatıldı. Bir oyun kapandıktan sonra tek başına zararsızdır; diğer Xid'lerin yanında bu bir sonuçtur, sebep değil.",
-  "Check against this machine": "Bu makineyi kontrol edin",
+  "Check against this machine": "Bu makineye uygunluğu",
   "Check power cables / PSU, reseat the card, update the BIOS.": "Güç kablolarını / PSU'yu kontrol edin, kartı yeniden yerleştirin, BIOS'u güncelleyin.",
   "Check the DLL Manager tab and PROTON_ENABLE_NVAPI=1; a mismatching nvngx_dlss.dll in the game folder also causes this.": "DLL Yöneticisi sekmesini ve PROTON_ENABLE_NVAPI=1'yi kontrol edin; Oyun klasöründeki uyumsuz nvngx_dlss.dll de buna neden oluyor.",
   "Check the manifest and its library in the game runtime.": "Manifesti ve kütüphanesini oyunun çalışma ortamında kontrol edin.",

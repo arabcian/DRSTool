@@ -624,7 +624,7 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         """)
         status_bar.showMessage(tr("Ready"))
         self._sys_lbl = QLabel(tr("probing system…"))
-        self._sys_lbl.setStyleSheet(f"color:{T['faint']}; font-size:11px; padding:0 10px;"
+        self._sys_lbl.setStyleSheet(f"color:{T['muted']}; font-size:11px; padding:0 10px;"
                                     f" font-family:{T['mono']};")
         status_bar.addPermanentWidget(self._sys_lbl)
 
@@ -1106,6 +1106,8 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         for i in range(lw.count()):
             item = lw.item(i)
             if item.data(Qt.UserRole) == key:
+                if lw.currentItem() is item:             # no change signal: show its page all the same
+                    lw.itemClicked.emit(item)
                 lw.setCurrentItem(item)
                 lw.scrollToItem(item, QListWidget.PositionAtCenter)
                 return
@@ -1670,24 +1672,31 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
             self._refresh_sync_previews()
         elif idx == self.TAB_GAMES:
             self._right_stack.setCurrentIndex(self.PAGE_GAMES if self._game_card.game else self.PAGE_EMPTY)
-        elif idx in self._tab_right_memory:
+        elif self._tab_right_memory.get(idx, self.PAGE_EMPTY) != self.PAGE_EMPTY and idx != self.TAB_ARCH:
             self._right_stack.setCurrentIndex(self._tab_right_memory[idx])
         else:
-            if idx == self.TAB_ARCH:
-                arch = self.settings_manager.get_arch()
-                if arch:
-                    self._arch_detail.set_arch(arch)
-                    self._right_stack.setCurrentIndex(self.PAGE_ARCH)
-                else:
-                    self._right_stack.setCurrentIndex(self.PAGE_EMPTY)
-            elif idx == self.TAB_TOOLS:
-                self._right_stack.setCurrentIndex(self.PAGE_TOOLS)
-            elif idx == self.TAB_CRASH:
-                self._right_stack.setCurrentIndex(self.PAGE_CRASH)
-            else:
-                self._right_stack.setCurrentIndex(self.PAGE_EMPTY)
+            self._show_tab_page(idx)
         self._update_saved_hint()
         perf.report()
+
+    def _show_tab_page(self, idx: int):
+        """The page that goes with what is selected in the tab's list."""
+        page = {self.TAB_PROFILES: self.PAGE_LUTRIS, self.TAB_TOOLS: self.PAGE_TOOLS,
+                self.TAB_CRASH: self.PAGE_CRASH}.get(idx, self.PAGE_EMPTY)
+        if idx == self.TAB_ARCH:
+            arch = self.settings_manager.get_arch()
+            if arch:
+                self._arch_detail.set_arch(arch)
+                page = self.PAGE_ARCH
+        elif idx == self.TAB_GAMES:
+            page = self.PAGE_GAMES if self._game_card.game else self.PAGE_EMPTY
+        elif idx in (self.TAB_DRS, self.TAB_ENV):
+            item = (self._settings_list if idx == self.TAB_DRS else self._env_widget).currentItem()
+            key = item.data(Qt.UserRole) if item else None
+            if key:                                      # these show the page as well
+                (self._open_setting if idx == self.TAB_DRS else self._open_env_var)(key)
+                return
+        self._right_stack.setCurrentIndex(page)
 
     # ===== Settings =====
     def _populate_settings(self, filter_text: str = "", quiet: bool = False):
@@ -1921,6 +1930,10 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         #    here: QStackedWidget.setCurrentIndex() shows the page again
         #    anyway, so the call was a no-op that only obscured the logic.
         self._env_editor.discard_pending_edit()
+        if self._env_editor._current_ev is not None:             # it still shows the values of before
+            self._env_editor.set_var(self._env_editor._current_ev)
+        if self._setting_editor._current_setting is not None:
+            self._setting_editor.set_setting(self._setting_editor._current_setting)
         # 3. Clear per-tab right-panel memory so tabs start fresh
         self._tab_right_memory = {}
         # 4. Repopulate lists (the search box only filters the DRS list while
@@ -1928,25 +1941,8 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         self._populate_settings(self._search.text()
                                 if self._sidebar_stack.currentIndex() == self.TAB_DRS else "")
         self._populate_arch_list()
-        # 5. Set right panel appropriately for active tab
-        active_tab = self._sidebar_stack.currentIndex()
-        if active_tab == self.TAB_ARCH:
-            arch = self.settings_manager.get_arch()
-            if arch:
-                self._arch_detail.set_arch(arch)
-                self._right_stack.setCurrentIndex(self.PAGE_ARCH)
-            else:
-                self._right_stack.setCurrentIndex(self.PAGE_EMPTY)
-        elif active_tab == self.TAB_PROFILES:
-            self._right_stack.setCurrentIndex(self.PAGE_LUTRIS)
-        elif active_tab == self.TAB_TOOLS:
-            self._right_stack.setCurrentIndex(self.PAGE_TOOLS)
-        elif active_tab == self.TAB_CRASH:
-            self._right_stack.setCurrentIndex(self.PAGE_CRASH)
-        elif active_tab == self.TAB_GAMES:
-            self._right_stack.setCurrentIndex(self.PAGE_GAMES if self._game_card.game else self.PAGE_EMPTY)
-        else:
-            self._right_stack.setCurrentIndex(self.PAGE_EMPTY)
+        # 5. The open setting or variable stays open and shows the profile's value
+        self._show_tab_page(self._sidebar_stack.currentIndex())
         self._env_widget.set_gamescope_enabled(self._gamescope.is_enabled())
         self._refresh_badges()
         # Loading replays settings/env/gamescope changes; none of that is an

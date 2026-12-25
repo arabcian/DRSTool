@@ -8,6 +8,16 @@ A release is made by pushing the tag `v<version>`; its text comes from this file
 ### Added
 - Two new themes next to dark and light: *Horizon* (lit blue horizon, glass panels) and *Titanium* (light metal frame, black dot-matrix display). Switch in *Menu › Theme* or *Appearance*; they apply after a restart and bring their own fonts. The accent colour can be changed there too: the light of Horizon and the display of Titanium take it; *The theme's own* is the default. Dark stays the default.
 
+### Fixed
+- Titanium: the large value did not appear, or kept the old value, after choosing another option or typing a number.
+- Horizon and Titanium keep their own font on desktops that set the application font after the start (KDE Plasma).
+- Titanium: questions and dialogs opened from the side list or the launch string bar were hard to read.
+- Loading a profile keeps the open setting or variable on screen with the profile's value. Before, the entry stayed selected but its page closed, and the search could not open it again.
+- The GPU Arch page follows a change made elsewhere (undo, profile, lint fix).
+- A number that is not valid is no longer shown as the variable's value.
+- One-click values of a number setting follow the typed number.
+- Two option names that stand for the same driver value share one button; the highlight used to jump to the other one.
+
 ## 2026.12.24
 
 First numbered release. It sums up the work since November 2026.

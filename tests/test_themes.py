@@ -37,6 +37,25 @@ PROBE = textwrap.dedent("""
     label = w._setting_editor._name_label
     label.setFixedWidth(300); label.setText("Tex Filter Quality and Bias"); app.processEvents()
     out["title_fits"] = label.fontMetrics().horizontalAdvance(label.text()) <= 302
+    readout = w._setting_editor._readout
+    if readout is not None:                     # the big value follows every way of changing the setting
+        from PySide6.QtTest import QTest
+        w.resize(1500, 950); w._switch_tab(0)
+        shown = out["readout"] = []
+        def look_at():
+            QTest.qWait(20)
+            shown.append([readout._value, readout.isVisible()])
+        w._open_setting("0x00CE2691"); look_at()                         # options, nothing set
+        for value in ("0xfffffff6", "0x0"):
+            next(b for b in w._setting_editor._enum_group.buttons() if b.property("value") == value).click(); look_at()
+        w._open_setting("0x208E55E3")                                    # a number, typed while it has the focus
+        from PySide6.QtWidgets import QSpinBox
+        spin = next(b for b in w._setting_editor._control_widget.findChildren(QSpinBox) if b.value() != 7)
+        w.activateWindow(); spin.setFocus(); spin.setValue(7); look_at()
+        w.settings_manager.remove_setting("0x208E55E3"); look_at()
+    app.setFont(QFont("Some Desktop Font"))     # a desktop's platform theme sets its own after the start
+    app.processEvents()
+    out["font_after"] = w._setting_editor._desc_label.font().family()
     if theme.LOOK:
         names = {theme.T["font"].split(",")[0].strip("'\\" "), theme.T["title_font"]}
         out["fonts"] = {n: QFontInfo(QFont(n)).family() for n in names}
@@ -86,6 +105,9 @@ class Themes(unittest.TestCase):
                 self.assertEqual((got["theme"], got["look"]), (theme, theme))
                 for asked, used in got["fonts"].items():
                     self.assertEqual(asked, used)               # the bundled fonts are found
+                self.assertIn(got["font_after"], got["fonts"])
+                if theme == "titanium":
+                    self.assertEqual(got["readout"], [["", False], ["0xfffffff6", True], ["0x0", True], ["0x7", True], ["", False]])
                 self.assertTrue(got["title_fits"])
                 self.assertEqual(got["accent"], got["own"])     # nothing chosen: the look's own colour
                 self.assertEqual(got["accent_rows"], [False, True])

@@ -366,7 +366,7 @@ class OutputBarWidget(QWidget):
                 self._show_feedback(tr("Save failed: {path} (see error message)").format(path=current))
 
     def _review(self, name: str, changes) -> bool:
-        dialog = QMessageBox(self)
+        dialog = QMessageBox(self.window())
         dialog.setWindowTitle(tr("Review profile changes"))
         dialog.setText(tr("Save {count} change(s) to “{name}”?").format(count=len(changes), name=name))
         dialog.setInformativeText(render_profile_changes(changes[:15]) + ("\n…" if len(changes) > 15 else ""))
@@ -387,7 +387,7 @@ class OutputBarWidget(QWidget):
 
     def _reset_all(self):
         reply = QMessageBox.question(
-            self,
+            self.window(),
             tr("Reset All Settings"),
             tr("Do you want to reset all settings to default?\n\n"
             "This will remove all configured settings, clear GPU architecture "

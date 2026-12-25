@@ -125,6 +125,7 @@ class SettingEditorWidget(QWidget):
         self.settings_manager = settings_manager
         self._current_setting: Optional[Setting] = None
         self._current_value: Optional[str] = None
+        self._preset_btns: list = []         # (number, button) of a numeric setting's one-click values
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -214,11 +215,7 @@ class SettingEditorWidget(QWidget):
         self._value_caption.setText(caps({"enum": tr("Choose one"), "hex-preset": tr("Presets"),
                                      "bitfield": tr("Flags")}.get(s.type, tr("Value"))))
         self._id_label.setText(s.id)
-        if cur is not None:
-            self._value_label.setText(f"= {cur}")
-            self._value_label.show()
-        else:
-            self._value_label.hide()
+        self._show_value(cur)
 
         desc_text = tr(s.detailed_desc or s.desc)
         self._desc_label.setText(desc_text)
@@ -234,7 +231,7 @@ class SettingEditorWidget(QWidget):
         self.layout().activate()
 
         self._clear_layout(self._control_layout)
-        self._remove_btn.hide()
+        self._preset_btns = []
         _why = drs_unavailable(s)
         if _why and cur is None:              # with a value the badge says it
             self._control_layout.addWidget(unavail_banner(
@@ -262,11 +259,15 @@ class SettingEditorWidget(QWidget):
         if _why and cur is None:
             _set_layout_enabled(self._control_layout, False, 1)
 
-        if self._readout is not None:
-            self._readout.set_value(cur or "")
-        if cur is not None:
-            self._remove_btn.show()
         self.refresh_effect()
+
+    def _show_value(self, value: Optional[str]):
+        """Every place that shows the stored value, whichever way it changed."""
+        self._value_label.setText(f"= {value}" if value is not None else "")
+        self._value_label.setVisible(value is not None)
+        self._remove_btn.setVisible(value is not None)
+        if self._readout is not None:
+            self._readout.set_value(value or "")
 
     def _clear_layout(self, layout):
         while layout.count():
@@ -289,15 +290,21 @@ class SettingEditorWidget(QWidget):
         self._enum_setting_id = s.id
         group.setExclusive(True)
 
-        buttons = []
+        # NVIDIA gives a few values two names. Two buttons for one value cannot be told apart
+        # afterwards (the highlight jumped to the other one), so they share a button.
+        names: dict = {}
         for val in s.values:
-            btn = QPushButton(val.name)
+            names.setdefault(val.val, []).append(val.name)
+        buttons = []
+        for value, aliases in names.items():
+            name = " / ".join(aliases)
+            btn = QPushButton(name)
             btn.setCheckable(True)
-            btn.setProperty("value", val.val)
-            if val.val == cur:
+            btn.setProperty("value", value)
+            if value == cur:
                 btn.setChecked(True)
-            if val.val == s.default:
-                btn.setText(tr("{name}  (default)").format(name=val.name))
+            if value == s.default:
+                btn.setText(tr("{name}  (default)").format(name=name))
 
             group.addButton(btn)
             # `checked` reflects the button's state *after* the click. When the
@@ -306,7 +313,7 @@ class SettingEditorWidget(QWidget):
             # that as "toggle off" and remove the setting entirely, so the
             # highlight and the stored value never diverge.
             btn.clicked.connect(
-                lambda checked, bid=s.id, bval=val.val: self._toggle_enum_value(bid, bval)
+                lambda checked, bid=s.id, bval=value: self._toggle_enum_value(bid, bval)
             )
             buttons.append(btn)
         self._control_layout.addWidget(option_flow(buttons, self._control_widget))
@@ -359,6 +366,7 @@ class SettingEditorWidget(QWidget):
                 b.setChecked(cur_int is not None and pv == cur_int)
                 b.clicked.connect(lambda _c=False, v=pv, sid=s.id: self._apply_numeric_preset(sid, v))
                 buttons.append(b)
+                self._preset_btns.append((pv, b))
             self._control_layout.addWidget(option_flow(buttons, self._control_widget))
 
     def _build_dec_hex_control(self, s: Setting, cur: Optional[str]):
@@ -577,10 +585,10 @@ class SettingEditorWidget(QWidget):
             if (self._current_setting.type not in no_shortcut_types
                     and focus_widget is not None
                     and self._control_widget.isAncestorOf(focus_widget)):
-                self._value_label.setText(f"= {new_value}")
-                self._value_label.show()
-                if not self._remove_btn.isVisible():
-                    self._remove_btn.show()
+                self._show_value(new_value)
+                number = _parse_int_any(new_value)
+                for value, button in self._preset_btns:
+                    button.setChecked(value == number)
                 return
             if self._sync_enum_buttons(new_value):
                 return
@@ -596,7 +604,5 @@ class SettingEditorWidget(QWidget):
         if hit is None:
             return False
         hit.setChecked(True)                  # the exclusive group unchecks the others
-        self._value_label.setText(f"= {value}")
-        self._value_label.show()
-        self._remove_btn.show()
+        self._show_value(value)
         return True

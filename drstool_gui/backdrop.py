@@ -4,7 +4,7 @@ nothing while the program is idle. The dark and light themes use none of it."""
 
 from typing import Optional
 
-from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt
+from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import (
     QBrush, QColor, QFont, QFontMetricsF, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient,
 )
@@ -124,19 +124,24 @@ class Readout(QWidget):
         super().__init__(area.viewport())
         self._area, self._value = area, ""
         self.setAttribute(Qt.WA_TransparentForMouseEvents)
+        # A resize or layout request arrives before the controls are laid out: measure them afterwards.
+        self._later = QTimer(self, singleShot=True, interval=0)
+        self._later.timeout.connect(self._place)
         area.viewport().installEventFilter(self)
         area.widget().installEventFilter(self)
         self.hide()
 
     def set_value(self, value: str):
         self._value = value
-        self._place()
         self.update()
+        self._later.start()
 
     def _place(self):
-        content = self._area.widget()
-        bottom = max((c.geometry().bottom() for c in content.children()
-                      if isinstance(c, QWidget) and not c.isHidden()), default=0)
+        layout = self._area.widget().layout()
+        layout.activate()
+        # From the layout, not the child widgets: those of the page before may still wait for their deletion.
+        items = (layout.itemAt(i) for i in range(layout.count()))
+        bottom = max((i.geometry().bottom() for i in items if i.spacerItem() is None), default=0)
         port = self._area.viewport()
         top = bottom + 24
         free = port.height() - top
@@ -145,7 +150,7 @@ class Readout(QWidget):
 
     def eventFilter(self, _obj, ev):       # noqa: N802
         if ev.type() in (QEvent.Resize, QEvent.LayoutRequest):
-            self._place()
+            self._later.start()
         return False
 
     def paintEvent(self, _ev):             # noqa: N802
