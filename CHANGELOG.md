@@ -3,6 +3,11 @@
 Versions are release dates (`YYYY.M.D`, with `.N` for another release on the same day).
 A release is made by pushing the tag `v<version>`; its text comes from this file.
 
+## 2026.12.25.1
+
+### Changed
+- The application icon has NVIDIA's colours: a green D and a white frame time trace on black.
+
 ## 2026.12.25
 
 ### Added
