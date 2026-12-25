@@ -354,6 +354,7 @@ drstool_core/              Qt-free code: catalog (models, loader, data/*.json), 
 tests/                     unit tests (core) and offscreen GUI tests
 assets/drstool.png         application icon
 assets/drstool-256.png     the same icon at window size, loaded at start
+assets/drstool.svg         source of the icon
 data/drstool.desktop       desktop entry (pip / Arch)
 drstool-9999.ebuild        Gentoo ebuild
 packaging/arch/PKGBUILD    Arch Linux package (drstool-git)
