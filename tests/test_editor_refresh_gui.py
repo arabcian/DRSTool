@@ -12,10 +12,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _home  # noqa: E402,F401 - keep the test run away from the real config
 
 try:
+    from PySide6.QtGui import QColor
     from PySide6.QtWidgets import QApplication, QLineEdit, QSpinBox
 except ImportError as exc:
     raise unittest.SkipTest("PySide6 not installed") from exc
 
+from drstool_gui.app_dialogs import AppearanceDialog  # noqa: E402
 from drstool_gui.main_window import GPU_ARCHS, MainWindow  # noqa: E402
 
 APP = QApplication.instance() or QApplication([])
@@ -99,6 +101,20 @@ class EditorRefresh(unittest.TestCase):
         with mock.patch.object(QApplication, "focusWidget", return_value=spin):
             spin.setValue(value + 1 if value < setting.max else value - 1)
         self.assertFalse(button.isChecked())
+
+    def test_colour_picker_adds_one_own_colour(self):
+        dialog = AppearanceDialog(self.win)
+        combo = dialog._accent
+        ready = combo.count()
+        for name in ("#112233", "#aabbcc"):
+            with mock.patch("drstool_gui.app_dialogs.QColorDialog.getColor", return_value=QColor(name)):
+                dialog._pick_accent(combo)
+            self.assertEqual((combo.currentData(), combo.count()), (name, ready + 1))
+        with mock.patch("drstool_gui.app_dialogs.QColorDialog.getColor", return_value=QColor()):    # cancelled
+            dialog._pick_accent(combo)
+        self.assertEqual(combo.currentData(), "#aabbcc")
+        dialog._reset()
+        self.assertEqual(combo.currentData(), "green")
 
 
 if __name__ == "__main__":

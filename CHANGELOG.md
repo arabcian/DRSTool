@@ -7,6 +7,7 @@ A release is made by pushing the tag `v<version>`; its text comes from this file
 
 ### Added
 - Two new themes next to dark and light: *Horizon* (lit blue horizon, glass panels) and *Titanium* (light metal frame, black dot-matrix display). Switch in *Menu › Theme* or *Appearance*; they apply after a restart and bring their own fonts. The accent colour can be changed there too: the light of Horizon and the display of Titanium take it; *The theme's own* is the default. Dark stays the default.
+- *Appearance › Accent colour › Pick a colour…*: any colour as the accent, in all four themes. One that would be hard to read is made lighter or darker as far as needed.
 
 ### Fixed
 - Titanium: the large value did not appear, or kept the old value, after choosing another option or typing a number.
