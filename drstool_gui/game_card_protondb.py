@@ -40,6 +40,8 @@ class ProtonDbMixin:
     """ProtonDB tile of GameCardWidget."""
 
     def _render_pdb(self, p: dict):
+        if self.t_pdb.gauge is not None:
+            self.t_pdb.gauge.set_tier("")            # shown again below when there is a tier
         appid = p.get("appid", "")
         is_steam = bool(game_info.steam_appid(self.game))
         self._appid.setVisible(not is_steam)
@@ -76,6 +78,8 @@ class ProtonDbMixin:
                               value_2=_esc(appid),
                               value_3=_ago(p.get('ts', 0))),
                            _TIER_COLOR.get(tier, T["text"]))
+            if self.t_pdb.gauge is not None:
+                self.t_pdb.gauge.set_tier(tier, _TIER_COLOR.get(tier, ""))
 
     def _known_appid(self) -> str:
         """The Steam appid of this game: its own (Steam) or the one remembered for it."""

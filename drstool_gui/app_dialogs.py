@@ -17,7 +17,7 @@ from .i18n import caps, tr, current_language
 from drstool_core import appimage
 from drstool_core.i18n import translate
 from drstool_core.update_check import MANUAL, OFF, WEEKLY
-from .theme import _load_appearance, ACCENT_PRESETS, APPEARANCE, btn_ss, T
+from .theme import _load_appearance, ACCENT_PRESETS, APPEARANCE, btn_ss, LOOKS, T
 from .widgets import NavTab
 
 _log = logging.getLogger(__name__)
@@ -102,6 +102,9 @@ class ShortcutsDialog(QDialog):
 # Appearance dialog
 # ----------------------------------------------------------------------------
 
+THEME_NAMES = {"dark": "Dark", "light": "Light", "horizon": "Horizon", "titanium": "Titanium"}
+
+
 class AppearanceDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -121,13 +124,15 @@ class AppearanceDialog(QDialog):
         form.setHorizontalSpacing(18)
         form.setVerticalSpacing(10)
         self._theme = QComboBox()
-        self._theme.addItem(tr("Dark"), "dark")
-        self._theme.addItem(tr("Light"), "light")
+        for key, label in THEME_NAMES.items():
+            self._theme.addItem(tr(label), key)
         self._accent = QComboBox()
         for key, col in ACCENT_PRESETS.items():
             pm = QPixmap(14, 14)
             pm.fill(QColor(col))
             self._accent.addItem(QIcon(pm), key.capitalize(), key)
+        self._theme.currentIndexChanged.connect(lambda _i: self._accent.setEnabled(self._theme.currentData() not in LOOKS))
+        self._accent.setToolTip(tr("Horizon and Titanium bring their own accent colour"))
         self._density = QComboBox()
         for k, lbl in (("compact", "Compact"), ("default", "Default"), ("spacious", "Spacious")):
             self._density.addItem(tr(lbl), k)

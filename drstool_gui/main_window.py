@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, TYPE_CHECKING
 
 from PySide6.QtCore import QEvent, QPoint, QSettings, Qt, QTimer
-from PySide6.QtGui import QIcon, QKeySequence, QShortcut
+from PySide6.QtGui import QActionGroup, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication, QDialog, QFileDialog, QFrame, QHBoxLayout, QInputDialog, QLabel, QLayout, QLineEdit, QListWidget,
     QMainWindow,
@@ -24,12 +24,13 @@ from .main_games import GameLinksMixin
 from .main_history import HistoryMixin
 from .main_items import ItemActionsMixin
 from .main_session import SessionMixin
-from .app_dialogs import _qbool, _spawn_restart, AppearanceDialog, ShortcutsDialog
+from .app_dialogs import _qbool, _spawn_restart, AppearanceDialog, ShortcutsDialog, THEME_NAMES
 from .active_settings import ActiveSettingsDialog, PausedItems
 from .arch_widgets import ArchDetailWidget, ArchListWidget
 from .changes import ChangeWatcher
 from .crash_lab import SEARCH as CRASH_SEARCH, TRIAGE as CRASH_TRIAGE, CrashLabSidebar, CrashLabWidget
 from . import base as _base
+from .backdrop import Backdrop, HORIZON_HIGH, HORIZON_LOW, HORIZON_MID, icon_pixmap, Stage
 from .base import _CORE_ERR, APP_ID, APP_TITLE, ICON_PATH, share_code
 from .catalog_data import ALL_ENV_VARS, ALL_SETTINGS, GPU_ARCHS
 from .dialogs import PlanDialog
@@ -73,7 +74,9 @@ from .state import (
 from .steam_shortcuts_ui import ShortcutWidget, SteamShortcutsWidget
 from .sysinfo import drs_unavailable, env_unavailable, SYSHUB
 from .tasks import TASKS
-from .theme import btn_ss, pill_ss, SCROLLABLE_CONTROL_QSS, T
+from .theme import (
+    APPEARANCE, btn_ss, LOOK, pill_ss, SCROLLABLE_CONTROL_QSS, set_frame_zone, set_page_zone, T,
+)
 from .toasts import _install_toasts, toast, ToastStatusBar
 from .tool_ui import ExtraToolsSidebarWidget
 from .update_notice import update_mode, UpdateNotifier
@@ -91,6 +94,8 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
     # Right-stack pages
     PAGE_EMPTY, PAGE_SETTING, PAGE_ARCH, PAGE_ENV, PAGE_GAMESCOPE, PAGE_TOOLS, PAGE_LUTRIS, PAGE_GAMES, \
         PAGE_CRASH, PAGE_CHANGES = range(10)
+
+    FRAME = 10                                 # margin around the bars and the page in a look
 
     # tab -> glyph, title, hint of the empty page
     EMPTY_HINTS = {
@@ -136,15 +141,18 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         self.setMinimumSize(980, 640)
         self.setStyleSheet(f"""
             QMainWindow {{ background: {T['bg']}; }}
-            QSplitter::handle:horizontal {{ background: {T['bg']}; width: 4px; }}
+            QSplitter::handle:horizontal {{ background: {'transparent' if LOOK else T['bg']}; width: 4px; }}
             QSplitter::handle:horizontal:hover {{ background: {T['accent_dim']}; }}
         """)
 
-        central = QWidget()
+        central = self._backdrop = Backdrop()
         self.setCentralWidget(central)
         main_layout = QVBoxLayout(central)
         main_layout.setContentsMargins(0, 0, 0, 0)
         main_layout.setSpacing(0)
+        if LOOK:                             # the bars and the page float on the backdrop
+            main_layout.setContentsMargins(self.FRAME, 8, self.FRAME, 0)
+            main_layout.setSpacing(8)
 
         self._output_bar = OutputBarWidget(self.settings_manager, self)
 
@@ -156,7 +164,7 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         # could collapse it to 0 every tab's left pane would vanish at once
         # with no visible handle to drag it back.
         splitter.setChildrenCollapsible(False)
-        splitter.setHandleWidth(4)
+        splitter.setHandleWidth(10 if LOOK else 4)
         main_layout.addWidget(splitter, 1)
         self._build_sidebar(splitter)
         self._build_pages(splitter)
@@ -166,6 +174,10 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         splitter.setSizes([340, 900])
         main_layout.addWidget(self._output_bar)
         self._build_status_bar()
+        for part in (self._nav, self._sidebar, self._output_bar, self.statusBar()):
+            set_frame_zone(part)
+        for tab in self._nav_tabs if LOOK else ():
+            tab._restyle(tab.isChecked())    # its icon is painted in the frame's colours
         self._connect_signals()
         self._start()
         perf.report()
@@ -176,13 +188,15 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         # Used to be five buttons squeezed into the 320px sidebar, where the
         # labels were clipped ("S Settin", "PU Arch"). Now a full-width bar
         # with live badges (how many things each tab contributes).
-        nav = QWidget()
+        nav = self._nav = QWidget()
         nav.installEventFilter(self)                   # LayoutRequest -> _fit_nav
         self._nav_sig = None
         nav.setObjectName("navBar")
         nav.setAttribute(Qt.WA_StyledBackground, True)
         nav.setStyleSheet(f"#navBar {{ background:qlineargradient(x1:0,y1:0,x2:0,y2:1,"
                           f" stop:0 #11141a, stop:1 {T['bg']}); border-bottom:1px solid {T['border']}; }}")
+        if LOOK:
+            nav.setStyleSheet(f"#navBar {{ background:{T['frame_bg']}; border:1px solid {T['frame_line']}; border-radius: 16px; }}")
         nav.setFixedHeight(50)
         # The nav adapts after resize, so its expanded labels must not set the window minimum.
         nav.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
@@ -197,17 +211,20 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
 
         seg = self._nav_seg = NavSegment()
 
-        self._settings_tab = NavTab(tr("DRS Settings"), "\u25c8")
-        self._arch_tab = NavTab(tr("GPU Arch"), "\u25a3")
-        self._env_tab = NavTab(tr("Environment"), "\u2630")
+        def _icon(name):
+            return lambda color, ratio: icon_pixmap(name, color, 16, ratio)
+
+        self._settings_tab = NavTab(tr("DRS Settings"), "\u25c8", _icon("drs"))
+        self._arch_tab = NavTab(tr("GPU Arch"), "\u25a3", _icon("arch"))
+        self._env_tab = NavTab(tr("Environment"), "\u2630", _icon("env"))
         self._env_tab.setToolTip(tr("DXVK, VKD3D-Proton, forks, DXVK-NVAPI, NVIDIA, Proton, "
                                  "Wine, vk_flip_meter and Gamescope"))
-        self._flm_tab = NavTab(tr("Extra Tools"), "\u2692")
-        self._profiles_tab = NavTab(tr("Profiles"), "\u25a4")
-        self._games_tab = NavTab(tr("Games"), "\u25b6")
+        self._flm_tab = NavTab(tr("Extra Tools"), "\u2692", _icon("tools"))
+        self._profiles_tab = NavTab(tr("Profiles"), "\u25a4", _icon("profiles"))
+        self._games_tab = NavTab(tr("Games"), "\u25b6", _icon("games"))
         self._games_tab.setToolTip(tr("Every installed game with its profile, Proton, DLSS / DXVK, "
                                    "frametime, log errors and ProtonDB tier"))
-        self._crash_tab = NavTab(tr("Crash Lab"), "\u26a0")
+        self._crash_tab = NavTab(tr("Crash Lab"), "\u26a0", _icon("crash"))
         self._crash_tab.setToolTip(tr("Crash triage (log + Xid signatures) and the guided search "
                                    "for the setting that makes a game crash"))
         self._nav_tabs = [self._settings_tab, self._arch_tab, self._env_tab,
@@ -320,6 +337,14 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         self._output_act.toggled.connect(lambda on: self._output_bar.set_folded(not on))
         _mm.aboutToShow.connect(lambda: self._output_act.setChecked(not self._output_bar.is_folded()))
         _mm.addSeparator()
+        themes = _mm.addMenu(tr("Theme"))
+        group = QActionGroup(themes)
+        for key, label in THEME_NAMES.items():
+            act = themes.addAction(tr(label))
+            act.setCheckable(True)
+            act.setChecked(key == APPEARANCE["theme"])
+            act.triggered.connect(lambda _c=False, k=key: self.set_theme(k))
+            group.addAction(act)
         _mm.addAction(tr("Appearance…\tCtrl+,")).triggered.connect(self.open_appearance)
         _mm.addAction(tr("Keyboard shortcuts\tF1")).triggered.connect(self.open_shortcuts)
         _mm.addAction(tr("Background tasks")).triggered.connect(self._tasks_menu)
@@ -348,6 +373,8 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         sidebar.setObjectName("sidebar")
         sidebar.setAttribute(Qt.WA_StyledBackground, True)
         sidebar.setStyleSheet(f"#sidebar {{ background:{T['bg']}; }}")
+        if LOOK:
+            sidebar.setStyleSheet(f"#sidebar {{ background:{T['frame_bg']}; border:1px solid {T['frame_line']}; border-radius: 16px; }}")
         sidebar.setMinimumWidth(260)
         sidebar.setMaximumWidth(900)
         splitter.addWidget(sidebar)
@@ -356,6 +383,7 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         sidebar_layout.setSpacing(8)
 
         self._search = QLineEdit()
+        set_page_zone(self._search)
         self._search.setPlaceholderText(tr("\u2315  Filter…   Ctrl+F   ·   everything: Ctrl+K"))
         self._search.setClearButtonEnabled(True)
         self._search.setStyleSheet(f"""
@@ -450,13 +478,15 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
 
     def _build_pages(self, splitter: QSplitter):
         """The right side. The order of addWidget() is the order of the PAGE_* numbers."""
-        editor = QWidget()
+        editor = Stage()
         editor.setObjectName("editorPane")
         editor.setAttribute(Qt.WA_StyledBackground, True)
         editor.setStyleSheet(f"#editorPane {{ background:#0e1015; border-left:1px solid {T['border']}; }}")
+        if LOOK:
+            editor.setStyleSheet("#editorPane { background:transparent; }")
         splitter.addWidget(editor)
         editor_layout = QVBoxLayout(editor)
-        editor_layout.setContentsMargins(28, 20, 28, 16)
+        editor_layout.setContentsMargins(*((22, 16, 18, 12) if LOOK == "titanium" else (10, 10, 6, 4) if LOOK else (28, 20, 28, 16)))
         editor_layout.setSpacing(0)
 
         self._right_stack = FadeStack()
@@ -525,6 +555,12 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         self._gamescope.changed.connect(self._lutris_sync_widget.schedule_preview)
 
         self._right_stack.setCurrentIndex(self.PAGE_EMPTY)
+        self._right_stack.currentChanged.connect(self._place_horizon)
+
+    def _place_horizon(self, page: int):
+        """The lit arc of the "horizon" look goes where the page has room for it."""
+        self._backdrop.set_level(HORIZON_HIGH if page == self.PAGE_GAMES else HORIZON_MID if page in (
+            self.PAGE_EMPTY, self.PAGE_SETTING, self.PAGE_ARCH) else HORIZON_LOW)
 
     def _build_sync_tabs(self):
         # Page 6: Lutris Sync (Profiles tab)
@@ -581,8 +617,8 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         _install_toasts(self)
         status_bar.setStyleSheet(f"""
             QStatusBar {{
-                background: {T['sunken']}; color: {T['muted']}; font-size: 11px;
-                border-top: 1px solid {T['border']}; min-height: 24px; padding-left:8px;
+                background: {T['status_bg'] if LOOK else T['sunken']}; color: {T['muted']}; font-size: 11px;
+                border-top: {'none' if LOOK else '1px solid ' + T['border']}; min-height: 24px; padding-left:8px;
             }}
             QStatusBar::item {{ border:none; }}
         """)
@@ -1260,6 +1296,15 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         else:
             toast(tr("Settings saved"), "ok")
 
+    def set_theme(self, theme: str):
+        """From the menu. Themes are read at start-up, so this offers the restart."""
+        self._qsettings.setValue("appearance/theme", theme)
+        self._qsettings.sync()
+        if theme == APPEARANCE["theme"]:
+            return
+        toast(tr("Theme saved: {theme}. It applies after a restart.").format(theme=tr(THEME_NAMES[theme])), "ok", 9000,
+              (tr("Restart now"), self._restart_now))
+
     def _restart_now(self):
         self._restart_pending = True
         self.close()                     # asks about unsaved changes first; closeEvent starts the new copy
@@ -1435,10 +1480,11 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         lay = self._nav_layout
         rest = tuple(lay.itemAt(i).minimumSize().width() for i in range(lay.count())
                      if lay.itemAt(i).widget() not in (self._brand, self._nav_seg))
-        width = self.width()  # nav spans the full central widget with zero margins
+        inset = 2 * self.FRAME if LOOK else 0
+        width = self.width() - inset                  # the nav spans the central widget inside its margins
         narrow = width <= 1024
         # Reserve room for compact controls even if another pane widens the window slightly.
-        budget = self.minimumWidth() if narrow else width
+        budget = self.minimumWidth() - inset if narrow else width
         sig = (width, budget, rest, tuple((t._badge.text(), t.isChecked()) for t in self._nav_tabs))
         if sig == self._nav_sig:                      # our own steps post LayoutRequests too
             return

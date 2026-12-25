@@ -17,7 +17,7 @@ from .base import APP_ID
 from .i18n import tr
 from .links import LINKS, profile_fp
 from .tasks import TASKS
-from .theme import btn_ss, HINT_SS, SCROLLABLE_CONTROL_QSS, T
+from .theme import btn_ss, HINT_SS, SCROLLABLE_CONTROL_QSS, T, title_ss
 
 _log = logging.getLogger(__name__)
 START_DELAY_MS = 6000                          # after the window, the system probe and the first page
@@ -190,7 +190,7 @@ class ChangesPage(QWidget):
         lay.setSpacing(10)
         head = QHBoxLayout()
         title = QLabel(tr("What changed?"))
-        title.setStyleSheet(f"color:{T['text']};font-size:20px;font-weight:700;")
+        title.setStyleSheet(f"color:{T['text']};{title_ss(20)}")
         head.addWidget(title, 1)
         self._look = QPushButton(tr("Look again"))
         self._look.setStyleSheet(btn_ss("ghost", "sm"))

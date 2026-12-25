@@ -20,7 +20,7 @@ from drstool_core.textmatch import hits
 
 from .i18n import caps, tr
 from .base import APP_TITLE
-from .theme import _tc, ACCENT_RGB, animations_on, APPEARANCE, DENSITY_ROWS, T
+from .theme import _tc, animations_on, APPEARANCE, DENSITY_ROWS, LOOK, T, title_ss, tokens
 
 if TYPE_CHECKING:
     from drstool_core.models import Setting
@@ -43,10 +43,25 @@ ROLE_FAV = Qt.UserRole + 14     # bool: item is a favorite
 ROLE_UNAVAIL = Qt.UserRole + 15  # str: why the system can't run it ("" = fine)
 
 
+def draw_selection(p: QPainter, rect: QRect, radius: float) -> None:
+    """Selected row of a look: a filled bar instead of a tint."""
+    p.setPen(QPen(QColor(T["sel_line"]), 1))
+    p.setBrush(QColor(T["sel_bg"]))
+    p.drawRoundedRect(rect, radius, radius)
+
+
 class SidebarDelegate(QStyledItemDelegate):
     HEADER_H = 34
     ITEM_H = 30
+    _palette = None
     _value_fonts: dict = {}          # point size -> (QFont, QFontMetrics) of the value chip
+
+    def _colors(self, widget) -> tuple:
+        """Tokens and accent for the list's place in the window (it never moves)."""
+        if self._palette is None:
+            t = tokens(widget)
+            self._palette = (t, QColor(t["accent"]).getRgb()[:3])
+        return self._palette
 
     def sizeHint(self, option, index):
         kind = index.data(ROLE_KIND)
@@ -56,6 +71,7 @@ class SidebarDelegate(QStyledItemDelegate):
         p.save()
         p.setRenderHint(QPainter.Antialiasing)
         r = option.rect
+        t, rgb = self._colors(option.widget)
         kind = index.data(ROLE_KIND) or "item"
         name = index.data(Qt.DisplayRole) or ""
         base_font = QFont(option.font)
@@ -69,7 +85,7 @@ class SidebarDelegate(QStyledItemDelegate):
             p.setFont(f)
             fm = QFontMetrics(f)
             text_rect = QRect(r.left() + 14, r.top() + 10, r.width() - 28, r.height() - 10)
-            p.setPen(QColor(T["muted"]))
+            p.setPen(QColor(t["muted"]))
             p.drawText(text_rect, Qt.AlignLeft | Qt.AlignVCenter, name)
             x0 = text_rect.left() + fm.horizontalAdvance(name) + 12
             x1 = r.right() - 14
@@ -79,13 +95,13 @@ class SidebarDelegate(QStyledItemDelegate):
                 bw = max(18, fm.horizontalAdvance(badge) + 12)
                 br = QRect(x1 - bw, text_rect.center().y() - 8, bw, 16)
                 p.setPen(Qt.NoPen)
-                p.setBrush(QColor(*ACCENT_RGB, 40))
+                p.setBrush(QColor(*rgb, 40))
                 p.drawRoundedRect(br, 8, 8)
-                p.setPen(QColor(T["accent_hi"]))
+                p.setPen(QColor(t["accent_hi"]))
                 p.drawText(br, Qt.AlignCenter, badge)
                 x1 = br.left() - 8
             if x1 > x0:
-                p.setPen(QPen(QColor(T["border"]), 1))
+                p.setPen(QPen(QColor(t["border"]), 1))
                 y = text_rect.center().y() + 1
                 p.drawLine(x0, y, x1, y)
             p.restore()
@@ -96,23 +112,26 @@ class SidebarDelegate(QStyledItemDelegate):
         is_set = bool(index.data(ROLE_SET))
         card = r.adjusted(6, 1, -6, -1)
 
-        if selected:
+        if selected and LOOK:
+            draw_selection(p, card, 8)
+        elif selected:
             p.setPen(Qt.NoPen)
-            p.setBrush(QColor(*ACCENT_RGB, 30))
+            p.setBrush(QColor(*rgb, 30))
             p.drawRoundedRect(card, 6, 6)
-            p.setBrush(QColor(T["accent"]))
+            p.setBrush(QColor(t["accent"]))
             p.drawRoundedRect(QRect(card.left(), card.top() + 6, 3, card.height() - 12), 1.5, 1.5)
         elif hovered:
             p.setPen(Qt.NoPen)
-            p.setBrush(QColor(T["hover"]))
+            p.setBrush(QColor(t["hover"]))
             p.drawRoundedRect(card, 6, 6)
 
+        on = QColor(t["sel_text"]) if selected and LOOK else None        # text on a filled row
         if is_set:
             c = card.center().y()
             p.setPen(Qt.NoPen)
-            p.setBrush(QColor(*ACCENT_RGB, 55))
+            p.setBrush(QColor(*rgb, 55))
             p.drawEllipse(QRect(card.left() + 9, c - 5, 10, 10))
-            p.setBrush(QColor(T["accent_hi"]))
+            p.setBrush(on or QColor(t["accent_hi"]))
             p.drawEllipse(QRect(card.left() + 11, c - 3, 6, 6))
 
         value = index.data(ROLE_VALUE) or ""
@@ -135,11 +154,11 @@ class SidebarDelegate(QStyledItemDelegate):
             val_w = tw + 12
             chip = QRect(card.right() - 6 - val_w, card.center().y() - 9, val_w, 18)
             p.setPen(Qt.NoPen)
-            if is_set:
-                p.setBrush(QColor(*ACCENT_RGB, 28))
+            if is_set and on is None:
+                p.setBrush(QColor(*rgb, 28))
                 p.drawRoundedRect(chip, 5, 5)
             p.setFont(vf)
-            p.setPen(QColor(T["accent_hi"]) if is_set else QColor(T["faint"]))
+            p.setPen(on if on is not None else QColor(t["accent_hi"]) if is_set else QColor(t["faint"]))
             p.drawText(chip, Qt.AlignCenter, shown)
 
         fav = bool(index.data(ROLE_FAV))
@@ -152,14 +171,16 @@ class SidebarDelegate(QStyledItemDelegate):
         p.setFont(nf)
         nfm = QFontMetrics(nf)
         name_w = avail - (val_w + 10 if val_w else 0)
-        if kind == "special":
-            color = QColor(T["warn"])
+        if on is not None:
+            color = on
+        elif kind == "special":
+            color = QColor(t["warn"])
         elif unavail and not is_set:
-            color = QColor(T["faint"])
+            color = QColor(t["faint"])
         elif is_set or selected:
-            color = QColor(T["text"])
+            color = QColor(t["text"])
         else:
-            color = QColor(T["text2"])
+            color = QColor(t["text2"])
         text_x = pad_l
         if fav:
             p.setPen(QColor(_tc("#e8b84a")))
@@ -172,7 +193,7 @@ class SidebarDelegate(QStyledItemDelegate):
             x = text_x + nfm.horizontalAdvance(shown_name[:hit])
             w = nfm.horizontalAdvance(shown_name[hit:hit + n])
             p.setPen(Qt.NoPen)
-            p.setBrush(QColor(*ACCENT_RGB, 70))
+            p.setBrush(QColor(*rgb, 70))
             p.drawRoundedRect(QRect(x - 1, card.center().y() - 8, w + 2, 17), 3, 3)
         p.setPen(color)
         p.drawText(QRect(text_x, card.top(), max(0, name_w), card.height()),
@@ -181,7 +202,7 @@ class SidebarDelegate(QStyledItemDelegate):
 
 
 SIDEBAR_LIST_QSS = f"""
-QListWidget {{ background:{T['bg']}; border:none; outline:none; }}
+QListWidget {{ background:{'transparent' if LOOK else T['bg']}; border:none; outline:none; }}
 QListWidget::item {{ border:none; }}
 """
 
@@ -313,6 +334,41 @@ def _fmt_drs_value(setting: "Setting", raw: str) -> str:
 # Small reusable widgets
 # ============================================================================
 
+class FitTitle(QLabel):
+    """A page title on one line. The large title faces of a look get smaller before the text is cut off."""
+
+    MIN_PX = 17
+
+    def __init__(self, qss: str, px: int, parent=None):
+        super().__init__(parent)
+        self._qss, self._px, self._shown_px = qss, px, px
+        self.setStyleSheet(qss)
+
+    def minimumSizeHint(self):           # noqa: N802
+        hint = super().minimumSizeHint()
+        return QSize(min(hint.width(), 160), hint.height()) if LOOK else hint
+
+    def setText(self, text: str):        # noqa: N802
+        super().setText(text)
+        self._fit()
+
+    def resizeEvent(self, e):            # noqa: N802
+        super().resizeEvent(e)
+        self._fit()
+
+    def _fit(self):
+        if not LOOK or not self.text() or self.width() < 100:
+            return
+        self.ensurePolished()
+        font = QFont(self.font())
+        font.setPixelSize(self._px)
+        need = QFontMetrics(font).horizontalAdvance(self.text()) + 4
+        px = max(self.MIN_PX, min(self._px, int(self._px * self.width() / need)))
+        if px != self._shown_px:
+            self._shown_px = px
+            self.setStyleSheet(self._qss + f"QLabel{{ font-size:{px}px; }}")
+
+
 class ElidedLabel(QLabel):
     """
     QLabel that never widens the window: it elides its text to the space it
@@ -383,8 +439,10 @@ class BadgeElidedLabel(ElidedLabel):
 class NavTab(QPushButton):
     """Segmented top navigation: glyph + title + a small live badge."""
 
-    def __init__(self, title: str, glyph: str = "", parent=None):
+    def __init__(self, title: str, glyph: str = "", icon=None, parent=None):
+        """`icon`: colour -> pixmap, drawn by a look in place of the glyph."""
         super().__init__(parent)
+        self._icon = icon if LOOK else None
         self.setCheckable(True)
         self.setCursor(Qt.PointingHandCursor)
         self.setFocusPolicy(Qt.NoFocus)
@@ -397,7 +455,8 @@ class NavTab(QPushButton):
         self._badge = QLabel()
         for w in (self._glyph, self._title, self._badge):
             w.setAttribute(Qt.WA_TransparentForMouseEvents)
-        self._glyph.setVisible(bool(glyph))
+        self._has_glyph = bool(glyph)
+        self._glyph.setVisible(self._has_glyph)
         self._badge.setFixedHeight(17)
         lay.addWidget(self._glyph, 0, Qt.AlignVCenter)
         lay.addWidget(self._title, 0, Qt.AlignVCenter)
@@ -405,7 +464,14 @@ class NavTab(QPushButton):
         lay.addStretch(1)
         self._badge.hide()
         self.setFixedHeight(32)
-        self.setStyleSheet(f"""
+        if LOOK:
+            self.setStyleSheet(f"""
+QPushButton {{ background:{T['tab_bg']}; border:1px solid {T['tab_line']}; border-radius:8px; }}
+QPushButton:hover {{ border-color:{T['border_hi']}; }}
+QPushButton:checked {{ background:transparent; border-color:transparent; }}
+""")
+        else:
+            self.setStyleSheet(f"""
 QPushButton {{ background:transparent; border:1px solid transparent; border-radius:8px; }}
 QPushButton:hover {{ background:{T['hover']}; }}
 """)                                     # the checked pill is NavSegment's sliding indicator
@@ -428,7 +494,7 @@ QPushButton:hover {{ background:{T['hover']}; }}
 
     def _apply_compact(self):
         level = self._compact
-        self._glyph.setVisible(bool(self._glyph.text()) and level != 1)
+        self._glyph.setVisible(self._has_glyph and level != 1)
         self._title.setVisible(level <= 1 or (level == 2 and self.isChecked()))
         self._badge.setVisible(bool(self._badge.text()) and level < 4)
         self._fit()
@@ -439,17 +505,18 @@ QPushButton:hover {{ background:{T['hover']}; }}
         f = QFont(self.font())
         f.setPixelSize(12)
         f.setWeight(QFont.DemiBold)
-        w = 28
+        glyph, badge = (23, 19) if LOOK else (24, 31)         # with the spacing before them
+        w = 26 if LOOK else 28
         if not self._title.isHidden():
             w += QFontMetrics(f).horizontalAdvance(self._title.text()) + 6
         if not self._glyph.isHidden():
-            w += 24
+            w += glyph
         if not self._badge.isHidden():
             fb = QFont(f)
             fb.setPixelSize(10)
             fb.setFamilies(["JetBrains Mono", "Fira Code", "DejaVu Sans Mono"])
             fb.setWeight(QFont.ExtraBold)
-            w += 9 + QFontMetrics(fb).horizontalAdvance(self._badge.text()) + 22
+            w += badge + QFontMetrics(fb).horizontalAdvance(self._badge.text())
         self.setMinimumWidth(w)
         self.updateGeometry()
 
@@ -462,6 +529,9 @@ QPushButton:hover {{ background:{T['hover']}; }}
     def _restyle(self, checked: bool):
         if self._compact == 2:
             self._apply_compact()
+        if LOOK:
+            self._restyle_look(checked)
+            return
         self._glyph.setStyleSheet(
             f"color:{T['accent_hi'] if checked else T['faint']}; font-size:13px; background:transparent;")
         self._title.setStyleSheet(
@@ -474,6 +544,19 @@ QPushButton:hover {{ background:{T['hover']}; }}
             f" font-family:{T['mono']};")
 
 
+    def _restyle_look(self, checked: bool):
+        color = T["tab_on"] if checked else tokens(self)["text2"]
+        if self._icon is not None:
+            self._glyph.setPixmap(self._icon(color, self.devicePixelRatioF()))
+        self._title.setStyleSheet(f"color:{T['tab_on'] if checked else T['text2']}; font-size:12px; font-weight:600;"
+                                  " background:transparent;")
+        self._badge.setStyleSheet(
+            f"color:{T['badge_on'] if checked else T['text2']};"
+            f" background:{T['badge_on_bg'] if checked else T['badge_bg']};"
+            " border-radius: 8px; padding:0 6px; font-size:10px; font-weight:800;"
+            f" font-family:{T['mono']};")
+
+
 class NavSegment(QFrame):
     """The segmented container of the top NavTabs. Draws the selection pill itself and slides
     it to the newly checked tab instead of the pill jumping."""
@@ -481,11 +564,12 @@ class NavSegment(QFrame):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("navSeg")
-        self.setStyleSheet(f"#navSeg {{ background:{T['sunken']}; border:1px solid {T['border']};"
+        self.setStyleSheet("#navSeg { background:transparent; border:none; }" if LOOK else
+                           f"#navSeg {{ background:{T['sunken']}; border:1px solid {T['border']};"
                            " border-radius:10px; }")
         lay = QHBoxLayout(self)
         lay.setContentsMargins(3, 3, 3, 3)
-        lay.setSpacing(2)
+        lay.setSpacing(4 if LOOK else 2)
         self._tabs = []
         # Top-level tabs are mutually exclusive. Without a button group a click
         # briefly leaves the previous tab checked too; _place() would then find
@@ -496,6 +580,7 @@ class NavSegment(QFrame):
         self._pill.setObjectName("navPill")
         self._pill.setAttribute(Qt.WA_TransparentForMouseEvents)
         self._pill.setStyleSheet(
+            f"#navPill {{ background:{T['pill_bg']}; border:1px solid {T['pill_line']}; border-radius:8px; }}" if LOOK else
             f"#navPill {{ background:{T['overlay']}; border:1px solid {T['border_hi']};"
             f" border-bottom:2px solid {T['accent']}; border-radius:8px; }}")
         self._pill.hide()
@@ -557,21 +642,23 @@ class BrandMark(QWidget):
 
     def paintEvent(self, _e):             # noqa: N802
         from PySide6.QtGui import QLinearGradient, QPainterPath
+        t = tokens(self)
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         tile = QRect(0, 3, 28, 28)
         g = QLinearGradient(0, 3, 28, 31)
-        g.setColorAt(0, QColor(_tc("#9be12a")))
-        g.setColorAt(1, QColor(_tc("#4f8a00")))
+        first, second, ink = T["brand"] if LOOK else (_tc("#9be12a"), _tc("#4f8a00"), _tc("#0b1300"))
+        g.setColorAt(0, QColor(first))
+        g.setColorAt(1, QColor(second))
         p.setPen(Qt.NoPen)
         p.setBrush(g)
-        p.drawRoundedRect(tile, 7, 7)
+        p.drawRoundedRect(tile, *((14, 14) if LOOK == "titanium" else (8, 8) if LOOK else (7, 7)))
         path = QPainterPath()
         pts = [(5, 22), (9, 22), (11, 13), (14, 25), (17, 9), (20, 20), (23, 20)]
         path.moveTo(*pts[0])
         for x, y in pts[1:]:
             path.lineTo(x, y)
-        pen = QPen(QColor(_tc("#0b1300")), 2.2)
+        pen = QPen(QColor(ink), 2.2)
         pen.setCapStyle(Qt.RoundCap)
         pen.setJoinStyle(Qt.RoundJoin)
         p.setPen(pen)
@@ -584,13 +671,13 @@ class BrandMark(QWidget):
         f.setPointSizeF(12)
         f.setWeight(QFont.Bold)
         p.setFont(f)
-        p.setPen(QColor(T["text"]))
+        p.setPen(QColor(t["text"]))
         p.drawText(QRect(38, 2, 120, 18), Qt.AlignLeft | Qt.AlignVCenter, "DRSTool")
         f2 = QFont(self.font())
         f2.setPointSizeF(7.5)
         f2.setLetterSpacing(QFont.AbsoluteSpacing, 0.8)
         p.setFont(f2)
-        p.setPen(QColor(T["muted"]))
+        p.setPen(QColor(t["muted"]))
         p.drawText(QRect(38, 19, 120, 14), Qt.AlignLeft | Qt.AlignVCenter, "DXVK-NVAPI · DRS")
         p.end()
 
@@ -665,7 +752,7 @@ class EmptyState(QWidget):
         outer.addSpacing(14)
         self._title = QLabel()
         self._title.setAlignment(Qt.AlignCenter)
-        self._title.setStyleSheet(f"color:{T['text']}; font-size:17px; font-weight:700; background:transparent;")
+        self._title.setStyleSheet(f"color:{T['text']}; {title_ss(17, role='sub')} background:transparent;")
         outer.addWidget(self._title)
         self._hint = QLabel()
         self._hint.setAlignment(Qt.AlignCenter)

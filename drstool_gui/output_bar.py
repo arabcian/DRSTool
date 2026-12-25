@@ -15,7 +15,7 @@ from .base import APP_TITLE
 from .i18n import tr
 from .launch_line import build_launch_line
 from .settings_manager import SettingsManager
-from .theme import APPEARANCE, btn_ss, caption, T
+from .theme import APPEARANCE, btn_ss, caption, LOOK, set_page_zone, T
 from .toasts import toast
 from .widgets import ElidedLabel
 
@@ -45,7 +45,9 @@ class OutputBarWidget(QWidget):
 
         self.setAttribute(Qt.WA_StyledBackground, True)
         self.setObjectName("outputBar")
-        self.setStyleSheet(f"#outputBar {{ background:{T['surface']}; border-top:1px solid {T['border']}; }}")
+        self.setStyleSheet(
+            f"#outputBar {{ background:{T['frame_bg']}; border:1px solid {T['frame_line']}; border-radius: 16px; }}" if LOOK else
+            f"#outputBar {{ background:{T['surface']}; border-top:1px solid {T['border']}; }}")
 
         root = QVBoxLayout(self)
         root.setContentsMargins(16, 8, 16, 9)
@@ -135,6 +137,7 @@ class OutputBarWidget(QWidget):
         # ── Console: one tagged row per output ───────────────────────────
         console = self._console = QFrame()
         console.setObjectName("launchConsole")
+        set_page_zone(console)
         console.setStyleSheet(f"#launchConsole {{ background:{T['sunken']}; border:1px solid {T['border']};"
                               " border-radius:9px; }")
         grid = QGridLayout(console)

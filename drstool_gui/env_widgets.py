@@ -33,9 +33,9 @@ from .settings_manager import SettingsManager
 from drstool_core.textmatch import matches, words
 from drstool_core.validate import check_int
 from .sysinfo import dxvk_cfg_unavailable, env_unavailable, unavail_banner, vkd3d_flag_unavailable
-from .theme import btn_ss, caption, HINT_SS, T
+from .theme import btn_ss, caption, HINT_SS, LOOK, T
 from .widgets import (
-    _LINEEDIT_QSS, _NO_SCROLL_FILTER, _set_layout_enabled, BadgeElidedLabel, make_header_item, make_list_item,
+    _LINEEDIT_QSS, _NO_SCROLL_FILTER, _set_layout_enabled, BadgeElidedLabel, FitTitle, make_header_item, make_list_item,
     setup_sidebar_list, update_list_item,
 )
 
@@ -388,8 +388,9 @@ class EnvVarEditorWidget(QWidget):
 
         header = QHBoxLayout()
         header.setSpacing(8)
-        self._name_label = QLabel()
-        self._name_label.setStyleSheet(EDITOR_TITLE_SS + f"QLabel{{ font-family:{T['mono']}; font-size:18px; }}")
+        px = 22 if LOOK else 18
+        self._name_label = FitTitle(
+            EDITOR_TITLE_SS + f"QLabel{{ font-family:{T['mono']}; font-size:{px}px; font-weight:700; }}", px)
         self._name_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
         header.addWidget(self._name_label, 1)
 

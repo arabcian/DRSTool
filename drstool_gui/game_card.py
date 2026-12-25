@@ -49,7 +49,8 @@ from .logs import _log_analyse, _LOG_RULES, LogViewerWidget
 from .state import state_from_profile, state_payload
 from .sysinfo import SYSHUB
 from .tasks import TASKS
-from .theme import btn_ss, caption, SCROLLABLE_CONTROL_QSS, T
+from .backdrop import TierGauge
+from .theme import btn_ss, caption, LOOK, SCROLLABLE_CONTROL_QSS, T, title_ss
 from .toasts import toast
 from .widgets import (
     _COMBO_QSS, _LINEEDIT_QSS, _pack2_table_ss, ElidedLabel, make_header_item, make_list_item,
@@ -437,11 +438,14 @@ class GameListWidget(QWidget):
 # ============================================================================
 
 class _Tile(QFrame):
-    def __init__(self, title: str, parent=None):
+    def __init__(self, title: str, parent=None, hot: bool = False):
         super().__init__(parent)
+        self.gauge: Optional[TierGauge] = None      # drawn in the top right corner
         self.setObjectName("gcTile")
         self.setAttribute(Qt.WA_StyledBackground, True)
-        self.setStyleSheet(f"#gcTile {{ background:{T['surface']}; border:1px solid {T['border']};"
+        hot = hot and bool(LOOK)
+        self.setStyleSheet(f"#gcTile {{ background:{T['tile_hot'] if hot else T['surface']};"
+                           f" border:1px solid {T['tile_hot_line'] if hot else T['border']};"
                            " border-radius:10px; }")
         self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Preferred)
         lay = QVBoxLayout(self)
@@ -467,6 +471,15 @@ class _Tile(QFrame):
         self.buttons = FlowLayout()         # the tiles are narrow: buttons wrap instead of squeezing
         lay.addSpacing(2)
         lay.addLayout(self.buttons)
+
+    def add_gauge(self):
+        self.gauge = TierGauge(self)
+        self.gauge.hide()
+
+    def resizeEvent(self, ev):             # noqa: N802
+        super().resizeEvent(ev)
+        if self.gauge is not None:
+            self.gauge.move(self.width() - self.gauge.width() - 16, 14)
 
     def add_button(self, text: str, fn, kind: str = "default", tip: str = "") -> QPushButton:
         b = QPushButton(tr(text))
@@ -519,7 +532,7 @@ class GameCardWidget(AdvisorMixin, GuardMixin, OptiScalerMixin, SessionsMixin, P
         tv = QVBoxLayout()
         tv.setSpacing(2)
         self._title = QLabel("")
-        self._title.setStyleSheet(f"color:{T['text']}; font-size:20px; font-weight:800;")
+        self._title.setStyleSheet(f"color:{T['text']}; {title_ss(20, 800)}")
         self._title.setWordWrap(True)
         tv.addWidget(self._title)
         self._sub = ElidedLabel("")
@@ -546,7 +559,7 @@ class GameCardWidget(AdvisorMixin, GuardMixin, OptiScalerMixin, SessionsMixin, P
         lay.addLayout(head)
 
         # ── tiles ───────────────────────────────────────────────────────────
-        self.t_profile = _Tile(tr("Profile"))
+        self.t_profile = _Tile(tr("Profile"), hot=True)
         prow = QHBoxLayout()
         self._prof_combo = QComboBox()
         self._prof_combo.setStyleSheet(_COMBO_QSS)
@@ -602,6 +615,8 @@ class GameCardWidget(AdvisorMixin, GuardMixin, OptiScalerMixin, SessionsMixin, P
         self._log_open = self.t_log.add_button(tr("Open in Logs"), self._open_log, "ghost")
 
         self.t_pdb = _Tile("ProtonDB")
+        if LOOK:
+            self.t_pdb.add_gauge()
         arow = QHBoxLayout()
         self._appid = QLineEdit()
         self._appid.setPlaceholderText(tr("Steam appid"))

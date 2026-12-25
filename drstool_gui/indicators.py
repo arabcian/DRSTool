@@ -36,11 +36,11 @@ def _write(path, shape: str, color: str, width: float):
             raise OSError(f"cannot write {target}")
 
 
-def indicator_qss() -> str:
+def indicator_qss(t: dict = T) -> str:
     """Empty when the cache folder cannot be written: the controls keep their plain look."""
-    specs = {"check": ("check", "#0a0f02", 3.4), "check-off": ("check", T["faint"], 3.4),
-             "down": ("down", T["muted"], 2.6), "down-off": ("down", T["faint"], 2.6),
-             "up": ("up", T["muted"], 2.6), "up-off": ("up", T["faint"], 2.6)}
+    specs = {"check": ("check", t["on_accent"], 3.4), "check-off": ("check", t["faint"], 3.4),
+             "down": ("down", t["muted"], 2.6), "down-off": ("down", t["faint"], 2.6),
+             "up": ("up", t["muted"], 2.6), "up-off": ("up", t["faint"], 2.6)}
     folder = user_cache_dir() / "ui" / hashlib.sha1(repr((specs, _SHAPES)).encode()).hexdigest()[:10]
     url = {}
     try:
