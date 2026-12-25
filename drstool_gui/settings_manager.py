@@ -223,9 +223,9 @@ class SettingsManager(QObject):
             return True
         return False
 
-    def load_profile(self, name: str):
+    def load_profile(self, name: str) -> bool:
         if name not in self._profiles:
-            return
+            return False
         profile = self.get_profile(name)
         if not isinstance(profile, dict):
             # Hand-edited/corrupt entry — refuse to load rather than crash
@@ -233,7 +233,7 @@ class SettingsManager(QObject):
             self.profile_save_error.emit(
                 f'Profile "{name}" is malformed in profiles.json and cannot be loaded.'
             )
-            return
+            return False
         # One spelling per ID (catalog form) so the sidebar dot and the enum
         # button highlight match even for hand-written / .nip-derived profiles.
         # Values too: a .nip/hand-written "0x00000001" must match the catalog's
@@ -260,6 +260,7 @@ class SettingsManager(QObject):
         self.profile_loaded.emit(name)
         self.settings_changed.emit()
         self.arch_changed.emit()
+        return True
 
     def get_loaded_env_vars(self) -> Dict:
         """Returns env vars from the last loaded profile."""

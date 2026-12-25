@@ -527,6 +527,95 @@ class GuiTests(unittest.TestCase):
         for _ in range(n):
             cls.app.processEvents()
 
+    # Regression coverage for the Sol UI/performance handoff.
+    def test_sol_handoff_profile_history_share(self):
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QLineEdit, QMessageBox
+        from drstool_core.share_code import unpack
+        w = self.win
+        sm = w.settings_manager
+        key = "DXVK_LOG_PATH"
+        sm.save_profile("SolB", {})
+        sm.save_profile("SolA", {key: "old"})
+        w.load_profile_by_name("SolA", confirm_unsaved=False)
+        w.navigate_to(dict(kind="env", key=key))
+        QTest.qWait(600)
+
+        def enter(value):
+            edit = next(x for x in w._env_editor.findChildren(QLineEdit) if x.isVisible())
+            edit.selectAll()
+            QTest.keyClicks(edit, value)
+
+        try:
+            enter("new")
+            w.copy_share_code()
+            self.assertEqual(unpack(self.app.clipboard().text())["profile"]["env_vars"][key], "new")
+            enter("third")
+            w.undo()
+            w.redo()
+            self.assertEqual(w._env_widget.get_value(key), "third")
+            enter("fourth")
+            with mock.patch.object(QMessageBox, "question", return_value=QMessageBox.Cancel):
+                self.assertFalse(w.load_profile_by_name("SolB"))
+            self.assertEqual(sm.get_current_profile(), "SolA")
+            self.assertEqual(w._env_widget.get_value(key), "fourth")
+        finally:
+            with mock.patch.object(QMessageBox, "question", return_value=QMessageBox.Discard):
+                w.load_profile_by_name("SolA", confirm_unsaved=False)
+
+    def test_sol_handoff_profile_switch_paths_and_failed_save(self):
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QLineEdit, QMessageBox
+        w = self.win
+        sm, k = w.settings_manager, "DXVK_LOG_PATH"
+        sm.save_profile("SolSwitchB", {})
+        sm.save_profile("SolSwitchA", {k: "original"})
+        w.load_profile_by_name("SolSwitchA", confirm_unsaved=False)
+
+        def enter(text):
+            w.navigate_to(dict(kind="env", key=k))
+            ed = next(x for x in w._env_editor.findChildren(QLineEdit) if x.isVisible())
+            ed.selectAll()
+            QTest.keyClicks(ed, text)
+
+        try:
+            for delay, source in ((0, "menu"), (150, "list"), (250, "palette"), (600, "menu")):
+                with self.subTest(delay=delay, source=source):
+                    text = f"edit-{delay}"
+                    enter(text)
+                    QTest.qWait(delay)
+                    self.assertTrue(w._dirty)
+                    with mock.patch.object(QMessageBox, "question", return_value=QMessageBox.Cancel) as ask:
+                        if source == "menu":
+                            menu = w._build_profile_menu()
+                            next(a for a in menu.actions() if a.text() == "SolSwitchB").trigger()
+                            menu.deleteLater()
+                        elif source == "list":
+                            w._profiles_widget._load("SolSwitchB")
+                        else:
+                            w.navigate_to(dict(kind="profile", key="SolSwitchB"))
+                        ask.assert_called_once()
+                    self.assertEqual(sm.get_current_profile(), "SolSwitchA")
+                    self.assertEqual(w._env_widget.get_value(k), text)
+
+            enter("failed-save")
+            with mock.patch.object(QMessageBox, "question", return_value=QMessageBox.Save), \
+                    mock.patch.object(sm, "_save_profiles", return_value=False):
+                self.assertFalse(w.load_profile_by_name("SolSwitchB"))
+            self.assertEqual(sm.get_current_profile(), "SolSwitchA")
+            self.assertEqual(w._env_widget.get_value(k), "failed-save")
+            self.assertEqual(sm.get_profile("SolSwitchA")["env_vars"][k], "original")
+
+            enter("saved-to-A")
+            with mock.patch.object(QMessageBox, "question", return_value=QMessageBox.Save):
+                self.assertTrue(w.load_profile_by_name("SolSwitchB"))
+            self.assertEqual(sm.get_profile("SolSwitchA")["env_vars"][k], "saved-to-A")
+            self.assertNotIn(k, sm.get_profile("SolSwitchB")["env_vars"])
+            w.undo()
+            self.assertEqual(w._env_widget.get_value(k), "saved-to-A")
+        finally:
+            w.load_profile_by_name("SolSwitchA", confirm_unsaved=False)
+
     def test_turkish_help_and_widget_chrome(self):
         from drstool_gui.cli import _cli_parse
         from drstool_gui.logs import LogViewerWidget

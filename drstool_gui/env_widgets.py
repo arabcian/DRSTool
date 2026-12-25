@@ -357,6 +357,7 @@ class EnvVarEditorWidget(QWidget):
     Matches SettingEditorWidget layout exactly.
     """
     value_changed = Signal(str, str)   # (name, new_value)  empty = cleared
+    pending_edit_changed = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -879,6 +880,8 @@ class EnvVarEditorWidget(QWidget):
         triggers a statusbar/output-bar refresh) until typing pauses."""
         if self._value_check is None or self._value_check():      # an invalid entry is not in the launch string
             self._update_value_badge(value.strip())
+            if self._list_widget and value.strip() != self._list_widget.get_value(self._current_name):
+                self.pending_edit_changed.emit()
         elif self._list_widget:
             self._update_value_badge(self._list_widget.get_value(self._current_name))
         self._pending_value = value

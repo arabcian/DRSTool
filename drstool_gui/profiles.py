@@ -139,8 +139,10 @@ class ProfileManagerWidget(QWidget):
             self._refresh()
 
     def _load(self, name: str):
-        self.settings_manager.load_profile(name)
-        if self.settings_manager.get_current_profile() == name:      # refused: keep the editor as it is
+        win = self.window()
+        if hasattr(win, "load_profile_by_name"):
+            win.load_profile_by_name(name)
+        elif self.settings_manager.load_profile(name):
             self.profile_loaded.emit(name)
 
     def _delete_selected(self):

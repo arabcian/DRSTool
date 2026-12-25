@@ -166,6 +166,7 @@ class GameLinksMixin:
 
     def _confirm_load_for_write(self, profile: str) -> bool:
         """Writing a profile writes the editor, so the saved profile has to be in it."""
+        self._settle_pending_edits()
         if self.settings_manager.get_current_profile() == profile and not self._dirty:
             return True
         msg = f"“{profile}” is loaded into the editor first; that is what gets written."
@@ -176,7 +177,7 @@ class GameLinksMixin:
         if QMessageBox.question(self, tr("Load profile"), msg, QMessageBox.Ok | QMessageBox.Cancel,
                                 QMessageBox.Ok) != QMessageBox.Ok:
             return False
-        return self.load_profile_by_name(profile)
+        return self.load_profile_by_name(profile, confirm_unsaved=False)
 
     def _editor_matches(self, profile: str) -> bool:
         return self.settings_manager.get_current_profile() == profile and not self._dirty
@@ -209,6 +210,7 @@ class GameLinksMixin:
         -> [(name, ok, message)]"""
         if not items:
             return []
+        self._settle_pending_edits()
         if profile and profile not in self.settings_manager.get_profiles():
             QMessageBox.warning(self, tr("Write to game"), tr('Profile “{value_1}” does not exist any more.').format(value_1=profile))
             return []
@@ -270,11 +272,6 @@ class GameLinksMixin:
         return results
 
     def load_profile_for_game(self, name: str) -> bool:
-        if self._dirty and QMessageBox.question(
-                self, tr("Load profile"),
-                tr("Load “{value_1}”? The editor's unsaved changes are replaced (Ctrl+Z brings them back).").format(value_1=name),
-                QMessageBox.Ok | QMessageBox.Cancel, QMessageBox.Ok) != QMessageBox.Ok:
-            return False
         if not self.load_profile_by_name(name):
             return False
         toast(tr('Loaded “{value_1}” into the editor').format(value_1=name), "ok")

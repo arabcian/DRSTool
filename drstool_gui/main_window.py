@@ -648,6 +648,7 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         # Anything that changes the output marks a loaded profile dirty.
         self.settings_manager.settings_changed.connect(self._mark_dirty)
         self._env_widget.env_changed.connect(self._mark_dirty)
+        self._env_editor.pending_edit_changed.connect(self._mark_dirty)
         self._gamescope.changed.connect(self._mark_dirty)
         self._gamescope.changed.connect(
             lambda: self._env_widget.set_gamescope_enabled(self._gamescope.is_enabled()))
@@ -1157,6 +1158,7 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         if _CORE_ERR:
             toast(_CORE_ERR, "error", 8000)
             return
+        self._env_editor.commit_pending_edit()
         name = self.settings_manager.get_current_profile() or "Shared profile"
         try:
             code = profile_share_code(name, state_as_profile(self.capture_state()))
@@ -1371,13 +1373,26 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         anchor = self._tasks_btn if self._tasks_btn.isVisible() else self._menu_btn
         m.exec(anchor.mapToGlobal(QPoint(0, anchor.height())))
 
-    def load_profile_by_name(self, name: str) -> bool:
+    def load_profile_by_name(self, name: str, *, confirm_unsaved: bool = True) -> bool:
         if name not in self.settings_manager.get_profiles():
             return False
-        self.settings_manager.load_profile(name)
-        if self.settings_manager.get_current_profile() != name:
+        self._settle_pending_edits()
+        if confirm_unsaved and self._dirty:
+            answer = QMessageBox.question(
+                self, tr("Unsaved changes"),
+                tr('Profile "{value_1}" has unsaved changes.\n\nSave them before switching profiles?').format(
+                    value_1=self.settings_manager.get_current_profile() or ""),
+                QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel, QMessageBox.Save)
+            if answer == QMessageBox.Save:
+                self._output_bar._save_to_profile()
+                if self._dirty:             # save refused, cancelled or failed
+                    return False
+            elif answer != QMessageBox.Discard:
+                return False
+        if not self.settings_manager.load_profile(name):
             return False
         self._on_profile_loaded(name)
+        self._settle_pending_edits()
         self._profiles_widget._refresh()
         return True
 
@@ -1518,10 +1533,7 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
                 event.ignore()
                 return
             self._closing_for_tasks = False
-        self._env_editor.commit_pending_edit()
-        if self._state_timer.isActive():
-            self._state_timer.stop()
-            self._on_state_settled()
+        self._settle_pending_edits()
         if answered:
             pass
         elif self._dirty:
@@ -1913,6 +1925,7 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
         self._seen_env_keys = frozenset(self._env_widget.get_env_dict())
 
     def _on_profile_loaded(self, name):
+        self._env_editor.discard_pending_edit()
         self._pending_label = tr("Load profile “{name}”").format(name=name)
         self.paused.clear()
         if self.settings_manager.load_warnings:
@@ -1926,10 +1939,7 @@ class MainWindow(HistoryMixin, SessionMixin, ItemActionsMixin, GameLinksMixin, Q
             self.settings_manager.get_loaded_gamescope_enabled(),
             self.settings_manager.get_loaded_gamescope_flags(),
         )
-        # 2. Drop any pending edit in the env editor (stale data). No hide()
-        #    here: QStackedWidget.setCurrentIndex() shows the page again
-        #    anyway, so the call was a no-op that only obscured the logic.
-        self._env_editor.discard_pending_edit()
+        # 2. Refresh editors from the newly loaded state.
         if self._env_editor._current_ev is not None:             # it still shows the values of before
             self._env_editor.set_var(self._env_editor._current_ev)
         if self._setting_editor._current_setting is not None:

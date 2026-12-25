@@ -85,10 +85,15 @@ class HistoryMixin:
         dirty = canon_flat(state_as_profile(cur)) != canon_flat(state_as_profile(saved))
         if dirty != self._dirty:
             self._set_dirty(dirty)
-    def undo(self):
-        if self._state_timer.isActive():            # an edit is still settling: record it first
+    def _settle_pending_edits(self):
+        """Commit valid text before recording the editor's history boundary."""
+        self._env_editor.commit_pending_edit()
+        if self._state_timer.isActive():
             self._state_timer.stop()
             self._on_state_settled()
+
+    def undo(self):
+        self._settle_pending_edits()
         if not self._timeline or not self._timeline.can_undo():
             self.statusBar().showMessage(tr("Nothing to undo"), 2000, "warn")
             return
@@ -96,9 +101,7 @@ class HistoryMixin:
         self.apply_state(self._timeline.undo())
         self.statusBar().showMessage(tr('Undid: {value_1}').format(value_1=what), 4000, "ok")
     def redo(self):
-        if self._state_timer.isActive():            # a new edit ends the redo chain; never drop it
-            self._state_timer.stop()
-            self._on_state_settled()
+        self._settle_pending_edits()
         if not self._timeline or not self._timeline.can_redo():
             self.statusBar().showMessage(tr("Nothing to redo"), 2000, "warn")
             return
@@ -106,9 +109,7 @@ class HistoryMixin:
         self.apply_state(self._timeline.redo())
         self.statusBar().showMessage(tr('Redid: {value_1}').format(value_1=what), 4000, "ok")
     def _jump_history(self, idx: int):
-        if self._state_timer.isActive():
-            self._state_timer.stop()
-            self._on_state_settled()
+        self._settle_pending_edits()
         st = self._timeline.jump(idx) if self._timeline else None
         if st is not None:
             self.apply_state(st)
@@ -123,6 +124,7 @@ class HistoryMixin:
         self._redo_btn.setEnabled(can_r)
         self._redo_btn.setToolTip(tr('Redo: {value_1}  (Ctrl+Shift+Z)').format(value_1=tl.redo_label()) if can_r else tr("Nothing to redo"))
     def _fill_history_menu(self):
+        self._settle_pending_edits()
         m = self._undo_menu
         m.clear()
         if not self._timeline:
@@ -147,6 +149,7 @@ class HistoryMixin:
             f"border-radius:14px;font-size:12px;font-weight:{600 if bold else 500};padding:5px 14px;}}"
             f"QPushButton:hover{{border-color:{color};background:{T['raised']};}}")
     def _show_unsaved_changes(self):
+        self._settle_pending_edits()
         name = self.settings_manager.get_current_profile()
         saved = self._saved_state()
         if not name or saved is None:
@@ -156,6 +159,7 @@ class HistoryMixin:
                             tr("Saved"), tr("Editor"), tr("Unsaved changes — “{value_1}”").format(value_1=name),
                             tr("Revert to saved"), self)
         if dlg.exec() == QDialog.Accepted and dlg.revert:
-            self.settings_manager.load_profile(name)
-            self._on_profile_loaded(name)
-            self._pending_label = tr("Revert to saved “{value_1}”").format(value_1=name)
+            if self.settings_manager.load_profile(name):
+                self._on_profile_loaded(name)
+                self._pending_label = tr("Revert to saved “{value_1}”").format(value_1=name)
+                self._settle_pending_edits()

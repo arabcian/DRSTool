@@ -37,7 +37,7 @@ class SessionMixin:
         try:
             name = str(qs.value("session/profile", "") or "")
             if name:
-                self.load_profile_by_name(name)
+                self.load_profile_by_name(name, confirm_unsaved=False)
             if _qbool(qs.value("session/chip_set", False)):
                 self._chip_set.setChecked(True)
             if _qbool(qs.value("session/chip_fav", False)):
@@ -91,7 +91,7 @@ class SessionMixin:
                 name = None
             if name != self.settings_manager.get_current_profile():
                 if name:
-                    self.load_profile_by_name(name)
+                    self.load_profile_by_name(name, confirm_unsaved=False)
                 else:
                     self.settings_manager.reset_everything()
             if canon_flat(state_as_profile(st, True)) == canon_flat(state_as_profile(self.capture_state(), True)):
