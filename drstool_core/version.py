@@ -8,7 +8,7 @@ import subprocess
 from functools import lru_cache
 from pathlib import Path
 
-VERSION = "2026.12.24"
+VERSION = "2026.12.25"
 
 
 def version_key(text: str) -> tuple:

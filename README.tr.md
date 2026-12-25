@@ -349,6 +349,7 @@ drstool_core/              Qt'siz kod: katalog (modeller, yükleyici, data/*.jso
 tests/                     birim testleri (core) ve ekransız arayüz testleri
 assets/drstool.png         uygulama simgesi
 assets/drstool-256.png     aynı simgenin açılışta yüklenen, pencere boyutundaki kopyası
+assets/drstool.svg         simgenin kaynağı
 data/drstool.desktop       masaüstü girdisi (pip / Arch)
 drstool-9999.ebuild        Gentoo ebuild
 packaging/arch/PKGBUILD    Arch Linux paketi (drstool-git)
