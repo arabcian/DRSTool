@@ -3,6 +3,17 @@
 Versions are release dates (`YYYY.M.D`, with `.N` for another release on the same day).
 A release is made by pushing the tag `v<version>`; its text comes from this file.
 
+## 2026.12.26
+
+### Changed
+- Loading another profile while the current one has unsaved changes asks first: save them, discard them, or stay. A save that fails or is cancelled keeps the editor as it is.
+- The *set*, *favourite* and *new* filters and the search follow each edit at once, and the lists keep their scroll position.
+- Fewer list and editor rebuilds on clicks, tab switches and filter changes.
+
+### Fixed
+- Text still being typed into a variable now counts for undo, redo, the history menu, the unsaved changes window, share codes and writing to a game. Before, it could be left out.
+- A value typed just before another profile was loaded no longer reaches that profile.
+
 ## 2026.12.25.1
 
 ### Changed
