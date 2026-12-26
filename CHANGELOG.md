@@ -12,7 +12,7 @@ A release is made by pushing the tag `v<version>`; its text comes from this file
 
 ### Fixed
 - Text still being typed into a variable now counts for undo, redo, the history menu, the unsaved changes window, share codes and writing to a game. Before, it could be left out.
-- A value typed just before another profile was loaded no longer reaches that profile.
+- A value typed just before another profile was loaded is no longer dropped without a question.
 
 ## 2026.12.25.1
 
