@@ -17,6 +17,6 @@ echo "$version"
 wheel_name=$(basename -- "$wheel")
 [[ "$wheel_name" == "drstool-${version#DRSTool }-"* ]] \
     || { echo "wheel $wheel_name reports: $version" >&2; exit 1; }
-"$work/venv/bin/drstool" --list-profiles | grep -q '^Smoke' || { echo 'profile not listed' >&2; exit 1; }
+"$work/venv/bin/drstool" --list-profiles | grep '^Smoke' >/dev/null || { echo 'profile not listed' >&2; exit 1; }
 [[ "$("$work/venv/bin/drstool" --run Smoke -- printenv DXVK_HUD)" == fps ]] || { echo '--run failed' >&2; exit 1; }
 echo 'wheel starts in a clean environment'

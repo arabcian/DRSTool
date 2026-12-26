@@ -50,7 +50,7 @@ find "$qt/Qt/translations" -type f ! -name 'qtbase_*' -delete
 for lib in libxcb-cursor.so.0 libxcb-icccm.so.4 libxcb-image.so.0 libxcb-keysyms.so.1 libxcb-render-util.so.0 \
            libxcb-util.so.1 libxcb-xkb.so.1 libxkbcommon.so.0 libxkbcommon-x11.so.0; do
     found=${XCB_LIBS:+$XCB_LIBS/$lib}             # folder with older copies than this system has
-    [[ -n "$found" ]] || found=$(ldconfig -p | awk -v l="$lib" '$1 == l && /x86-64/ { print $NF; exit }')
+    [[ -n "$found" ]] || found=$(ldconfig -p | awk -v l="$lib" '$1 == l && /x86-64/ && !n++ { print $NF }')   # reads to the end: no SIGPIPE
     [[ -f "$found" ]] || { echo "missing on the build machine: $lib" >&2; exit 1; }
     cp -L "$found" "$qt/Qt/lib/$lib"
 done

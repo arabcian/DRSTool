@@ -19,7 +19,7 @@ echo '{"Smoke": {"env_vars": {"DXVK_HUD": "fps"}}}' > "$HOME/.config/drstool/pro
 echo '{"version": 1, "games": {"steam:42": {"profile": "Smoke"}}}' > "$HOME/.config/drstool/game_links.json"
 
 "$image" --version
-"$image" --list-profiles | grep -q '^Smoke' || fail 'profile not listed'
+"$image" --list-profiles | grep '^Smoke' >/dev/null || fail 'profile not listed'
 
 # What the game sees: the caller's environment, the profile, and nothing of the image.
 env -i HOME="$HOME" PATH="$PATH" LD_LIBRARY_PATH=/opt/mine PYTHONPATH=/opt/py SteamAppId=42 \
