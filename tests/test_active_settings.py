@@ -13,7 +13,7 @@ import _home  # noqa: E402,F401 - keep the test run away from the real config
 
 try:
     from PySide6.QtCore import Qt
-    from PySide6.QtWidgets import QApplication
+    from PySide6.QtWidgets import QApplication, QMessageBox
 except ImportError as exc:
     raise unittest.SkipTest("PySide6 not installed") from exc
 
@@ -90,7 +90,8 @@ class ActiveSettingsTests(unittest.TestCase):
         d = self.dialog()
         self.row(d, "DXVK_HUD").setCheckState(0, Qt.Unchecked)
         APP.processEvents()
-        self.win.load_profile_by_name("Pause load")
+        with mock.patch.object(QMessageBox, "question", return_value=QMessageBox.Discard):   # pausing left unsaved edits
+            self.assertTrue(self.win.load_profile_by_name("Pause load"))
         self.assertFalse(self.win.paused)
 
     def test_profile_menu_loads_the_picked_profile(self):

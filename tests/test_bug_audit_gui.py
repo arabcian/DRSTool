@@ -204,7 +204,7 @@ class UndoTests(unittest.TestCase):
         window = mock.MagicMock()
         window._state_timer.isActive.return_value = True
         HistoryMixin.redo(window)
-        window._on_state_settled.assert_called_once()
+        window._settle_pending_edits.assert_called_once()
 
 
 if __name__ == "__main__":

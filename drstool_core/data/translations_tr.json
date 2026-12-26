@@ -1655,6 +1655,7 @@
   "Process virtual memory": "Sanal belleği işle",
   "Profile": "Profil",
   "Profile \"{value_1}\" has unsaved changes.\n\nSave them before closing?": "\"{value_1}\" profilinde kaydedilmemiş değişiklikler var.\n\nKapatmadan önce bunları kaydedelim mi?",
+  "Profile \"{value_1}\" has unsaved changes.\n\nSave them before switching profiles?": "\"{value_1}\" profilinde kaydedilmemiş değişiklikler var.\n\nProfil değiştirmeden önce bunları kaydedelim mi?",
   "Profile Timeout": "Profil Zaman Aşımı",
   "Profile applies to: {value_1}": "Profil şunlar için geçerlidir: {value_1}",
   "Profile has no executables listed": "Profilde listelenmiş yürütülebilir dosya yok",
