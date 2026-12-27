@@ -27,7 +27,7 @@ from PySide6.QtWidgets import (
 
 from drstool_core import archive_health, safe_archive, tool_recovery
 from drstool_core.file_transactions import atomic_write_json, file_lock
-from drstool_core import launcher_paths, net, update_check
+from drstool_core import launcher_paths, net, update_check, version_lines
 from drstool_core.catalog import DATA_DIR
 
 from .i18n import tr
@@ -287,6 +287,25 @@ def tm_variant(tool: TMTool, label: str) -> str:
     if tool.id == "kron4ek-wine":
         return "wow64" if label.endswith("(wow64)") else "amd64"
     return ""
+
+
+def tm_line(tool: TMTool, label: str) -> Optional[int]:
+    """The major release line of a build (see drstool_core.version_lines)."""
+    return version_lines.major_line(label, tool.src, tool.fixed_dir)
+
+
+def tm_release_count(tool: TMTool) -> int:
+    """How many releases an update check reads. An older major can be far down the list."""
+    return 12 if tool.src == "actions" else 100          # one request either way
+
+
+def tm_newest(tool: TMTool, versions: List[TMVer]) -> dict:
+    """{(variant, line): newest TMVer}; line None is the newest build of the variant."""
+    by: Dict[str, list] = {}
+    for v in versions:
+        by.setdefault(tm_variant(tool, v.label), []).append(v)
+    return {(variant, line): v for variant, vs in by.items()
+            for line, v in version_lines.newest_by_line(vs, lambda x: tm_line(tool, x.label)).items()}
 
 
 def _tm_norm_assets(rel: dict) -> List[dict]:
@@ -869,7 +888,7 @@ class _TMWorker(QThread):
     log = Signal(str)
     progress = Signal(object, object, str)       # byte counts may exceed a Qt int
     versions = Signal(str, object)               # tool id, List[TMVer]
-    latest = Signal(object)                      # {(tool name, variant): TMVer}
+    latest = Signal(object)                      # {(tool name, variant, line): TMVer}
     done = Signal(object)                        # List[result dict]
     failed = Signal(str)
 
@@ -900,13 +919,13 @@ class _TMWorker(QThread):
                 # ~25 independent API requests: run them in parallel, apply the results in tool order
                 pool = ThreadPoolExecutor(max_workers=6)
                 try:
-                    futs = [(t, pool.submit(tm_versions, t, 12)) for t in self.tools]
+                    futs = [(t, pool.submit(tm_versions, t, tm_release_count(t))) for t in self.tools]
                     for t, fut in futs:
                         if self._cancel.is_set():
                             raise _TMCancelled()
                         try:
-                            for v in fut.result():
-                                res.setdefault((t.name, tm_variant(t, v.label)), v)
+                            for key, v in tm_newest(t, fut.result()).items():
+                                res[(t.name, *key)] = v
                         except RuntimeError as e:
                             self.log.emit(f"⚠ {t.name}: {e}")
                 finally:
@@ -1311,8 +1330,14 @@ class ToolManagerWidget(QWidget):
     @staticmethod
     def _no_longer_news(results: list):
         from .update_notice import tool_component_id
-        done = {tool_component_id(r["tool"], tm_variant(TM_BY_NAME[r["tool"]], r["version"])): r["version"]
-                for r in results if r.get("tool") in TM_BY_NAME}
+        done = {}
+        for r in results:
+            t = TM_BY_NAME.get(r.get("tool"))
+            if t is None:
+                continue
+            variant = tm_variant(t, r["version"])
+            done[tool_component_id(t.name, variant, tm_line(t, r["version"]))] = r["version"]
+            done[tool_component_id(t.name, variant, new_major=True)] = r["version"]
         try:
             update_check.UpdateStore().installed(done)
         except OSError:
@@ -1355,14 +1380,28 @@ class ToolManagerWidget(QWidget):
         self._bdef.setEnabled(idle and l is not None and l.key == "steam" and len(sel) == 1
                               and sel[0].kind == "proton")
 
-    def _update_for(self, e: TMInstalled) -> Optional[TMVer]:
+    def _newest_for(self, e: TMInstalled) -> tuple:
+        """(newest build of the installed one's major, newest build of a higher major); either may be None."""
         t = TM_BY_NAME.get(e.tool)
         if t is None:
-            return None
-        lv = self._latest.get((t.name, tm_variant(t, e.version)))
-        if lv is None or lv.label == e.version:
-            return None
-        if any(x.tool == t.name and x.version == lv.label for x in self._rows):
+            return None, None
+        variant = tm_variant(t, e.version)
+        by_line = {line: v for (name, var, line), v in self._latest.items() if (name, var) == (t.name, variant)}
+        line = tm_line(t, e.version)
+        return by_line.get(line), version_lines.newer_major(line, by_line)
+
+    def _installed_version(self, tool: str, label: str) -> bool:
+        return any(x.tool == tool and x.version == label for x in self._rows)
+
+    def _has_line(self, tool: str, label: str) -> bool:
+        t = TM_BY_NAME[tool]
+        want = (tm_variant(t, label), tm_line(t, label))
+        return any(x.tool == tool and (tm_variant(t, x.version), tm_line(t, x.version)) == want
+                   for x in self._rows)
+
+    def _update_for(self, e: TMInstalled) -> Optional[TMVer]:
+        lv = self._newest_for(e)[0]
+        if lv is None or lv.label == e.version or self._installed_version(e.tool, lv.label):
             return None
         return lv
 
@@ -1371,14 +1410,24 @@ class ToolManagerWidget(QWidget):
             if not e.tool:
                 continue
             it = self._table.item(r, 5)
-            lv = self._latest.get((e.tool, tm_variant(TM_BY_NAME[e.tool], e.version))) if e.tool in TM_BY_NAME else None
-            if lv is None:
-                it.setText("")
-                continue
-            up = self._update_for(e)
-            it.setText(tr('update available → {value_1}').format(value_1=up.label) if up else
-                       tr("up to date") if lv.label == e.version else tr("older (newer one installed)"))
-            it.setForeground(QColor(T["warn"] if up else T["accent"] if lv.label == e.version else T["muted"]))
+            lv, major = self._newest_for(e)
+            if major is not None and self._has_line(e.tool, major.label):
+                major = None                  # some build of that major is installed; its row reports it
+            text, color = "", T["muted"]
+            if lv is not None:
+                up = self._update_for(e)
+                if up:
+                    text, color = tr('update available → {value_1}').format(value_1=up.label), T["warn"]
+                elif lv.label == e.version:
+                    text, color = tr("up to date"), T["accent"]
+                else:
+                    text = tr("older (newer one installed)")
+            if major is not None:
+                note = tr("new major version: {value_1}").format(value_1=major.label)
+                text = f"{text} · {note}" if text else note
+            it.setText(text)
+            if text:
+                it.setForeground(QColor(color))
 
     def _check_updates(self):
         names = sorted({e.tool for e in self._rows if e.tool in TM_BY_NAME})

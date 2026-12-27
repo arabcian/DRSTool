@@ -2,13 +2,13 @@
 
 import logging
 import threading
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 from PySide6.QtCore import QObject, QSettings, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QGridLayout, QLabel, QPushButton, QVBoxLayout
 
-from drstool_core import update_check as uc
+from drstool_core import update_check as uc, version_lines
 
 from . import dll_manager as dm, tool_manager as tm
 from .base import APP_ID
@@ -27,27 +27,50 @@ def update_mode() -> str:
     return mode if mode in uc.MODES else uc.OFF
 
 
-def tool_component_id(tool: str, variant: str) -> str:
-    return f"tool:{tool}" + (f":{variant}" if variant else "")
+def tool_component_id(tool: str, variant: str, line: Optional[int] = None, *, new_major: bool = False) -> str:
+    out = f"tool:{tool}" + (f":{variant}" if variant else "")
+    return out + (":new-major" if new_major else "" if line is None else f":{line}")
 
 
 def _tool_components() -> List[uc.Component]:
-    have: Dict[tuple, set] = {}
+    have: Dict[tuple, Dict[Optional[int], set]] = {}              # (tool, variant) -> {major line: versions}
     for launcher in tm.tm_discover():
         for e in tm.tm_scan(launcher):
             tool = tm.TM_BY_NAME.get(e.tool)
             if tool is not None and tool.src != "branch":      # a branch archive has no version
-                have.setdefault((tool.name, tm.tm_variant(tool, e.version)), set()).add(e.version)
-    replies: Dict[str, list] = {}                               # one request per tool, not per variant
+                lines = have.setdefault((tool.name, tm.tm_variant(tool, e.version)), {})
+                lines.setdefault(tm.tm_line(tool, e.version), set()).add(e.version)
+    replies: Dict[str, dict] = {}                               # one request per tool, not per variant or line
 
-    def newest(tool, variant):
+    def newest_of(tool):
         if tool.name not in replies:
-            replies[tool.name] = tm.tm_versions(tool, 12)
-        label = next((v.label for v in replies[tool.name] if tm.tm_variant(tool, v.label) == variant), "")
-        return uc.Release(label, tool.url) if label else None
-    return [uc.Component(tool_component_id(name, variant), f"{name} {variant}".strip(), sorted(versions),
-                         lambda t=tm.TM_BY_NAME[name], v=variant: newest(t, v), uc.not_installed, "Tool Manager")
-            for (name, variant), versions in sorted(have.items())]
+            replies[tool.name] = tm.tm_newest(tool, tm.tm_versions(tool, tm.tm_release_count(tool)))
+        return replies[tool.name]
+
+    def release(tool, v):
+        return uc.Release(v.label, tool.url) if v else None
+
+    def in_line(tool, variant, line):
+        return release(tool, newest_of(tool).get((variant, line)))
+
+    def above(tool, variant, line):
+        by_line = {ln: v for (var, ln), v in newest_of(tool).items() if var == variant}
+        return release(tool, version_lines.newer_major(line, by_line))
+
+    out = []
+    for (name, variant), lines in sorted(have.items()):
+        tool, title = tm.TM_BY_NAME[name], f"{name} {variant}".strip()
+        for line, versions in sorted(lines.items(), key=lambda kv: -1 if kv[0] is None else kv[0]):
+            out.append(uc.Component(
+                tool_component_id(name, variant, line), title if line is None else f"{title} {line}",
+                sorted(versions), lambda t=tool, v=variant, n=line: in_line(t, v, n),
+                uc.not_installed, "Tool Manager"))
+        top = max((n for n in lines if n is not None), default=None)
+        if top is not None:                                     # a major that is not installed yet
+            out.append(uc.Component(
+                tool_component_id(name, variant, new_major=True), title, sorted(lines[top]),
+                lambda t=tool, v=variant, n=top: above(t, v, n), uc.not_installed, "Tool Manager"))
+    return out
 
 
 def _dll_components(cancel: threading.Event) -> List[uc.Component]:

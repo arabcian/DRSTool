@@ -2732,6 +2732,7 @@
   "ntsync not usable": "ntsync kullanılamıyor",
   "nvcuda.dll missing": "nvcuda.dll eksik",
   "older (newer one installed)": "daha eski (daha yenisi yüklü)",
+  "new major version: {value_1}": "yeni ana sürüm: {value_1}",
   "only the games that use this prefix": "yalnızca bu prefix'i kullanan oyunlar",
   "open the folder in the file manager": "klasörü dosya yöneticisinde aç",
   "open-gpu-kernel-modules #1045: Xid 62/45 → 119 → 154 on RTX 5080": "açık gpu-çekirdek modülleri #1045: RTX 5080'de Xid 62/45 → 119 → 154",
