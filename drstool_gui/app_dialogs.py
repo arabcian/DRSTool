@@ -17,7 +17,7 @@ from .i18n import caps, tr, current_language
 from drstool_core import appimage
 from drstool_core.i18n import translate
 from drstool_core.update_check import MANUAL, OFF, WEEKLY
-from .theme import _load_appearance, accent_hex, ACCENT_PRESETS, APPEARANCE, btn_ss, LOOKS, T
+from .theme import _load_appearance, accent_hex, ACCENT_PRESETS, APPEARANCE, btn_ss, horizon_palette, LOOKS, T
 from .widgets import NavTab
 
 _log = logging.getLogger(__name__)
@@ -161,6 +161,14 @@ class AppearanceDialog(QDialog):
             look = self._theme.currentData() in LOOKS
             form.setRowVisible(accent_row, not look)
             form.setRowVisible(look_accent_row, look)
+            # Show the actual rendered accent, not a saturated input swatch.
+            for i in range(self._look_accent.count()):
+                raw = accent_hex(self._look_accent.itemData(i)) or LOOKS.get(
+                    self._theme.currentData(), {}).get("accent", "")
+                if raw:
+                    shown = horizon_palette(raw)["accent"] if self._theme.currentData() == "horizon" else raw
+                    self._look_accent.setItemIcon(i, self._swatch(shown))
+
 
         self._theme.currentIndexChanged.connect(show_accent)
         show_accent()
@@ -250,7 +258,9 @@ class AppearanceDialog(QDialog):
         if at < 0:
             if str(combo.itemData(combo.count() - 1)).startswith("#"):
                 combo.removeItem(combo.count() - 1)
-            combo.addItem(self._swatch(color), tr("Own colour {value_1}").format(value_1=color.upper()), color)
+            shown = (horizon_palette(color)["accent"]
+                     if combo is self._look_accent and self._theme.currentData() == "horizon" else color)
+            combo.addItem(self._swatch(shown), tr("Own colour {value_1}").format(value_1=color.upper()), color)
             at = combo.count() - 1
         combo.setCurrentIndex(at)
 

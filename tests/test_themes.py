@@ -8,6 +8,9 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 
 import _home
+from drstool_gui.theme import horizon_palette, _luminance, _hex_rgb, ACCENT_PRESETS
+import colorsys
+import re
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PROBE = textwrap.dedent("""
@@ -65,10 +68,15 @@ PROBE = textwrap.dedent("""
     d = AppearanceDialog(w)
     out["listed"] = [c.currentData() for c in (d._accent, d._look_accent)]
     out["accent_rows"] = [c.isVisibleTo(d) for c in (d._accent, d._look_accent)]
+    if theme.LOOK == "horizon":
+        icon = d._look_accent.itemIcon(d._look_accent.currentIndex())
+        out["swatch"] = icon.pixmap(14, 14).toImage().pixelColor(7, 7).name()
     d._look_accent.setCurrentIndex(d._look_accent.findData("pink")); d._save(False)
     out["saved_accent"] = [QSettings(APP_ID, APP_ID).value(f"appearance/{k}") for k in ("accent", "look_accent")]
     t = theme.T
     out["accent"], out["own"] = t["accent"], theme.LOOKS.get(theme.LOOK, {}).get("accent")
+    if theme.LOOK == "horizon":
+        out["own"] = theme.horizon_palette(out["own"])["accent"]
     zone = theme._ZONE or t
     out["contrast"] = {}
     for name, a, b in (("button", t["on_accent"], t["accent"]), ("frame button", theme._ZONE and zone["on_accent"], "#0a0c0b"),
@@ -105,6 +113,39 @@ def probe(theme: str, accent: str = "") -> dict:
 
 
 class Themes(unittest.TestCase):
+    def test_horizon_palette_roles_and_extreme_inputs(self):
+        def contrast(a, b):
+            x, y = sorted(_luminance(_hex_rgb(c)) + 0.05 for c in (a, b))
+            return y / x
+
+        # Presets, grayscale, pastels, dark/bright and fully saturated hues.
+        colors = list(ACCENT_PRESETS.values()) + ["#000000", "#ffffff", "#808080", "#f4c2a1",
+                  "#300008", "#ffff00", "#0000ff", "#ff00ff", "#00ff00", "#00ffff"]
+        colors += ["#%02x%02x%02x" % tuple(round(c * 255) for c in colorsys.hsv_to_rgb(h / 36, s, v))
+                   for h in range(36) for s in (.15, .5, 1) for v in (.1, .5, 1)]
+        for color in colors:
+            with self.subTest(color=color):
+                t = horizon_palette(color)
+                for surface in ("sunken", "bg", "surface", "raised", "overlay", "hover"):
+                    for role in ("text", "text2", "muted", "faint", "accent", "accent_hi"):
+                        self.assertGreaterEqual(contrast(t[role], t[surface]), 4.5, (role, surface))
+                for role in ("accent", "accent_hi", "btn_pressed", "badge_on_bg", "pill_bg"):
+                    self.assertGreaterEqual(contrast(t["on_accent"], t[role]), 4.5, role)
+                for role in ("accent_dim", "sel_line", "tile_hot_line"):
+                    self.assertGreaterEqual(contrast(t[role], t["hover"]), 3, role)
+                for fg, bg in (("badge_on", "badge_on_bg"), ("tab_on", "pill_bg"), ("sel_text", "sel_bg")):
+                    self.assertGreaterEqual(contrast(t[fg], t[bg]), 4.5)
+                for stop in re.findall(r"#[0-9a-f]{6}", t["btn_primary"]):
+                    self.assertGreaterEqual(contrast(t["on_accent"], stop), 4.5)
+                for stop in re.findall(r"#[0-9a-f]{6}", t["tile_hot"]):
+                    self.assertGreaterEqual(contrast(t["muted"], stop), 4.5)
+                for role, maximum in (("accent", .54), ("accent_hi", .46), ("surface", .27), ("raised", .29)):
+                    hue, _, sat = colorsys.rgb_to_hls(*_hex_rgb(t[role]))
+                    self.assertLessEqual(sat, maximum, role)
+                    if color in ("#000000", "#ffffff", "#808080"):
+                        self.assertEqual(sat, 0)
+                self.assertEqual((t["warn"], t["danger"], t["info"]), ("#ffd37a", "#ff9a94", "#6fb2ff"))
+
     def test_looks(self):
         for theme in ("horizon", "titanium"):
             with self.subTest(theme):
@@ -118,6 +159,8 @@ class Themes(unittest.TestCase):
                 self.assertTrue(got["title_fits"])
                 self.assertEqual(got["accent"], got["own"])     # nothing chosen: the look's own colour
                 self.assertEqual(got["accent_rows"], [False, True])
+                if theme == "horizon":
+                    self.assertEqual(got["swatch"], got["accent"])
                 self.assertEqual(got["saved_accent"], ["green", "pink"])
                 self.assertEqual(got["width"], 1024)            # no page widens a small window
                 self.assertEqual(got["nav"] != got["page"], theme == "titanium")   # light frame, dark page
@@ -131,6 +174,8 @@ class Themes(unittest.TestCase):
         for run, got in zip(runs, results):
             with self.subTest(run):
                 self.assertNotEqual(got["accent"], got["own"])
+                if run[0] == "horizon":
+                    self.assertEqual(got["swatch"], got["accent"])
                 self.assertTrue(got.get("distinct", True))
                 self.assertLess(got.get("same_neon", 0), 8)     # frame and page show one colour
                 for name, ratio in got["contrast"].items():
@@ -144,6 +189,8 @@ class Themes(unittest.TestCase):
         for run, got in zip(runs, results):
             with self.subTest(run):
                 self.assertEqual(got["listed"], [run[1]] * 2)
+                if run[0] == "horizon":
+                    self.assertEqual(got["swatch"], got["accent"])
                 self.assertTrue(got.get("distinct", True))
                 self.assertLess(got.get("same_neon", 0), 8)
                 self.assertGreaterEqual(got["accent_text"], 3)

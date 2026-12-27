@@ -65,12 +65,12 @@ class Backdrop(QWidget):
         g = QRadialGradient(middle, outer, middle, inner)
         for at, color in ((inner, "#02040a"), (edge - 70, "#04102b"), (edge - 22, "#0d3a8c"), (edge, "#3f8cff"),
                           (edge + 18, "#1a55c0"), (edge + 70, "#0c2e74"), (edge + 150, "#07183f"), (outer, T["bg"])):
-            g.setColorAt((at - inner) / (outer - inner), QColor(look_tint(color)))
+            g.setColorAt((at - inner) / (outer - inner), QColor(color if at == outer else look_tint(color)))
         if level == HORIZON_LOW:       # pages with a lot of text: only a glow above the output bar
             p.setOpacity(0.55)
         p.fillRect(self.rect(), g)
         p.setBrush(Qt.NoBrush)
-        for width, color, alpha in ((13, "#58a0ff", 70), (8, "#78b7ff", 110), (4.5, "#bedcff", 170), (2, "#f6faff", 255)):
+        for width, color, alpha in ((13, "#58a0ff", 48), (8, "#78b7ff", 80), (4.5, "#bedcff", 125), (2, "#f6faff", 180)):
             color = QColor(look_tint(color))
             color.setAlpha(alpha)
             p.setPen(QPen(color, width))

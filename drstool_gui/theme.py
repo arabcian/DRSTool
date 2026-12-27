@@ -98,19 +98,12 @@ T = {
 # A colour in "zone" may be a gradient when the token is only used as a background.
 LOOKS = {
     "horizon": {
-        "sunken": "#050a17", "bg": "#04070f", "surface": "#0b1632", "raised": "#172342", "overlay": "#101d3d",
-        "hover": "#16264b", "border": "#1c2947", "border_hi": "#2e3d60", "text": "#ffffff", "text2": "#c3cfe4",
-        "muted": "#93a3c0", "faint": "#66779a", "accent": "#4a98ff", "accent_hi": "#9accff",
-        "accent_dim": "#2f63b8", "warn": "#ffd37a", "danger": "#ff9a94", "info": "#6fb2ff",
-        "on_accent": "#03102a",
-        "btn_bg": "#182544", "btn_primary": "qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 #78b7ff, stop:1 #3785ff)",
-        "frame_bg": "rgba(8,16,36,0.94)", "frame_line": "#22304f", "status_bg": "#04070f",
-        "tab_bg": "transparent", "tab_line": "transparent", "pill_bg": "#fefefe", "pill_line": "#fefefe",
-        "tab_on": "#08152f", "badge_bg": "#1d2b4d", "badge_on_bg": "#2f7dff", "badge_on": "#fdfdfd",
-        "sel_bg": "#1b438c", "sel_line": "#4f86d6", "sel_text": "#ffffff",
-        "tile_hot": "qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #1d55b4, stop:1 #0f2658)", "tile_hot_line": "#6ea8f2",
-        "brand": ("#8cc4ff", "#2f7dff", "#04122e"), "font": "DRSTool Horizon", "title_font": "DRSTool Display",
-        "title": "#ffffff", "title_px": 32, "radii": {4: 6, 5: 7, 6: 9, 7: 11, 8: 12, 9: 14, 10: 16},
+        # The default hue and non-colour metadata. horizon_palette builds the
+        # actual colours for this look (including when no override is chosen).
+        "accent": "#4a98ff", "warn": "#ffd37a", "danger": "#ff9a94", "info": "#6fb2ff",
+        "tab_bg": "transparent", "tab_line": "transparent",
+        "font": "DRSTool Horizon", "title_font": "DRSTool Display",
+        "title_px": 32, "radii": {4: 6, 5: 7, 6: 9, 7: 11, 8: 12, 9: 14, 10: 16},
     },
     "titanium": {
         "sunken": "#0c0e0a", "bg": "#090b07", "surface": "#10130d", "raised": "#1f231b", "overlay": "#191d15",
@@ -247,18 +240,77 @@ def _paleness(color: str) -> float:
     return min(1.0, colorsys.rgb_to_hsv(*_hex_rgb(color))[1] / 0.5) if _CUSTOM else 1.0
 
 
-def look_tint(color: str) -> str:
-    """A colour of the active look, "#rrggbb", in the accent colour chosen for it.
+def _horizon_tone(color: str, luminance: float, saturation: float) -> str:
+    """One hue, bounded chroma and an explicit relative-luminance target.
 
-    Horizon is one hue from the background to the light: everything turns to the new hue and keeps its
-    luminance, so text stays as readable as in the original. On Titanium only the neon changes; the
-    metal and the display stay neutral."""
+    Surface colours get much less chroma than controls. A neutral input stays
+    neutral, and pastel inputs keep their softness instead of becoming neon.
+    """
+    hue, _light, _sat = colorsys.rgb_to_hls(*_hex_rgb(color))
+    strength = min(1.0, colorsys.rgb_to_hsv(*_hex_rgb(color))[1] / 0.55)
+    return _rgb_hex(*_with_luminance(hue, saturation * strength, luminance))
+
+
+def horizon_palette(color: str) -> dict:
+    """Horizon colour roles, shared by the UI, colour picker and painted backdrop.
+
+    Luminance targets leave headroom for 4.5:1 text and 3:1 active outlines
+    on the darkest and lightest panel surfaces, including hover/selection.
+    """
+    def tone(lum, sat):
+        return _horizon_tone(color, lum, sat)
+
+    def gradient(a, b, diagonal=False):
+        return f"qlineargradient(x1:0,y1:0,x2:{int(diagonal)},y2:1, stop:0 {a}, stop:1 {b})"
+
+    # The picked brightness is respected within a comfortable, readable band.
+    lum = max(0.38, min(0.44, _luminance(_hex_rgb(color))))
+    accent = tone(lum, 0.52)
+    hi = tone(lum + 0.12, 0.44)
+    pressed = tone(lum - 0.06, 0.52)
+    ink = tone(0.008, 0.20)
+    text = "#e9edf2"
+    bg = tone(0.006, 0.20)
+    surface = tone(0.014, 0.24)
+    raised = tone(0.024, 0.26)
+    overlay = tone(0.031, 0.24)
+    selection = tone(0.052, 0.37)
+    frame = tone(0.011, 0.24)
+    rgb = tuple(round(c * 255) for c in _hex_rgb(frame))
+    return {
+        **LOOKS["horizon"],
+        "sunken": tone(0.004, 0.18), "bg": bg, "surface": surface,
+        "raised": raised, "overlay": overlay, "hover": tone(0.037, 0.28),
+        "border": tone(0.042, 0.24), "border_hi": tone(0.075, 0.27),
+        "text": text, "text2": "#c3cbd6", "muted": "#a5afbd", "faint": "#98a4b3",
+        "accent": accent, "accent_hi": hi, "accent_dim": tone(0.23, 0.43),
+        "on_accent": ink, "btn_bg": raised,
+        "btn_primary": gradient(accent, pressed), "btn_pressed": pressed,
+        "frame_bg": "rgba(%d,%d,%d,0.97)" % rgb,
+        "frame_line": tone(0.055, 0.26), "status_bg": bg,
+        "pill_bg": tone(0.66, 0.23), "pill_line": tone(0.66, 0.23),
+        "tab_on": ink, "badge_bg": raised, "badge_on_bg": accent, "badge_on": ink,
+        "sel_bg": selection, "sel_line": tone(0.29, 0.48), "sel_text": text,
+        "tile_hot": gradient(tone(0.052, 0.36), tone(0.025, 0.27), True),
+        "tile_hot_line": tone(0.29, 0.48),
+        "brand": (hi, pressed, ink), "title": text,
+    }
+
+
+def look_tint(color: str) -> str:
+    """Tint painted Horizon glow (not already-themed tokens).
+
+    Its broad light is restrained independently of the readable UI accents.
+    Titanium keeps its existing neon-only behaviour.
+    """
+    if LOOK == "horizon":
+        lum = _luminance(_hex_rgb(color))
+        return _horizon_tone(_LOOK_ACCENT or LOOKS["horizon"]["accent"],
+                             lum * 0.70, 0.36)
     if not _LOOK_ACCENT:
         return color
     hue, light, sat = colorsys.rgb_to_hls(*_hex_rgb(color))
     new_hue, _l, own_sat = colorsys.rgb_to_hls(*_hex_rgb(_LOOK_ACCENT))
-    if LOOK == "horizon":
-        return _rgb_hex(*_with_luminance(new_hue, sat * _paleness(_LOOK_ACCENT), _luminance(_hex_rgb(color)))) if sat else color
     if sat < 0.5:
         return color
     if _CUSTOM:
@@ -312,7 +364,10 @@ if _LIGHT:
         "warn": "#b4690e", "danger": "#c93a31", "info": "#2563c9",
     })
 if LOOK:
-    T.update(_tint_look(LOOKS[LOOK]) if _LOOK_ACCENT else LOOKS[LOOK])
+    if LOOK == "horizon":
+        T.update(horizon_palette(_LOOK_ACCENT or LOOKS[LOOK]["accent"]))
+    else:
+        T.update(_tint_look(LOOKS[LOOK]) if _LOOK_ACCENT else LOOKS[LOOK])
     _ACC = T["accent"]
 elif _CUSTOM:
     _ACC = _readable_accent(_ACC, 0.2, 0.28 if _LIGHT else 1.0)
@@ -358,6 +413,19 @@ def _look_hex(key: str) -> str:
         return T[_BASE_NAMES[key]]
     hue, light, sat = colorsys.rgb_to_hls(*_hex_rgb(key))
     if 0.16 <= hue <= 0.31 and sat >= 0.3:                # green family: the accent's hue
+        if LOOK == "horizon":
+            # Old NVIDIA greens use the same tonal roles rather than raw HSL
+            # hue substitution, which made them neon or practically invisible.
+            lum = _luminance(_hex_rgb(key))
+            if light < 0.055:
+                return T["on_accent"]
+            if lum < 0.075:
+                return T["sel_bg"]
+            if lum < 0.24:
+                return T["accent_dim"]
+            if lum < 0.52:
+                return T["accent"]
+            return T["accent_hi"]
         return T["on_accent"] if light < 0.05 else _rgb_hex(*colorsys.hls_to_rgb(_ACC_H, light, sat * _ACC_S))
     if sat < 0.35:                                        # a grey: the token that is about as bright
         return T[min(_GREYS, key=lambda n: abs(colorsys.rgb_to_hls(*_hex_rgb(_BASE[n]))[1] - light))]
@@ -581,9 +649,9 @@ def btn_ss(kind: str = "default", size: str = "md") -> str:
     base = (f"border-radius:6px; padding:{pad}; font-weight:600; font-size:12px;")
     if kind == "primary":
         return (f"QPushButton,QToolButton{{background:{T['btn_primary']};border:1px solid {T['accent']};"
-                f"color:#0a0f02;{base}}}"
+                f"color:{T['on_accent'] if LOOK == 'horizon' else '#0a0f02'};{base}}}"
                 f"QPushButton:hover,QToolButton:hover{{background:{T['accent_hi']};border-color:{T['accent_hi']};}}"
-                f"QPushButton:pressed,QToolButton:pressed{{background:#68a300;}}"
+                f"QPushButton:pressed,QToolButton:pressed{{background:{T.get('btn_pressed', '#68a300')};}}"
                 f"QPushButton:disabled,QToolButton:disabled{{background:{T['raised']};color:{T['faint']};"
                 f"border-color:{T['border']};}}"
                 "QToolButton::menu-button{border-left:1px solid rgba(0,0,0,0.22);width:18px;}")
@@ -649,7 +717,7 @@ def apply_theme(app: "QApplication") -> None:
     pal.setColor(QPalette.Button, QColor(T["raised"]))
     pal.setColor(QPalette.ButtonText, QColor(T["text2"]))
     pal.setColor(QPalette.Highlight, QColor(T["accent"]))
-    pal.setColor(QPalette.HighlightedText, QColor(0, 0, 0))
+    pal.setColor(QPalette.HighlightedText, QColor(T["on_accent"]) if LOOK == "horizon" else QColor(0, 0, 0))
     pal.setColor(QPalette.ToolTipBase, QColor(T["overlay"]))
     pal.setColor(QPalette.ToolTipText, QColor(T["text"]))
     pal.setColor(QPalette.PlaceholderText, QColor(T["faint"]))
