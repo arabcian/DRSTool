@@ -3,10 +3,11 @@
 Versions are release dates (`YYYY.M.D`, with `.N` for another release on the same day).
 A release is made by pushing the tag `v<version>`; its text comes from this file.
 
-## Unreleased
+## 2027.1.1
 
 ### Changed
 - Tool Manager: each installed major version of a tool is updated on its own. With Proton-CachyOS 10 and 11 both installed, a new 10.x release shows on the 10 build and a new 11.x release on the 11 build. A major that is not installed is named next to the status and in the update notice, but is not offered as an update.
+- Horizon: softer, balanced colours for every accent, without neon tones. Text, buttons and outlines keep a readable contrast, also with a colour of your own.
 
 ## 2026.12.26
 
