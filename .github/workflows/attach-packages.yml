@@ -4,6 +4,8 @@
 name: Attach packages to a release
 
 on:
+  push:                       # temporary: one run for v2027.1.1, removed in the next commit
+    branches: [claude/project-thread-a4ioqg]
   workflow_dispatch:
     inputs:
       tag:
@@ -18,7 +20,7 @@ jobs:
   packages:
     uses: ./.github/workflows/packages.yml
     with:
-      ref: ${{ inputs.tag }}
+      ref: ${{ inputs.tag || 'v2027.1.1' }}
 
   attach:
     needs: packages
@@ -34,7 +36,7 @@ jobs:
       - name: Add to the release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag }}
+          TAG: ${{ inputs.tag || 'v2027.1.1' }}
         run: |
           (cd dist && sha256sum -- * > SHA256SUMS-packages && sha256sum -c SHA256SUMS-packages)
           gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY"
