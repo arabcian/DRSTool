@@ -1,0 +1,34 @@
+#!/usr/bin/make -f
+export PYBUILD_NAME = drstool
+# The tests run in the project's CI; the built package is checked by packaging/smoke-package.sh.
+export PYBUILD_DISABLE = test
+
+%:
+	dh $@ --with python3 --buildsystem=pybuild
+
+override_dh_auto_build:
+	dh_auto_build
+	cmake -B build-flm -S vk-flip-meter-main -DCMAKE_BUILD_TYPE=Release -DFLM_NATIVE_BUILD=OFF \
+		-DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib/$(shell dpkg-architecture -qDEB_HOST_MULTIARCH) \
+		-DFLM_LIB_PATH=/usr/lib/$(shell dpkg-architecture -qDEB_HOST_MULTIARCH)/libvk_flip_meter.so
+	cmake --build build-flm
+
+override_dh_auto_install:
+	dh_auto_install
+	# One .deb for Debian and Ubuntu, whose Python versions differ: the modules (pure Python)
+	# must be in the directory every python3 reads, not in the build system's python3.X one.
+	# (python3/ does not exist yet when they are there, so this is a rename.)
+	set -e; for d in debian/drstool/usr/lib/python3.*; do \
+		if [ -d "$$d/dist-packages" ] && [ ! -e debian/drstool/usr/lib/python3 ]; then \
+			mv "$$d" debian/drstool/usr/lib/python3; \
+		fi; \
+	done
+	test -f debian/drstool/usr/lib/python3/dist-packages/DRSTool.py
+	DESTDIR=$(CURDIR)/debian/drstool cmake --install build-flm
+
+override_dh_installdocs:
+	dh_installdocs DISCLAIMER.md
+
+# No -dbgsym package: the release carries one .deb.
+override_dh_strip:
+	dh_strip --no-automatic-dbgsym

@@ -295,6 +295,19 @@ drstool
 
 The vk_flip_meter and lutris-game-tune sources are installed under `<prefix>/share/drstool/`, so the GUI can still build and install them.
 
+## Distribution packages
+
+Releases carry a package for each of these; each one is installed and started in a clean container before it is published. Download the file from the [releases page](https://github.com/arabcian/DRSTool/releases) and run:
+
+| Distribution | Install |
+| --- | --- |
+| Debian 13, Ubuntu 26.04 | `sudo apt install ./drstool_*_amd64.deb` |
+| Fedora 44 / 45 | `sudo dnf install ./drstool-*.fc44.x86_64.rpm` (or `fc45`) |
+| openSUSE Tumbleweed | `sudo zypper install --allow-unsigned-rpm ./drstool-*.opensuse.tumbleweed.x86_64.rpm` |
+| Arch Linux and derivatives | `sudo pacman -U ./drstool-*-x86_64.pkg.tar.zst` |
+
+The packages are not signed. They contain the same parts as the Arch `drstool-git` package below; lutris-game-tune is installed from the GUI. Debian 12 and Ubuntu 24.04 do not ship PySide6: use the AppImage there.
+
 ## Installing on Arch Linux
 
 ```bash
@@ -316,7 +329,7 @@ scripts/test-flm-runtime.sh                                     # FLM under the 
 
 ### Releases
 
-`drstool --version` and the bottom of the *Menu* show the version (from a git checkout also the commit). To publish one: set `VERSION` in `drstool_core/version.py`, add its entry to `CHANGELOG.md`, and push the tag `v<version>`. The release workflow stops if the three differ, runs the whole CI, and publishes the wheel, the source package, the AppImage and `SHA256SUMS`.
+`drstool --version` and the bottom of the *Menu* show the version (from a git checkout also the commit). To publish one: set `VERSION` in `drstool_core/version.py`, add its entry to `CHANGELOG.md`, and push the tag `v<version>`. The release workflow stops if the three differ, runs the whole CI, and publishes the wheel, the source package, the AppImage, the distribution packages and `SHA256SUMS`.
 
 ## Installing on Gentoo
 

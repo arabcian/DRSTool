@@ -1,0 +1,99 @@
+# Distribution packages: built and then installed in a clean container of each distribution.
+# release.yml adds them to the release; attach-packages.yml adds them to an existing one.
+name: Packages
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: Tag or commit whose sources are packaged (default - the commit being run)
+        type: string
+        default: ""
+  pull_request:
+    branches: [main, experimental]
+    paths: ["packaging/**", ".github/workflows/packages.yml", "pyproject.toml"]
+
+permissions:
+  contents: read
+
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.tar.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: tar
+        name: Source tarball
+        env:
+          REF: ${{ inputs.ref || github.sha }}
+        run: |
+          version=$(git show "$REF:drstool_core/version.py" | sed -n 's/^VERSION = "\(.*\)"/\1/p')
+          mkdir out
+          git archive --prefix="drstool-$version/" -o "out/drstool-$version.tar.gz" "$REF"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package-source
+          path: out/*.tar.gz
+
+  build:
+    needs: source
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # One .deb for both: built against the older of the two.
+          - { name: deb, format: deb, image: "debian:trixie" }
+          - { name: fedora44, format: rpm, image: "fedora:44" }
+          - { name: fedora45, format: rpm, image: "fedora:45" }
+          - { name: opensuse-tumbleweed, format: rpm, image: "opensuse/tumbleweed" }
+          - { name: arch, format: arch, image: "archlinux:latest" }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: package-source
+          path: source
+      - name: Build on ${{ matrix.image }}
+        run: >-
+          docker run --rm -v "$PWD:/src" -w /src ${{ matrix.image }}
+          bash packaging/build-package.sh ${{ matrix.format }} source/drstool-${{ needs.source.outputs.version }}.tar.gz out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pkg-${{ matrix.name }}
+          path: |
+            out/*.deb
+            out/*.rpm
+            out/*.pkg.tar.zst
+          if-no-files-found: error
+
+  test:
+    name: install on ${{ matrix.image }}
+    needs: [source, build]
+    if: ${{ !cancelled() && needs.source.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: deb, image: "debian:trixie" }
+          - { name: deb, image: "ubuntu:26.04" }
+          - { name: fedora44, image: "fedora:44" }
+          - { name: fedora45, image: "fedora:45" }
+          - { name: opensuse-tumbleweed, image: "opensuse/tumbleweed" }
+          - { name: arch, image: "archlinux:latest" }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: pkg-${{ matrix.name }}
+          path: pkg
+      - name: Install and start on ${{ matrix.image }}
+        run: >-
+          docker run --rm -v "$PWD:/src" -w /src -e VERSION=${{ needs.source.outputs.version }} ${{ matrix.image }}
+          bash -c 'packaging/smoke-package.sh pkg/* "$VERSION"'
