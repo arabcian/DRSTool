@@ -33,6 +33,7 @@ deb)
     apt-get build-dep -y -q --no-install-recommends ./
     dpkg-buildpackage -us -uc -b
     cp ../*.deb "$out/"
+    dpkg-deb -c ../*.deb | awk '{print $6}' | grep -E 'DRSTool\.py|bin/|\.so'   # where things landed
     ;;
 rpm)
     . /etc/os-release

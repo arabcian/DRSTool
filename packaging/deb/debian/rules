@@ -15,6 +15,15 @@ override_dh_auto_build:
 
 override_dh_auto_install:
 	dh_auto_install
+	# One .deb for Debian and Ubuntu, whose Python versions differ: the modules (pure Python)
+	# must be in the directory every python3 reads, not in the build system's python3.X one.
+	# (python3/ does not exist yet when they are there, so this is a rename.)
+	set -e; for d in debian/drstool/usr/lib/python3.*; do \
+		if [ -d "$$d/dist-packages" ] && [ ! -e debian/drstool/usr/lib/python3 ]; then \
+			mv "$$d" debian/drstool/usr/lib/python3; \
+		fi; \
+	done
+	test -f debian/drstool/usr/lib/python3/dist-packages/DRSTool.py
 	DESTDIR=$(CURDIR)/debian/drstool cmake --install build-flm
 
 override_dh_installdocs:
