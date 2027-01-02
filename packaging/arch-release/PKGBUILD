@@ -26,7 +26,7 @@ sha256sums=('SKIP')
 
 build() {
     cd "drstool-$pkgver"
-    python -m build --wheel --no-isolation
+    /usr/bin/python -m build --wheel --no-isolation
     cmake -B build-flm -S vk-flip-meter-main -DCMAKE_BUILD_TYPE=Release -DFLM_NATIVE_BUILD=OFF \
         -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib -DFLM_LIB_PATH=/usr/lib/libvk_flip_meter.so
     cmake --build build-flm
@@ -34,7 +34,7 @@ build() {
 
 package() {
     cd "drstool-$pkgver"
-    python -m installer --destdir="$pkgdir" dist/*.whl
+    /usr/bin/python -m installer --destdir="$pkgdir" dist/*.whl
     DESTDIR="$pkgdir" cmake --install build-flm
     install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
     install -Dm644 DISCLAIMER.md "$pkgdir/usr/share/doc/$pkgname/DISCLAIMER.md"

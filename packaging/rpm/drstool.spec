@@ -34,7 +34,7 @@ gamescope variables. Includes the vk_flip_meter Vulkan frame-pacing layer.
 %autosetup
 
 %build
-python3 -m build --wheel --no-isolation
+/usr/bin/python3 -m build --wheel --no-isolation
 # CMake directly: the distributions' cmake macros differ, and the layer needs one fixed path.
 CXXFLAGS="%{optflags}" cmake -B build-flm -S vk-flip-meter-main -DCMAKE_BUILD_TYPE=Release \
     -DFLM_NATIVE_BUILD=OFF -DCMAKE_INSTALL_PREFIX=%{_prefix} -DCMAKE_INSTALL_LIBDIR=%{_lib} \
@@ -42,7 +42,7 @@ CXXFLAGS="%{optflags}" cmake -B build-flm -S vk-flip-meter-main -DCMAKE_BUILD_TY
 cmake --build build-flm
 
 %install
-python3 -m installer --destdir=%{buildroot} dist/*.whl
+/usr/bin/python3 -m installer --destdir=%{buildroot} dist/*.whl
 DESTDIR=%{buildroot} cmake --install build-flm
 
 %files

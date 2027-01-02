@@ -46,7 +46,9 @@ unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME PYTHONPATH
 mkdir -p "$HOME/.config/drstool"
 echo '{"Smoke": {"env_vars": {"DXVK_HUD": "fps"}}}' > "$HOME/.config/drstool/profiles.json"
 
-[[ "$(command -v drstool)" == /usr/bin/drstool ]] || fail 'drstool is not /usr/bin/drstool'
+# /usr/sbin is a link to /usr/bin on Arch and Fedora and may come first in PATH.
+[[ "$(realpath -- "$(command -v drstool)")" == /usr/bin/drstool ]] || fail 'drstool is not /usr/bin/drstool'
+head -n1 /usr/bin/drstool | grep -q '^#!/usr/bin/python' || fail "interpreter: $(head -n1 /usr/bin/drstool)"
 reported=$(drstool --version)
 echo "$reported"
 [[ "$reported" == "DRSTool $version" ]] || fail "expected DRSTool $version"
