@@ -1,0 +1,21 @@
+Source: drstool
+Section: utils
+Priority: optional
+Maintainer: arabcian <51883378+arabcian@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13), dh-python, pybuild-plugin-pyproject,
+ python3-all, python3-setuptools, python3-wheel, cmake, g++, libvulkan-dev
+Standards-Version: 4.7.0
+Homepage: https://github.com/arabcian/DRSTool
+Rules-Requires-Root: no
+
+Package: drstool
+Architecture: amd64
+Depends: ${shlibs:Depends}, ${misc:Depends}, python3 (>= 3.12),
+ python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets,
+ python3-yaml, python3-ruamel.yaml
+Recommends: libvulkan1, python3-setproctitle
+Suggests: pkexec, libcap2-bin, gamescope, mangohud, zstd
+Description: dxvk-nvapi / NVIDIA DRS profile editor for Linux games
+ Qt application that edits dxvk-nvapi DRS settings and Proton, DXVK,
+ VKD3D and gamescope variables. Includes the vk_flip_meter Vulkan
+ frame-pacing layer.

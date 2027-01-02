@@ -24,8 +24,12 @@ jobs:
     needs: check
     uses: ./.github/workflows/ci.yml
 
+  packages:
+    needs: check
+    uses: ./.github/workflows/packages.yml
+
   publish:
-    needs: ci
+    needs: [ci, packages]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -51,6 +55,12 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: appimage
+          path: dist
+      - name: Distribution packages that were installed and started
+        uses: actions/download-artifact@v8
+        with:
+          pattern: pkg-*
+          merge-multiple: true
           path: dist
       - name: Checksums and release notes
         run: |

@@ -290,6 +290,19 @@ drstool
 
 vk_flip_meter ve lutris-game-tune kaynakları `<prefix>/share/drstool/` altına kurulur; arayüz onları yine derleyip kurabilir.
 
+## Dağıtım paketleri
+
+Release'lerde aşağıdaki dağıtımların her biri için paket bulunur; her paket yayınlanmadan önce temiz bir container'a kurulup açılır. Dosyayı [releases sayfasından](https://github.com/arabcian/DRSTool/releases) indirip çalıştırın:
+
+| Dağıtım | Kurulum |
+| --- | --- |
+| Debian 13, Ubuntu 26.04 | `sudo apt install ./drstool_*_amd64.deb` |
+| Fedora 44 / 45 | `sudo dnf install ./drstool-*.fc44.x86_64.rpm` (veya `fc45`) |
+| openSUSE Tumbleweed | `sudo zypper install --allow-unsigned-rpm ./drstool-*.opensuse.tumbleweed.x86_64.rpm` |
+| Arch Linux ve türevleri | `sudo pacman -U ./drstool-*-x86_64.pkg.tar.zst` |
+
+Paketler imzalı değildir. Aşağıdaki Arch `drstool-git` paketiyle aynı parçaları içerir; lutris-game-tune arayüzden kurulur. Debian 12 ve Ubuntu 24.04 PySide6 sunmaz: orada AppImage kullanın.
+
 ## Arch Linux'a kurulum
 
 ```bash
